@@ -933,6 +933,25 @@ class PersonalAssistantTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             compute_lora_scaling({"r": 32, "lora_alpha": 64, "use_dora": True}, "layers.0")
 
+    def test_simulator_handles_malformed_tool_arguments_gracefully(self) -> None:
+        ep = generate_episodes(101, 4, split="train", surface="chat")[0]
+        sim = PersonalAssistantSimulator(ep["world"], surface="chat")
+
+        out_period = json.loads(sim.call("list_calendar_events", {"period": "this_year"}))
+        self.assertIn("error", out_period)
+        self.assertIn("list_calendar_events", out_period["error"])
+
+        out_missing = json.loads(sim.call("check_calendar_interval", {}))
+        self.assertIn("error", out_missing)
+
+        out_attr = json.loads(sim.call("search_contacts", {"query": 123}))
+        self.assertIn("error", out_attr)
+
+        out_limit = json.loads(sim.call("list_calendar_events", {"limit": "abc"}))
+        self.assertIn("error", out_limit)
+
+        self.assertEqual(len(sim.call_log), 4)
+
 
 if __name__ == "__main__":
     unittest.main()

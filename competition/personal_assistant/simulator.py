@@ -45,12 +45,15 @@ class PersonalAssistantSimulator:
         self.terminal_call: dict[str, Any] | None = None
 
     def call(self, name: str, arguments: dict[str, Any] | None = None) -> str:
-        args = dict(arguments or {})
+        args = dict(arguments) if isinstance(arguments, dict) else {}
         handler = getattr(self, f"_tool_{name}", None)
         if handler is None:
             result: Any = {"error": f"Unknown tool '{name}'"}
         else:
-            result = handler(args)
+            try:
+                result = handler(args)
+            except (ValueError, TypeError, KeyError, AttributeError) as exc:
+                result = {"error": f"Invalid arguments for tool '{name}': {exc}"}
         payload = result if isinstance(result, str) else json.dumps(result)
         self.call_log.append({"name": name, "arguments": args, "result": result})
         return payload
