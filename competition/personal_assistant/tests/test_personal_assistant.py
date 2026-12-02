@@ -41,7 +41,12 @@ from competition.personal_assistant.firecrawl_corpus import (
     parse_search_items,
     search_firecrawl,
 )
-from competition.personal_assistant.modal_eval import build_vllm_cmd
+from competition.personal_assistant.modal_eval import (
+    build_vllm_cmd,
+    compute_lora_scaling,
+    resolve_balancing_bias_key,
+    resolve_lora_target_key,
+)
 from competition.personal_assistant.modal_grpo_rollout import _normalize_grpo_rows
 
 _PA_DIR = Path(__file__).resolve().parents[1]
@@ -877,6 +882,56 @@ class PersonalAssistantTests(unittest.TestCase):
 
         with self.assertRaises(ValueError):
             build_vllm_cmd("m", profile="unknown")
+
+        served_custom = build_vllm_cmd(
+            "/tmp/merged-model", profile="gemma4", enable_thinking=False, served_model_name="org/lora-id"
+        )
+        self.assertEqual(served_custom[2], "/tmp/merged-model")
+        self.assertEqual(served_custom[served_custom.index("--served-model-name") + 1], "org/lora-id")
+
+    def test_modal_eval_lora_merge_key_and_scaling_helpers(self) -> None:
+        wmap = {
+            "model.language_model.layers.0.self_attn.k_proj.weight": "model-00001-of-00002.safetensors",
+            "backbone.layers.0.mixer.in_proj.weight": "model-00001-of-00004.safetensors",
+            "backbone.layers.1.mixer.gate.e_score_correction_bias": "model-00002-of-00004.safetensors",
+        }
+        self.assertEqual(
+            resolve_lora_target_key(
+                "base_model.model.model.language_model.layers.0.self_attn.k_proj.lora_A.weight", wmap
+            ),
+            "model.language_model.layers.0.self_attn.k_proj.weight",
+        )
+        self.assertEqual(
+            resolve_lora_target_key("base_model.model.model.layers.0.mixer.in_proj.lora_B.weight", wmap),
+            "backbone.layers.0.mixer.in_proj.weight",
+        )
+        with self.assertRaises(ValueError):
+            resolve_lora_target_key("base_model.model.model.layers.99.mixer.in_proj.lora_A.weight", wmap)
+
+        self.assertEqual(
+            resolve_balancing_bias_key("base_model.model.model.layers.1.mixer.gate.e_score_correction_bias", wmap),
+            "backbone.layers.1.mixer.gate.e_score_correction_bias",
+        )
+        self.assertEqual(
+            resolve_balancing_bias_key("some.prefix.layers.1.mixer.gate.e_score_correction_bias", wmap),
+            "backbone.layers.1.mixer.gate.e_score_correction_bias",
+        )
+        with self.assertRaises(ValueError):
+            resolve_balancing_bias_key("layers.99.mixer.gate.e_score_correction_bias", wmap)
+
+        self.assertAlmostEqual(compute_lora_scaling({"r": 32, "lora_alpha": 64}, "layers.0"), 2.0)
+        self.assertAlmostEqual(
+            compute_lora_scaling({"r": 16, "lora_alpha": 32, "use_rslora": True}, "layers.0"), 8.0
+        )
+        self.assertAlmostEqual(
+            compute_lora_scaling(
+                {"r": 32, "lora_alpha": 64, "alpha_pattern": {".*in_proj": 128}},
+                "model.layers.0.mixer.in_proj",
+            ),
+            4.0,
+        )
+        with self.assertRaises(ValueError):
+            compute_lora_scaling({"r": 32, "lora_alpha": 64, "use_dora": True}, "layers.0")
 
 
 if __name__ == "__main__":
