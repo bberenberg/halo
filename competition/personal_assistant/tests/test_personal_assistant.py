@@ -23,6 +23,13 @@ from competition.personal_assistant import (
     grade_episode,
     tool_schema_map,
 )
+from competition.personal_assistant.build_sft_dataset import (
+    UNIFORM_SFT_KEYS,
+    assemble_dataset,
+    build_general_replay_specs,
+    generate_firecrawl_qa_item,
+    run_general_replay_item,
+)
 from competition.personal_assistant.collect_sft import run_episode_against_api, strip_think_blocks
 from competition.personal_assistant.decontamination import _EMAIL_RE
 from competition.personal_assistant.firecrawl_corpus import (
@@ -288,6 +295,22 @@ class PersonalAssistantTests(unittest.TestCase):
         self.assertFalse(rep_bad["passed"])
         self.assertTrue(len(rep_bad["id_overlap"]) >= 1)
 
+    def test_scale_decontamination_1000_train_vs_eval_fresh(self) -> None:
+        train_eps = generate_episodes(5001, 1000, split="train", surface="all")
+        eval_eps = generate_episodes(202601, 200, split="eval", surface="all")
+        fresh_eps = generate_episodes(303001, 200, split="fresh", surface="all")
+
+        for name, a, b in (
+            ("train_vs_eval", train_eps, eval_eps),
+            ("train_vs_fresh", train_eps, fresh_eps),
+            ("eval_vs_fresh", eval_eps, fresh_eps),
+        ):
+            rep = check_decontamination(a, b)
+            self.assertTrue(rep["passed"], f"{name} failed scale decontamination: {rep}")
+            self.assertEqual(rep["ngram_hits"], [])
+            self.assertEqual(rep["exact_prompt_hits"], [])
+            self.assertEqual(rep["entity_overlap"], [])
+
     def test_no_real_domains_or_proprietary_branding(self) -> None:
         all_eps = (
             generate_episodes(1337, 60, split="train", surface="all")
@@ -516,6 +539,245 @@ class PersonalAssistantTests(unittest.TestCase):
         )
         self.assertFalse(res_bad["accepted"])
         self.assertGreaterEqual(len(res_bad["failures"]), 1)
+
+    def test_firecrawl_qa_hygiene_and_alternating_tools(self) -> None:
+        doc = {
+            "id": "fc_abc123",
+            "source_url": "https://www.rfc-editor.org/info/rfc3339",
+            "title": "RFC 3339",
+            "topic": "RFC 3339 timestamps",
+            "excerpt": "RFC 3339 defines a date and time format for Internet protocols using UTC 'Z' or numeric offsets.",
+        }
+
+        def fake_ok(_payload: dict) -> dict:
+            return {
+                "usage": {"prompt_tokens": 50, "completion_tokens": 30},
+                "choices": [
+                    {
+                        "message": {
+                            "role": "assistant",
+                            "content": "<think>Drafting</think>\n"
+                            + json.dumps(
+                                {
+                                    "user_question": "What offset formats does RFC 3339 allow?",
+                                    "assistant_answer": "RFC 3339 uses UTC 'Z' or numeric offsets (https://www.rfc-editor.org/info/rfc3339).",
+                                }
+                            ),
+                        }
+                    }
+                ],
+            }
+
+        even_res = generate_firecrawl_qa_item(
+            doc,
+            task_kind="factual_citation",
+            pair_idx=0,
+            base_url="https://example.invalid/v1",
+            api_key="k",
+            model="fake",
+            client_fn=fake_ok,
+        )
+        odd_res = generate_firecrawl_qa_item(
+            doc,
+            task_kind="concise_summary",
+            pair_idx=1,
+            base_url="https://example.invalid/v1",
+            api_key="k",
+            model="fake",
+            client_fn=fake_ok,
+        )
+        self.assertTrue(even_res["accepted"], even_res.get("failures"))
+        self.assertTrue(odd_res["accepted"], odd_res.get("failures"))
+        self.assertEqual(len(json.loads(even_res["row"]["tools"])), len(CHAT_TOOLS))
+        self.assertEqual(json.loads(odd_res["row"]["tools"]), [])
+        self.assertEqual(even_res["row"]["messages"][0]["content"], CHAT_SYSTEM_PROMPT)
+
+        def fake_placeholder(_payload: dict) -> dict:
+            return {
+                "choices": [
+                    {
+                        "message": {
+                            "role": "assistant",
+                            "content": json.dumps({"user_question": "Q?", "assistant_answer": "Hi [Your Name]."}),
+                        }
+                    }
+                ]
+            }
+
+        bad_res = generate_firecrawl_qa_item(
+            doc,
+            task_kind="factual_citation",
+            pair_idx=0,
+            base_url="https://example.invalid/v1",
+            api_key="k",
+            model="fake",
+            client_fn=fake_placeholder,
+        )
+        self.assertFalse(bad_res["accepted"])
+
+    def test_general_replay_200_bank_and_validators(self) -> None:
+        specs = build_general_replay_specs()
+        self.assertEqual(len(specs), 200)
+        counts: dict[str, int] = {}
+        for s in specs:
+            counts[s["domain"]] = counts.get(s["domain"], 0) + 1
+        self.assertEqual(
+            counts,
+            {"math_logic": 40, "coding_data": 40, "tech_explain": 40, "strict_format": 40, "two_turn_followup": 40},
+        )
+
+        json_spec = next(s for s in specs if s.get("validator") == "json")
+        ok_json = run_general_replay_item(
+            json_spec,
+            base_url="https://example.invalid/v1",
+            api_key="k",
+            model="fake",
+            client_fn=lambda _p: {
+                "choices": [{"message": {"role": "assistant", "content": '<think>x</think>{"a": 1}'}}]
+            },
+        )
+        self.assertTrue(ok_json["accepted"])
+        bad_json = run_general_replay_item(
+            json_spec,
+            base_url="https://example.invalid/v1",
+            api_key="k",
+            model="fake",
+            client_fn=lambda _p: {"choices": [{"message": {"role": "assistant", "content": "Not JSON"}}]},
+        )
+        self.assertFalse(bad_json["accepted"])
+
+        two_turn_spec = next(s for s in specs if s["domain"] == "two_turn_followup")
+        ok_2t = run_general_replay_item(
+            two_turn_spec,
+            base_url="https://example.invalid/v1",
+            api_key="k",
+            model="fake",
+            client_fn=lambda p: {
+                "choices": [{"message": {"role": "assistant", "content": f"Turn response ({len(p['messages'])})"}}]
+            },
+        )
+        self.assertTrue(ok_2t["accepted"])
+        self.assertEqual(len(ok_2t["row"]["messages"]), 5)
+
+    def test_assemble_dedup_bloat_filter_and_decontamination(self) -> None:
+        def _pa_row(rid: str, prompt: str, n_calls: int, surface: str = "chat", teacher: str = "t1") -> dict:
+            msgs: list[dict] = [
+                {"role": "system", "content": CHAT_SYSTEM_PROMPT},
+                {"role": "user", "content": prompt},
+            ]
+            if n_calls > 0:
+                tcs = [
+                    {"id": f"c{i}", "type": "function", "function": {"name": "read_weather", "arguments": '{"day":"today"}'}}
+                    for i in range(n_calls)
+                ]
+                msgs.append({"role": "assistant", "content": "", "tool_calls": tcs})
+                for i in range(n_calls):
+                    msgs.append({"role": "tool", "tool_call_id": f"c{i}", "name": "read_weather", "content": '{"ok":true}'})
+            msgs.append({"role": "assistant", "content": f"Answer for {prompt}"})
+            return {
+                "id": rid,
+                "bucket": "calendar-reads",
+                "edge_case": "time_overlaps",
+                "surface": surface,
+                "register": "natural",
+                "teacher_model": teacher,
+                "messages": msgs,
+                "tools": json.dumps(CHAT_TOOLS),
+            }
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            shard1 = root / "shard1"
+            shard2 = root / "shard2"
+            shard1.mkdir()
+            shard2.mkdir()
+            # Dup prompt across shard1 (5 calls) and shard2 (2 calls) -> should keep shard2 (2 calls)!
+            # Plus bloated 8-call chat row -> dropped!
+            (shard1 / "sft-accepted.jsonl").write_text(
+                "\n".join(
+                    json.dumps(x)
+                    for x in [
+                        _pa_row("ep1", "2025-04-10 calendar check unique one?", 5, teacher="slow-teacher"),
+                        _pa_row("ep_bloat", "2025-04-11 bloated chat prompt?", 8, teacher="slow-teacher"),
+                    ]
+                )
+                + "\n",
+                encoding="utf-8",
+            )
+            (shard1 / "summary.json").write_text('{"seed": 1001, "usage": {"prompt_tokens": 10}}', encoding="utf-8")
+            (shard2 / "sft-accepted.jsonl").write_text(
+                json.dumps(_pa_row("ep2", "2025-04-10 calendar check unique one?", 2, teacher="lean-teacher")) + "\n",
+                encoding="utf-8",
+            )
+            (shard2 / "summary.json").write_text('{"seed": 1002, "usage": {"prompt_tokens": 20}}', encoding="utf-8")
+
+            fc_path = root / "fc.jsonl"
+            fc_path.write_text(
+                json.dumps(
+                    {
+                        "id": "fc_1",
+                        "source_kind": "firecrawl_grounded",
+                        "bucket": "firecrawl-reference",
+                        "edge_case": "factual_citation",
+                        "surface": "chat",
+                        "register": "natural",
+                        "teacher_model": "t_fc",
+                        "messages": [
+                            {"role": "system", "content": CHAT_SYSTEM_PROMPT},
+                            {"role": "user", "content": "Explain RFC 3339 offsets briefly."},
+                            {"role": "assistant", "content": "RFC 3339 uses Z or ±HH:MM."},
+                        ],
+                        "tools": "[]",
+                    }
+                )
+                + "\n",
+                encoding="utf-8",
+            )
+            gr_path = root / "gr.jsonl"
+            gr_path.write_text(
+                json.dumps(
+                    {
+                        "id": "gr_1",
+                        "source_kind": "general_replay",
+                        "bucket": "math_logic",
+                        "edge_case": "math_logic",
+                        "surface": "chat",
+                        "register": "natural",
+                        "teacher_model": "t_gr",
+                        "messages": [
+                            {"role": "system", "content": "Helpful assistant"},
+                            {"role": "user", "content": "What is 17 * 19?"},
+                            {"role": "assistant", "content": "323."},
+                        ],
+                        "tools": "[]",
+                    }
+                )
+                + "\n",
+                encoding="utf-8",
+            )
+            out_dir = root / "assembled"
+            manifest = assemble_dataset(
+                pa_shards=[shard1, shard2],
+                firecrawl_qa_paths=[fc_path],
+                general_replay_paths=[gr_path],
+                out_dir=out_dir,
+                rl_train_chat_count=20,
+                rl_train_composer_count=10,
+                eval_chat_count=10,
+                eval_composer_count=5,
+                fresh_chat_count=10,
+                fresh_composer_count=5,
+            )
+            self.assertEqual(manifest["total_sft_rows"], 3)
+            self.assertEqual(manifest["filtering_and_shards"]["dedup_dropped"], 1)
+            self.assertEqual(manifest["filtering_and_shards"]["filtered_tool_bloat"], 1)
+            self.assertIn("lean-teacher", manifest["by_teacher_model"])
+            self.assertNotIn("slow-teacher", manifest["by_teacher_model"])
+            for rep in manifest["decontamination"].values():
+                self.assertTrue(rep["passed"])
+            train_rows = [json.loads(l) for l in (out_dir / "sft" / "train.jsonl").read_text().splitlines() if l.strip()]
+            self.assertTrue(train_rows)
+            self.assertEqual(tuple(train_rows[0].keys()), UNIFORM_SFT_KEYS)
 
 
 if __name__ == "__main__":
