@@ -30,6 +30,30 @@ _JINJA_PATH = _REPO_ROOT / "jinja-templates" / "qwen3" / "qwen3.5-native.jinja"
 RL_DATASET_REPO = "bberenberg/personal-assistant-rl-v1"
 WHITECIRCLE_ENV_ID = "cd742770-0b2d-4b0b-ad36-363c44ec21df"
 
+MODEL_PROFILES: dict[str, dict[str, Any]] = {
+    "qwen3_5": {
+        "gpu": "H100",
+        "tool_call_parser": "qwen3_xml",
+        "chat_template": "/app/qwen3.5-native.jinja",
+        "reasoning_parser": None,
+        "extra_args": (),
+    },
+    "gemma4": {
+        "gpu": "H200",
+        "tool_call_parser": "gemma4",
+        "chat_template": None,
+        "reasoning_parser": "gemma4",
+        "extra_args": ("--moe-backend", "triton"),
+    },
+    "nemotron_h": {
+        "gpu": "H200",
+        "tool_call_parser": "qwen3_coder",
+        "chat_template": None,
+        "reasoning_parser": "nemotron_v3",
+        "extra_args": ("--mamba-ssm-cache-dtype", "float32"),
+    },
+}
+
 HELD_OUT_FILES: tuple[tuple[str, str], ...] = (
     ("eval-202601", "eval-chat-202601.jsonl"),
     ("eval-202601", "eval-composer-202601.jsonl"),
@@ -484,35 +508,75 @@ def smoke_check() -> dict[str, Any]:
     }
 
 
-@app.function(
-    image=vllm_image,
-    gpu="H100",
-    max_containers=1,
-    single_use_containers=True,
-    scaledown_window=2,
-    retries=0,
-    startup_timeout=300,
-    volumes={"/eval-cache": eval_volume},
-    secrets=[
-        modal.Secret.from_name("huggingface-secret"),
-        modal.Secret.from_name("whitecircle-secret"),
-    ],
-    timeout=20 * 60,
-)
-def evaluate_model(
+def build_vllm_cmd(
+    model_id: str,
+    *,
+    profile: str = "qwen3_5",
+    enable_thinking: bool = False,
+) -> list[str]:
+    """Build the ``vllm serve`` CLI invocation for a supported model profile."""
+    if profile not in MODEL_PROFILES:
+        raise ValueError(
+            f"Unknown model profile {profile!r}. Supported: {sorted(MODEL_PROFILES)}"
+        )
+    spec = MODEL_PROFILES[profile]
+    cmd = [
+        "vllm",
+        "serve",
+        model_id,
+        "--host",
+        "127.0.0.1",
+        "--port",
+        "8000",
+        "--served-model-name",
+        model_id,
+        "--enable-auto-tool-choice",
+        "--tool-call-parser",
+        str(spec["tool_call_parser"]),
+    ]
+    if spec["chat_template"]:
+        cmd.extend(["--chat-template", str(spec["chat_template"])])
+    if enable_thinking and spec["reasoning_parser"]:
+        cmd.extend(["--reasoning-parser", str(spec["reasoning_parser"])])
+    cmd.extend(str(arg) for arg in spec["extra_args"])
+    cmd.extend(
+        [
+            "--max-model-len",
+            "16384",
+            "--gpu-memory-utilization",
+            "0.88",
+            "--enable-prefix-caching",
+        ]
+    )
+    return cmd
+
+
+def _evaluate_model_impl(
     model_id: str,
     run_label: str,
+    *,
+    profile: str = "qwen3_5",
     enable_thinking: bool = False,
     max_workers: int = 24,
     mmlu_count: int = 200,
     wc_audit_count: int = 80,
+    vllm_startup_timeout_s: float = 300.0,
+    use_ephemeral_hf_cache: bool = False,
 ) -> dict[str, Any]:
-    """Serve ``model_id`` on H100 vLLM and benchmark 720 held-out PA episodes + MMLU + WhiteCircle."""
+    """Serve ``model_id`` on vLLM and benchmark 720 held-out PA episodes + MMLU + WhiteCircle."""
     if "/app" not in sys.path:
         sys.path.insert(0, "/app")
 
+    if use_ephemeral_hf_cache:
+        # Keep large H200 checkpoints on container NVMe while committing reports to /eval-cache.
+        os.environ["HF_HOME"] = "/tmp/hf"
+        os.environ["HF_HUB_CACHE"] = "/tmp/hf/hub"
+        os.environ["HUGGINGFACE_HUB_CACHE"] = "/tmp/hf/hub"
+        os.environ["HF_DATASETS_CACHE"] = "/tmp/hf/datasets"
+
     from huggingface_hub import hf_hub_download
 
+    vllm_cmd = build_vllm_cmd(model_id, profile=profile, enable_thinking=enable_thinking)
     eval_volume.reload()
     episodes: list[dict[str, Any]] = []
     for split_tag, fname in HELD_OUT_FILES:
@@ -531,27 +595,6 @@ def evaluate_model(
                 episodes.append(ep)
 
     log_path = Path(f"/tmp/vllm-{run_label}.log")
-    vllm_cmd = [
-        "vllm",
-        "serve",
-        model_id,
-        "--host",
-        "127.0.0.1",
-        "--port",
-        "8000",
-        "--served-model-name",
-        model_id,
-        "--enable-auto-tool-choice",
-        "--tool-call-parser",
-        "qwen3_xml",
-        "--chat-template",
-        "/app/qwen3.5-native.jinja",
-        "--max-model-len",
-        "16384",
-        "--gpu-memory-utilization",
-        "0.88",
-        "--enable-prefix-caching",
-    ]
     vllm_log = log_path.open("w", encoding="utf-8")
     proc = subprocess.Popen(vllm_cmd, stdout=vllm_log, stderr=subprocess.STDOUT, text=True)
     base_url = "http://127.0.0.1:8000"
@@ -559,7 +602,7 @@ def evaluate_model(
 
     try:
         t0 = time.monotonic()
-        _wait_for_vllm(base_url, proc, log_path, timeout_s=300.0)
+        _wait_for_vllm(base_url, proc, log_path, timeout_s=vllm_startup_timeout_s)
         startup_s = round(time.monotonic() - t0, 2)
 
         t_pa = time.monotonic()
@@ -604,6 +647,7 @@ def evaluate_model(
     report = {
         "run_label": run_label,
         "model_id": model_id,
+        "profile": profile,
         "enable_thinking": enable_thinking,
         "timings_s": {
             "vllm_startup": startup_s,
@@ -628,10 +672,87 @@ def evaluate_model(
     return report
 
 
+@app.function(
+    image=vllm_image,
+    gpu="H100",
+    max_containers=1,
+    single_use_containers=True,
+    scaledown_window=2,
+    retries=0,
+    startup_timeout=300,
+    volumes={"/eval-cache": eval_volume},
+    secrets=[
+        modal.Secret.from_name("huggingface-secret"),
+        modal.Secret.from_name("whitecircle-secret"),
+    ],
+    timeout=20 * 60,
+)
+def evaluate_model(
+    model_id: str,
+    run_label: str,
+    profile: str = "qwen3_5",
+    enable_thinking: bool = False,
+    max_workers: int = 24,
+    mmlu_count: int = 200,
+    wc_audit_count: int = 80,
+) -> dict[str, Any]:
+    """Serve ``model_id`` on H100 vLLM and benchmark 720 held-out PA episodes + MMLU + WhiteCircle."""
+    return _evaluate_model_impl(
+        model_id=model_id,
+        run_label=run_label,
+        profile=profile,
+        enable_thinking=enable_thinking,
+        max_workers=max_workers,
+        mmlu_count=mmlu_count,
+        wc_audit_count=wc_audit_count,
+        vllm_startup_timeout_s=300.0,
+        use_ephemeral_hf_cache=False,
+    )
+
+
+@app.function(
+    image=vllm_image,
+    gpu="H200",
+    max_containers=1,
+    single_use_containers=True,
+    scaledown_window=2,
+    retries=0,
+    startup_timeout=360,
+    volumes={"/eval-cache": eval_volume},
+    secrets=[
+        modal.Secret.from_name("huggingface-secret"),
+        modal.Secret.from_name("whitecircle-secret"),
+    ],
+    timeout=25 * 60,
+)
+def evaluate_model_h200(
+    model_id: str,
+    run_label: str,
+    profile: str = "gemma4",
+    enable_thinking: bool = False,
+    max_workers: int = 24,
+    mmlu_count: int = 200,
+    wc_audit_count: int = 80,
+) -> dict[str, Any]:
+    """Serve large MoE ``model_id`` on H200 vLLM with ephemeral HF cache and benchmark PA + MMLU + WhiteCircle."""
+    return _evaluate_model_impl(
+        model_id=model_id,
+        run_label=run_label,
+        profile=profile,
+        enable_thinking=enable_thinking,
+        max_workers=max_workers,
+        mmlu_count=mmlu_count,
+        wc_audit_count=wc_audit_count,
+        vllm_startup_timeout_s=480.0,
+        use_ephemeral_hf_cache=True,
+    )
+
+
 @app.local_entrypoint()
 def main(
     model_id: str = "",
     run_label: str = "",
+    profile: str = "qwen3_5",
     enable_thinking: bool = False,
     max_workers: int = 24,
     mmlu_count: int = 200,
@@ -642,11 +763,15 @@ def main(
     if smoke_only:
         print(json.dumps(smoke_check.remote(), indent=2, sort_keys=True))
         return
+    if profile not in MODEL_PROFILES:
+        raise ValueError(f"Unknown model profile {profile!r}. Supported: {sorted(MODEL_PROFILES)}")
     if not model_id or not run_label:
         raise ValueError("--model-id and --run-label are required unless --smoke-only is set")
-    report = evaluate_model.remote(
+    runner = evaluate_model_h200 if MODEL_PROFILES[profile]["gpu"] == "H200" else evaluate_model
+    report = runner.remote(
         model_id=model_id,
         run_label=run_label,
+        profile=profile,
         enable_thinking=enable_thinking,
         max_workers=max_workers,
         mmlu_count=mmlu_count,

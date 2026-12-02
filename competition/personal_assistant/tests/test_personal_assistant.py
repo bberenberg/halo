@@ -41,6 +41,7 @@ from competition.personal_assistant.firecrawl_corpus import (
     parse_search_items,
     search_firecrawl,
 )
+from competition.personal_assistant.modal_eval import build_vllm_cmd
 from competition.personal_assistant.modal_grpo_rollout import _normalize_grpo_rows
 
 _PA_DIR = Path(__file__).resolve().parents[1]
@@ -824,6 +825,58 @@ class PersonalAssistantTests(unittest.TestCase):
         self.assertIsNotNone(norm[0]["completions"][0][0]["tool_calls"])
         self.assertIsNone(norm[0]["completions"][1][0]["tool_calls"])
         self.assertIsNone(norm[0]["prompt"][0]["tool_call_id"])
+
+    def test_modal_eval_vllm_cmd_profiles(self) -> None:
+        qwen_off = build_vllm_cmd("Qwen/Qwen3.5-4B", profile="qwen3_5", enable_thinking=False)
+        self.assertEqual(
+            qwen_off,
+            [
+                "vllm",
+                "serve",
+                "Qwen/Qwen3.5-4B",
+                "--host",
+                "127.0.0.1",
+                "--port",
+                "8000",
+                "--served-model-name",
+                "Qwen/Qwen3.5-4B",
+                "--enable-auto-tool-choice",
+                "--tool-call-parser",
+                "qwen3_xml",
+                "--chat-template",
+                "/app/qwen3.5-native.jinja",
+                "--max-model-len",
+                "16384",
+                "--gpu-memory-utilization",
+                "0.88",
+                "--enable-prefix-caching",
+            ],
+        )
+
+        gemma_off = build_vllm_cmd("google/gemma-4-26B-A4B-it", profile="gemma4", enable_thinking=False)
+        self.assertIn("gemma4", gemma_off)
+        self.assertIn("--moe-backend", gemma_off)
+        self.assertIn("triton", gemma_off)
+        self.assertNotIn("--chat-template", gemma_off)
+        self.assertNotIn("--reasoning-parser", gemma_off)
+
+        gemma_on = build_vllm_cmd("google/gemma-4-26B-A4B-it", profile="gemma4", enable_thinking=True)
+        idx = gemma_on.index("--reasoning-parser")
+        self.assertEqual(gemma_on[idx + 1], "gemma4")
+
+        nem_off = build_vllm_cmd("nvidia/NVIDIA-Nemotron-3.5-Lightning-30B-A3B-BF16", profile="nemotron_h", enable_thinking=False)
+        self.assertIn("qwen3_coder", nem_off)
+        self.assertIn("--mamba-ssm-cache-dtype", nem_off)
+        self.assertIn("float32", nem_off)
+        self.assertNotIn("--chat-template", nem_off)
+        self.assertNotIn("--reasoning-parser", nem_off)
+
+        nem_on = build_vllm_cmd("nvidia/NVIDIA-Nemotron-3.5-Lightning-30B-A3B-BF16", profile="nemotron_h", enable_thinking=True)
+        idx_n = nem_on.index("--reasoning-parser")
+        self.assertEqual(nem_on[idx_n + 1], "nemotron_v3")
+
+        with self.assertRaises(ValueError):
+            build_vllm_cmd("m", profile="unknown")
 
 
 if __name__ == "__main__":
