@@ -30,16 +30,16 @@ initial_min_log_prob: -0.5
 use_chunked_grpo_logprobs: true
 drop_degenerate_groups: true
 
-max_prompt_length: 4096
-max_completion_length: 1024
+max_prompt_length: 6144
+max_completion_length: 512
 per_device_train_batch_size: 2
 per_device_eval_batch_size: 2
-gradient_accumulation_steps: 4
+gradient_accumulation_steps: 8
 num_train_epochs: 1.0
 gradient_checkpointing: true
 gradient_checkpointing_kwargs:
   use_reentrant: false
-learning_rate: 1.0e-05
+learning_rate: 1.5e-05
 lr_scheduler_type: cosine
 warmup_steps: 10
 seed: 42

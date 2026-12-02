@@ -41,6 +41,7 @@ from competition.personal_assistant.firecrawl_corpus import (
     parse_search_items,
     search_firecrawl,
 )
+from competition.personal_assistant.modal_grpo_rollout import _normalize_grpo_rows
 
 _PA_DIR = Path(__file__).resolve().parents[1]
 _HALO_ROOT = _PA_DIR.parents[1]
@@ -778,6 +779,51 @@ class PersonalAssistantTests(unittest.TestCase):
             train_rows = [json.loads(l) for l in (out_dir / "sft" / "train.jsonl").read_text().splitlines() if l.strip()]
             self.assertTrue(train_rows)
             self.assertEqual(tuple(train_rows[0].keys()), UNIFORM_SFT_KEYS)
+
+    def test_normalize_grpo_rows_uniform_message_schemas(self) -> None:
+        rows = [
+            {
+                "prompt": [
+                    {"role": "system", "content": "sys"},
+                    {"role": "user", "content": "hello"},
+                ],
+                "completions": [
+                    [{"role": "assistant", "content": None, "tool_calls": [{"id": "c1", "type": "function", "function": {"name": "read_weather", "arguments": "{}"}}]}],
+                    [{"role": "assistant", "content": "Hi there!"}],
+                ],
+                "rewards": [1.8, 0.5],
+                "tools": "[]",
+            },
+            {
+                "prompt": [
+                    {"role": "system", "content": "sys"},
+                    {"role": "user", "content": "hi"},
+                    {"role": "assistant", "content": "", "tool_calls": [{"id": "c0", "type": "function", "function": {"name": "list_notes", "arguments": "{}"}}]},
+                    {"role": "tool", "tool_call_id": "c0", "name": "list_notes", "content": "[]"},
+                ],
+                "completions": [
+                    [{"role": "assistant", "content": "Done"}],
+                ],
+                "rewards": [1.0],
+                "tools": "[]",
+            },
+        ]
+        norm = _normalize_grpo_rows(rows)
+        self.assertEqual(len(norm), 2)
+        expected_prompt_keys = {"role", "content", "tool_calls", "tool_call_id", "name"}
+        expected_comp_keys = {"role", "content", "tool_calls"}
+        for r in norm:
+            for msg in r["prompt"]:
+                self.assertEqual(set(msg.keys()), expected_prompt_keys)
+                self.assertIsInstance(msg["content"], str)
+            for comp in r["completions"]:
+                for msg in comp:
+                    self.assertEqual(set(msg.keys()), expected_comp_keys)
+                    self.assertIsInstance(msg["content"], str)
+        self.assertEqual(norm[0]["completions"][0][0]["content"], "")
+        self.assertIsNotNone(norm[0]["completions"][0][0]["tool_calls"])
+        self.assertIsNone(norm[0]["completions"][1][0]["tool_calls"])
+        self.assertIsNone(norm[0]["prompt"][0]["tool_call_id"])
 
 
 if __name__ == "__main__":

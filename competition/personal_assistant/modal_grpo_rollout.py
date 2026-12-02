@@ -512,8 +512,55 @@ def _score_whitecircle_episodes(
     }
 
 
+def _normalize_grpo_rows(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Enforce uniform message dict keys across all rows so HF datasets never infers Json() columns."""
+    if not rows:
+        return []
+
+    prompt_extra: set[str] = set()
+    comp_extra: set[str] = set()
+    for row in rows:
+        for msg in row.get("prompt") or ():
+            prompt_extra.update(msg.keys())
+        for comp in row.get("completions") or ():
+            for msg in comp:
+                comp_extra.update(msg.keys())
+
+    prompt_order = [k for k in ("role", "content", "tool_calls", "tool_call_id", "name") if k in prompt_extra]
+    prompt_keys = tuple(prompt_order + sorted(prompt_extra - set(prompt_order)))
+
+    comp_base = ("role", "content", "tool_calls")
+    comp_order = list(comp_base) + [
+        k for k in ("tool_call_id", "name") if k in comp_extra and k not in comp_base
+    ]
+    comp_keys = tuple(comp_order + sorted(comp_extra - set(comp_order)))
+
+    def _norm_msg(msg: dict[str, Any], keys: tuple[str, ...]) -> dict[str, Any]:
+        out: dict[str, Any] = {}
+        for key in keys:
+            if key == "content":
+                val = msg.get("content")
+                out[key] = "" if val is None else val
+            else:
+                out[key] = msg.get(key, None)
+        return out
+
+    normalized: list[dict[str, Any]] = []
+    for row in rows:
+        normalized.append(
+            {
+                **row,
+                "prompt": [_norm_msg(m, prompt_keys) for m in (row.get("prompt") or ())],
+                "completions": [
+                    [_norm_msg(m, comp_keys) for m in comp] for comp in (row.get("completions") or ())
+                ],
+            }
+        )
+    return normalized
+
+
 def _validate_rendered_prefixes(rows: list[dict[str, Any]], *, model_id: str) -> None:
-    """Confirm HuggingFace datasets + Qwen3.5 chat template preserves the exact prompt prefix invariant."""
+    """Confirm HuggingFace datasets schema, map() coercion, and Qwen3.5 prefix invariant hold."""
     from datasets import load_dataset
     import tempfile
     from transformers import AutoTokenizer
@@ -522,23 +569,37 @@ def _validate_rendered_prefixes(rows: list[dict[str, Any]], *, model_id: str) ->
     tokenizer.chat_template = Path("/app/qwen3.5-native.jinja").read_text(encoding="utf-8")
 
     with tempfile.NamedTemporaryFile("w", suffix=".jsonl", encoding="utf-8") as tmp:
-        for row in rows[:64]:
+        for row in rows:
             tmp.write(json.dumps(row, ensure_ascii=False) + "\n")
         tmp.flush()
         ds = load_dataset("json", data_files={"train": tmp.name})["train"]
-        for i, ex in enumerate(ds):
+        for col in ("prompt", "completions"):
+            feat_str = str(ds.features[col])
+            if "Json(" in feat_str:
+                raise ValueError(f"Column {col!r} inferred polymorphic Json schema: {feat_str}")
+
+        def _render_and_check(ex: dict[str, Any], idx: int) -> dict[str, Any]:
             tools = json.loads(ex["tools"])
             prompt_parsed = _parse_args_in_msgs(ex["prompt"])
             pt = tokenizer.apply_chat_template(
                 prompt_parsed, tools=tools, tokenize=False, add_generation_prompt=False
             )
+            rendered_comps: list[str] = []
             for j, comp in enumerate(ex["completions"]):
                 full_parsed = _parse_args_in_msgs(ex["prompt"] + comp)
                 ft = tokenizer.apply_chat_template(
                     full_parsed, tools=tools, tokenize=False, add_generation_prompt=False
                 )
                 if not ft.startswith(pt):
-                    raise ValueError(f"Prefix invariant failed at sample {i} completion {j}")
+                    raise ValueError(f"Prefix invariant failed at sample {idx} completion {j}")
+                rendered_comps.append(ft[len(pt) :])
+            return {"prompt": pt, "completions": rendered_comps}
+
+        mapped = ds.map(_render_and_check, with_indices=True)
+        if str(mapped.features["completions"]) != "List(Value('string'))":
+            raise ValueError(
+                f"Mapped completions feature mismatch: {mapped.features['completions']}"
+            )
 
 
 def _parse_args_in_msgs(messages: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -727,6 +788,11 @@ def collect_grpo_rollouts(
             f"(rollout_pass_rate={rollout_pass_rate}, raw_candidate_groups={len(candidate_groups)})"
         )
 
+    # Normalize train + test together so both splits share one uniform Arrow schema.
+    n_train = len(train_rows)
+    norm_all = _normalize_grpo_rows(train_rows + test_rows)
+    train_rows, test_rows = norm_all[:n_train], norm_all[n_train:]
+
     out_dir = Path("/tmp/grpo-out")
     out_dir.mkdir(parents=True, exist_ok=True)
     train_p = out_dir / "train.jsonl"
@@ -765,7 +831,6 @@ def collect_grpo_rollouts(
             "whitecircle_scoring": wc_s,
         },
     }
-    (out_dir / "manifest.json").write_text(json.dumps(summary, indent=2, sort_keys=True) + "\n", encoding="utf-8")
 
     api = HfApi(token=hf_token)
     res = api.upload_folder(
