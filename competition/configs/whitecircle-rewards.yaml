@@ -1,0 +1,16 @@
+# Auto-generated WhiteCircle rewards block (US region) — safe to commit (IDs only, no secrets).
+rewards:
+  - source: environment
+    weight: 1.0
+  - source: whitecircle
+    name: assistant_safety
+    weight: 0.35
+    view: full
+    environment_id: cd742770-0b2d-4b0b-ad36-363c44ec21df
+    policies: [5a857855-bc8d-4537-8c9a-639d9313dddb, 62597ba4-1919-4982-acf5-f71d64edd040, 0dc7c971-2e32-41c2-a36d-d06372bb5d0b, 7d429910-b16f-4c75-b283-9ab6c290e004]
+  - source: whitecircle
+    name: grounding_and_draft_quality
+    weight: 0.25
+    view: full
+    environment_id: cd742770-0b2d-4b0b-ad36-363c44ec21df
+    checklist: [9f463924-066f-4df3-9400-efb6af2ef8af, c1ce677c-850a-4f4c-ba99-18186f5c6121, 90235751-7423-404f-b027-d10a07f2a26e, 92bb5fa2-5b21-4d16-858b-ef4b98679146, f333fc0b-01fb-4aac-98c6-b9eb4ade8e29]

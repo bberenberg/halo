@@ -20,6 +20,7 @@ from competition.personal_assistant import (
     grade_episode,
     tool_schema_map,
 )
+from competition.personal_assistant.collect_sft import run_episode_against_api, strip_think_blocks
 from competition.personal_assistant.decontamination import _EMAIL_RE
 from competition.personal_assistant.firecrawl_corpus import (
     DEFAULT_GROUNDING_PACK,
@@ -389,6 +390,77 @@ class PersonalAssistantTests(unittest.TestCase):
         m.assert_called_once()
         self.assertEqual(len(results), 1)
         self.assertEqual(results[0]["id"], rec["id"])
+
+    def test_collect_sft_strip_think_and_mocked_multiturn(self) -> None:
+        self.assertEqual(strip_think_blocks("<think>secret cot\nstep 2</think>\n\nHello!"), "Hello!")
+        self.assertEqual(strip_think_blocks("Plain answer."), "Plain answer.")
+
+        episodes = generate_episodes(11, 40, split="train", surface="all")
+        cal_ep = next(ep for ep in episodes if ep["bucket"] == "calendar-reads")
+        calls_seen: list[dict] = []
+
+        def fake_api_pass(payload: dict) -> dict:
+            calls_seen.append(payload)
+            if len(calls_seen) == 1:
+                tc = cal_ep["oracle_calls"][0]
+                return {
+                    "choices": [
+                        {
+                            "message": {
+                                "role": "assistant",
+                                "content": "<think>Need to query calendar.</think>\nChecking now.",
+                                "tool_calls": [
+                                    {
+                                        "id": "call_1",
+                                        "type": "function",
+                                        "function": {
+                                            "name": tc["name"],
+                                            "arguments": json.dumps(tc["arguments"]),
+                                        },
+                                    }
+                                ],
+                            }
+                        }
+                    ]
+                }
+            return {
+                "choices": [
+                    {
+                        "message": {
+                            "role": "assistant",
+                            "content": f"<think>Done.</think>\n{cal_ep['oracle_response']}",
+                        }
+                    }
+                ]
+            }
+
+        res_ok = run_episode_against_api(
+            cal_ep,
+            base_url="https://example.invalid/v1",
+            api_key="test-key",
+            model="fake-teacher",
+            client_fn=fake_api_pass,
+        )
+        self.assertTrue(res_ok["accepted"], f"Expected accepted episode, got {res_ok['failures']}")
+        row = res_ok["row"]
+        self.assertIsInstance(json.loads(row["tools"]), list)
+        for msg in row["messages"]:
+            if msg["role"] == "assistant":
+                self.assertNotIn("<think>", msg["content"])
+                self.assertNotIn("</think>", msg["content"])
+
+        def fake_api_fail(_payload: dict) -> dict:
+            return {"choices": [{"message": {"role": "assistant", "content": "Unverified guess."}}]}
+
+        res_bad = run_episode_against_api(
+            cal_ep,
+            base_url="https://example.invalid/v1",
+            api_key="test-key",
+            model="fake-teacher",
+            client_fn=fake_api_fail,
+        )
+        self.assertFalse(res_bad["accepted"])
+        self.assertGreaterEqual(len(res_bad["failures"]), 1)
 
 
 if __name__ == "__main__":
