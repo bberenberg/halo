@@ -2,12 +2,15 @@
 
 import ast
 import copy
+from email.message import Message
+import io
 import json
 from pathlib import Path
 import py_compile
 import tempfile
 import unittest
 from unittest import mock
+import urllib.error
 
 from competition.personal_assistant import (
     BUCKET_TARGETS,
@@ -24,6 +27,7 @@ from competition.personal_assistant.collect_sft import run_episode_against_api, 
 from competition.personal_assistant.decontamination import _EMAIL_RE
 from competition.personal_assistant.firecrawl_corpus import (
     DEFAULT_GROUNDING_PACK,
+    _post_json as firecrawl_post_json,
     build_scrape_payload,
     build_search_payload,
     normalize_record,
@@ -391,6 +395,26 @@ class PersonalAssistantTests(unittest.TestCase):
         self.assertEqual(len(results), 1)
         self.assertEqual(results[0]["id"], rec["id"])
 
+    def test_firecrawl_post_json_retries_on_429(self) -> None:
+        hdrs = Message()
+        err = urllib.error.HTTPError(
+            "https://api.firecrawl.dev/v2/search",
+            429,
+            "Too Many Requests",
+            hdrs,
+            io.BytesIO(b'{"retry_after_seconds": 12}'),
+        )
+        ok_cm = mock.MagicMock()
+        ok_cm.__enter__.return_value.read.return_value = b'{"success": true, "data": []}'
+
+        with mock.patch("urllib.request.urlopen", side_effect=[err, ok_cm]) as u_mock, mock.patch(
+            "competition.personal_assistant.firecrawl_corpus.time.sleep"
+        ) as sleep_mock:
+            out = firecrawl_post_json("https://api.firecrawl.dev/v2/search", {"query": "test"}, "fake-key")
+        self.assertEqual(out, {"success": True, "data": []})
+        self.assertEqual(u_mock.call_count, 2)
+        sleep_mock.assert_called_once_with(12.0)
+
     def test_collect_sft_strip_think_and_mocked_multiturn(self) -> None:
         self.assertEqual(strip_think_blocks("<think>secret cot\nstep 2</think>\n\nHello!"), "Hello!")
         self.assertEqual(strip_think_blocks("Plain answer."), "Plain answer.")
@@ -401,9 +425,16 @@ class PersonalAssistantTests(unittest.TestCase):
 
         def fake_api_pass(payload: dict) -> dict:
             calls_seen.append(payload)
+            usage = {
+                "prompt_tokens": 100,
+                "completion_tokens": 25,
+                "prompt_tokens_details": {"cached_tokens": 40},
+                "completion_tokens_details": {"reasoning_tokens": 5},
+            }
             if len(calls_seen) == 1:
                 tc = cal_ep["oracle_calls"][0]
                 return {
+                    "usage": usage,
                     "choices": [
                         {
                             "message": {
@@ -421,9 +452,10 @@ class PersonalAssistantTests(unittest.TestCase):
                                 ],
                             }
                         }
-                    ]
+                    ],
                 }
             return {
+                "usage": usage,
                 "choices": [
                     {
                         "message": {
@@ -431,7 +463,7 @@ class PersonalAssistantTests(unittest.TestCase):
                             "content": f"<think>Done.</think>\n{cal_ep['oracle_response']}",
                         }
                     }
-                ]
+                ],
             }
 
         res_ok = run_episode_against_api(
@@ -444,10 +476,33 @@ class PersonalAssistantTests(unittest.TestCase):
         self.assertTrue(res_ok["accepted"], f"Expected accepted episode, got {res_ok['failures']}")
         row = res_ok["row"]
         self.assertIsInstance(json.loads(row["tools"]), list)
+        self.assertEqual(res_ok["usage"]["prompt_tokens"], 200)
+        self.assertEqual(res_ok["usage"]["completion_tokens"], 50)
+        self.assertEqual(res_ok["usage"]["cached_tokens"], 80)
+        self.assertEqual(res_ok["usage"]["reasoning_tokens"], 10)
+        tool_msgs = [m for m in row["messages"] if m["role"] == "assistant" and m.get("tool_calls")]
+        final_msgs = [m for m in row["messages"] if m["role"] == "assistant" and not m.get("tool_calls")]
+        self.assertEqual(len(tool_msgs), 1)
+        self.assertEqual(tool_msgs[0]["content"], "")
+        self.assertEqual(len(final_msgs), 1)
+        self.assertEqual(final_msgs[0]["content"], cal_ep["oracle_response"])
         for msg in row["messages"]:
             if msg["role"] == "assistant":
                 self.assertNotIn("<think>", msg["content"])
                 self.assertNotIn("</think>", msg["content"])
+
+        calls_seen.clear()
+        res_keep = run_episode_against_api(
+            cal_ep,
+            base_url="https://example.invalid/v1",
+            api_key="test-key",
+            model="fake-teacher",
+            strip_tool_preambles=False,
+            client_fn=fake_api_pass,
+        )
+        self.assertTrue(res_keep["accepted"])
+        keep_tool_msgs = [m for m in res_keep["row"]["messages"] if m["role"] == "assistant" and m.get("tool_calls")]
+        self.assertEqual(keep_tool_msgs[0]["content"], "Checking now.")
 
         def fake_api_fail(_payload: dict) -> dict:
             return {"choices": [{"message": {"role": "assistant", "content": "Unverified guess."}}]}

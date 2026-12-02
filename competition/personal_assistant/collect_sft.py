@@ -7,6 +7,7 @@ import json
 import os
 from pathlib import Path
 import re
+import sys
 import threading
 import time
 from typing import Any, Callable
@@ -140,6 +141,20 @@ def _parse_tool_arguments(raw_args: Any) -> tuple[dict[str, Any], str]:
     return {}, "{}"
 
 
+def _accumulate_usage(totals: dict[str, int], raw_usage: Any) -> None:
+    """Accumulate OpenAI token usage counters (including cached and reasoning tokens)."""
+    if not isinstance(raw_usage, dict):
+        return
+    totals["prompt_tokens"] += int(raw_usage.get("prompt_tokens") or 0)
+    totals["completion_tokens"] += int(raw_usage.get("completion_tokens") or 0)
+    p_details = raw_usage.get("prompt_tokens_details")
+    if isinstance(p_details, dict):
+        totals["cached_tokens"] += int(p_details.get("cached_tokens") or 0)
+    c_details = raw_usage.get("completion_tokens_details")
+    if isinstance(c_details, dict):
+        totals["reasoning_tokens"] += int(c_details.get("reasoning_tokens") or 0)
+
+
 def run_episode_against_api(
     episode: dict[str, Any],
     *,
@@ -149,6 +164,7 @@ def run_episode_against_api(
     max_turns: int = 8,
     temperature: float = 0.2,
     max_tokens: int = 2048,
+    strip_tool_preambles: bool = True,
     extra_body: dict[str, Any] | None = None,
     pacer: _RequestPacer | None = None,
     client_fn: Callable[[dict[str, Any]], dict[str, Any]] | None = None,
@@ -163,6 +179,12 @@ def run_episode_against_api(
         {"role": "system", "content": system_prompt},
         {"role": "user", "content": episode["prompt"]},
     ]
+    usage: dict[str, int] = {
+        "prompt_tokens": 0,
+        "completion_tokens": 0,
+        "cached_tokens": 0,
+        "reasoning_tokens": 0,
+    }
     final_response = ""
     turn_error: str | None = None
 
@@ -183,6 +205,7 @@ def run_episode_against_api(
                 if client_fn is not None
                 else _post_chat_completions(base_url=base_url, api_key=api_key, payload=payload, pacer=pacer)
             )
+            _accumulate_usage(usage, resp.get("usage"))
             msg = resp["choices"][0]["message"]
         except Exception as exc:
             turn_error = f"completion_error: {exc}"
@@ -234,10 +257,11 @@ def run_episode_against_api(
             if surface == "mail-composer" and fn_name in TERMINAL_COMPOSER_TOOLS:
                 terminal_hit = True
 
+        assistant_content = "" if strip_tool_preambles else clean_content
         messages.append(
             {
                 "role": "assistant",
-                "content": clean_content,
+                "content": assistant_content,
                 "tool_calls": normalized_calls,
             }
         )
@@ -259,6 +283,7 @@ def run_episode_against_api(
             "surface": surface,
             "failures": [turn_error],
             "grade": {"objective": 0.0, "efficiency": 0.0, "tool_calls": float(len(sim.call_log)), "optimal_calls": opt_calls},
+            "usage": usage,
             "messages": messages,
             "tools": tools,
         }
@@ -274,6 +299,7 @@ def run_episode_against_api(
                 "surface": surface,
                 "failures": ["stray_think_leak_in_messages"],
                 "grade": {"objective": 0.0, "efficiency": 0.0, "tool_calls": float(len(sim.call_log)), "optimal_calls": opt_calls},
+                "usage": usage,
                 "messages": messages,
                 "tools": tools,
             }
@@ -304,6 +330,7 @@ def run_episode_against_api(
             "efficiency": outcome.efficiency,
             **outcome.metrics,
         },
+        "usage": usage,
     }
 
 
@@ -342,6 +369,17 @@ def parse_args() -> argparse.Namespace:
         default=None,
         help="Optional requests-per-minute cap across threads (defaults to 12 for Baseten, unlimited elsewhere).",
     )
+    p.add_argument(
+        "--keep-tool-preambles",
+        action="store_true",
+        help="Preserve assistant prose before tool calls instead of stripping it.",
+    )
+    p.add_argument(
+        "--progress-every",
+        type=int,
+        default=25,
+        help="Log progress to stderr every N completed episodes (0 disables).",
+    )
     p.add_argument("--resume", action="store_true", help="Skip episode IDs already in out-dir JSONLs.")
     p.add_argument("--out-dir", required=True, help="Output directory for sft-accepted.jsonl, rejected.jsonl, summary.json.")
     return p.parse_args()
@@ -353,6 +391,7 @@ def main() -> None:
     episodes = generate_episodes(args.seed, args.count, split=args.split, surface=args.surface)
     rpm = args.rpm if args.rpm is not None else (12.0 if "baseten.co" in args.base_url else 0.0)
     pacer = _RequestPacer(rpm) if rpm > 0 else None
+    strip_preambles = not args.keep_tool_preambles
 
     out_dir = Path(args.out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -365,67 +404,89 @@ def main() -> None:
         episodes = [ep for ep in episodes if ep["id"] not in seen]
 
     t0 = time.monotonic()
-    results: list[dict[str, Any]] = []
-    if episodes:
-        with ThreadPoolExecutor(max_workers=max(1, args.concurrency)) as pool:
-            futs = [
-                pool.submit(
-                    run_episode_against_api,
-                    ep,
-                    base_url=args.base_url,
-                    api_key=api_key,
-                    model=args.model,
-                    max_turns=args.max_turns,
-                    temperature=args.temperature,
-                    max_tokens=args.max_tokens,
-                    pacer=pacer,
-                )
-                for ep in episodes
-            ]
-            for fut in as_completed(futs):
-                results.append(fut.result())
-
-    mode = "a" if args.resume else "w"
+    total = 0
     accepted_count = 0
     bucket_stats: dict[str, dict[str, int]] = {}
     tool_calls_sum = 0.0
     optimal_sum = 0.0
+    usage_totals: dict[str, int] = {
+        "prompt_tokens": 0,
+        "completion_tokens": 0,
+        "cached_tokens": 0,
+        "reasoning_tokens": 0,
+    }
 
+    mode = "a" if args.resume else "w"
     with acc_path.open(mode, encoding="utf-8") as fa, rej_path.open(mode, encoding="utf-8") as fr:
-        for res in results:
-            b = res.get("row", res).get("bucket", "unknown")
-            st = bucket_stats.setdefault(b, {"total": 0, "accepted": 0})
-            st["total"] += 1
-            grade = res.get("grade", {})
-            tool_calls_sum += float(grade.get("tool_calls", 0.0))
-            optimal_sum += float(grade.get("optimal_calls", 0.0))
-            if res["accepted"]:
-                accepted_count += 1
-                st["accepted"] += 1
-                fa.write(json.dumps(res["row"], ensure_ascii=False) + "\n")
-            else:
-                fr.write(
-                    json.dumps(
-                        {
-                            "id": res.get("id") or res.get("row", {}).get("id"),
-                            "bucket": b,
-                            "edge_case": res.get("edge_case") or res.get("row", {}).get("edge_case"),
-                            "failures": res.get("failures", []),
-                            "grade": grade,
-                        },
-                        ensure_ascii=False,
+        if episodes:
+            with ThreadPoolExecutor(max_workers=max(1, args.concurrency)) as pool:
+                futs = [
+                    pool.submit(
+                        run_episode_against_api,
+                        ep,
+                        base_url=args.base_url,
+                        api_key=api_key,
+                        model=args.model,
+                        max_turns=args.max_turns,
+                        temperature=args.temperature,
+                        max_tokens=args.max_tokens,
+                        strip_tool_preambles=strip_preambles,
+                        pacer=pacer,
                     )
-                    + "\n"
-                )
+                    for ep in episodes
+                ]
+                for fut in as_completed(futs):
+                    res = fut.result()
+                    total += 1
+                    row = res.get("row") or res
+                    b = row.get("bucket", "unknown")
+                    st = bucket_stats.setdefault(b, {"total": 0, "accepted": 0})
+                    st["total"] += 1
+                    grade = res.get("grade", {})
+                    tool_calls_sum += float(grade.get("tool_calls", 0.0))
+                    optimal_sum += float(grade.get("optimal_calls", 0.0))
+                    ep_usage = res.get("usage") or {}
+                    for uk in usage_totals:
+                        usage_totals[uk] += int(ep_usage.get(uk, 0) or 0)
+
+                    if res["accepted"]:
+                        accepted_count += 1
+                        st["accepted"] += 1
+                        fa.write(json.dumps(res["row"], ensure_ascii=False) + "\n")
+                        fa.flush()
+                    else:
+                        fr.write(
+                            json.dumps(
+                                {
+                                    "id": row.get("id"),
+                                    "bucket": b,
+                                    "edge_case": row.get("edge_case"),
+                                    "surface": row.get("surface"),
+                                    "teacher_model": args.model,
+                                    "failures": res.get("failures", []),
+                                    "grade": grade,
+                                },
+                                ensure_ascii=False,
+                            )
+                            + "\n"
+                        )
+                        fr.flush()
+
+                    if args.progress_every > 0 and (total % args.progress_every == 0 or total == len(episodes)):
+                        sys.stderr.write(
+                            f"[{args.model}] {total}/{len(episodes)} completed "
+                            f"({accepted_count} accepted, {round(time.monotonic() - t0, 1)}s)\n"
+                        )
+                        sys.stderr.flush()
 
     wall_s = round(time.monotonic() - t0, 2)
-    total = len(results)
     summary = {
         "model": args.model,
         "base_url": args.base_url,
         "seed": args.seed,
         "split": args.split,
         "surface": args.surface,
+        "strip_tool_preambles": strip_preambles,
         "total": total,
         "accepted": accepted_count,
         "rejected": total - accepted_count,
@@ -433,6 +494,7 @@ def main() -> None:
         "avg_tool_calls": round(tool_calls_sum / total, 2) if total else 0.0,
         "avg_optimal_calls": round(optimal_sum / total, 2) if total else 0.0,
         "wall_seconds": wall_s,
+        "usage": usage_totals,
         "buckets": {
             b: {**v, "pass_rate": round(v["accepted"] / v["total"], 4) if v["total"] else 0.0}
             for b, v in sorted(bucket_stats.items())

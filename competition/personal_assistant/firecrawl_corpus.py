@@ -8,6 +8,8 @@ import json
 import os
 from pathlib import Path
 import re
+import sys
+import time
 from typing import Any
 import urllib.error
 import urllib.request
@@ -73,25 +75,58 @@ def build_scrape_payload(
     return payload
 
 
-def _post_json(url: str, payload: dict[str, Any], api_key: str, *, timeout: float = 45.0) -> dict[str, Any]:
-    body = json.dumps(payload).encode("utf-8")
-    req = urllib.request.Request(
-        url,
-        data=body,
-        headers={
-            "Authorization": f"Bearer {api_key}",
-            "Content-Type": "application/json",
-            "Accept": "application/json",
-            "User-Agent": "halo-personal-assistant-collector/1.0",
-        },
-        method="POST",
-    )
+def _retry_sleep_seconds(err_text: str, headers: Any, attempt: int) -> float:
+    """Compute bounded retry delay from Firecrawl body/headers or linear backoff."""
     try:
-        with urllib.request.urlopen(req, timeout=timeout) as resp:
-            return json.loads(resp.read().decode("utf-8"))
-    except urllib.error.HTTPError as exc:
-        err_text = exc.read().decode("utf-8", errors="replace")[:400]
-        raise RuntimeError(f"Firecrawl request to {url} failed ({exc.code}): {err_text}") from exc
+        parsed = json.loads(err_text)
+        if isinstance(parsed, dict) and parsed.get("retry_after_seconds") is not None:
+            return max(2.0, min(75.0, float(parsed["retry_after_seconds"])))
+    except (ValueError, TypeError):
+        pass
+    if headers:
+        raw_ra = headers.get("Retry-After") or headers.get("retry-after")
+        if raw_ra:
+            try:
+                return max(2.0, min(75.0, float(str(raw_ra).rstrip("s"))))
+            except ValueError:
+                pass
+    return min(60.0, 5.0 * (attempt + 1))
+
+
+def _post_json(
+    url: str,
+    payload: dict[str, Any],
+    api_key: str,
+    *,
+    timeout: float = 45.0,
+    max_retries: int = 4,
+) -> dict[str, Any]:
+    body = json.dumps(payload).encode("utf-8")
+    for attempt in range(max_retries + 1):
+        req = urllib.request.Request(
+            url,
+            data=body,
+            headers={
+                "Authorization": f"Bearer {api_key}",
+                "Content-Type": "application/json",
+                "Accept": "application/json",
+                "User-Agent": "halo-personal-assistant-collector/1.0",
+            },
+            method="POST",
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
+                return json.loads(resp.read().decode("utf-8"))
+        except urllib.error.HTTPError as exc:
+            err_text = exc.read().decode("utf-8", errors="replace")[:400]
+            if exc.code in (429, 500, 502, 503, 504) and attempt < max_retries:
+                delay = _retry_sleep_seconds(err_text, exc.headers, attempt)
+                sys.stderr.write(f"[firecrawl] HTTP {exc.code}; sleeping {delay:.1f}s before retry...\n")
+                sys.stderr.flush()
+                time.sleep(delay)
+                continue
+            raise RuntimeError(f"Firecrawl request to {url} failed ({exc.code}): {err_text}") from exc
+    raise RuntimeError(f"Firecrawl request to {url} exhausted retries")
 
 
 def parse_search_items(response: dict[str, Any]) -> list[dict[str, Any]]:
@@ -192,10 +227,34 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--query", action="append", default=[], help="Search query (repeatable).")
     p.add_argument("--default-pack", action="store_true", help="Use DEFAULT_GROUNDING_PACK queries.")
     p.add_argument("--limit", type=int, default=2, help="Results per query (default: 2).")
+    p.add_argument("--rpm", type=float, default=8.0, help="Max requests per minute (default: 8.0 for 10/min tier; 0 disables).")
+    p.add_argument("--resume", action="store_true", help="Skip topics already present in --out and append new records.")
     p.add_argument("--out", required=True, help="Destination JSONL path.")
     p.add_argument("--env-file", default=".env", help="Optional .env path holding FIRECRAWL_API_KEY.")
     p.add_argument("--dry-run", action="store_true", help="Print resolved queries and exit without calling API.")
     return p.parse_args()
+
+
+def _load_existing_state(path: Path) -> tuple[set[str], set[str], int]:
+    seen_sha: set[str] = set()
+    done_topics: set[str] = set()
+    count = 0
+    if not path.exists():
+        return seen_sha, done_topics, count
+    with path.open("r", encoding="utf-8") as handle:
+        for raw in handle:
+            if not raw.strip():
+                continue
+            try:
+                rec = json.loads(raw)
+            except json.JSONDecodeError:
+                continue
+            count += 1
+            if rec.get("content_sha256"):
+                seen_sha.add(str(rec["content_sha256"]))
+            if rec.get("topic"):
+                done_topics.add(str(rec["topic"]))
+    return seen_sha, done_topics, count
 
 
 def main() -> None:
@@ -205,24 +264,45 @@ def main() -> None:
         queries = list(DEFAULT_GROUNDING_PACK) if not queries else [*queries, *DEFAULT_GROUNDING_PACK]
 
     if args.dry_run:
-        print(json.dumps({"dry_run": True, "queries": queries, "limit": args.limit, "out": args.out}, indent=2))
+        print(json.dumps({"dry_run": True, "queries": queries, "limit": args.limit, "rpm": args.rpm, "out": args.out}, indent=2))
         return
 
     api_key = resolve_firecrawl_key(Path(args.env_file))
-    seen_sha: set[str] = set()
-    rows: list[dict[str, Any]] = []
-    for q in queries:
-        for rec in search_firecrawl(q, api_key, limit=args.limit):
-            if rec["content_sha256"] not in seen_sha:
-                seen_sha.add(rec["content_sha256"])
-                rows.append(rec)
-
     out_path = Path(args.out)
     out_path.parent.mkdir(parents=True, exist_ok=True)
-    with out_path.open("w", encoding="utf-8") as handle:
-        for rec in rows:
-            handle.write(json.dumps(rec, ensure_ascii=False) + "\n")
-    print(f"Wrote {len(rows)} grounded records from {len(queries)} queries to {out_path}")
+
+    seen_sha: set[str] = set()
+    done_topics: set[str] = set()
+    existing_count = 0
+    if args.resume and out_path.exists():
+        seen_sha, done_topics, existing_count = _load_existing_state(out_path)
+
+    pending = [q for q in queries if q not in done_topics] if args.resume else queries
+    min_interval = 60.0 / args.rpm if args.rpm and args.rpm > 0 else 0.0
+    next_at = 0.0
+    added = 0
+    mode = "a" if (args.resume and out_path.exists()) else "w"
+
+    with out_path.open(mode, encoding="utf-8") as handle:
+        for idx, q in enumerate(pending, start=1):
+            if min_interval > 0:
+                now = time.monotonic()
+                if next_at > now:
+                    time.sleep(next_at - now)
+                next_at = time.monotonic() + min_interval
+            for rec in search_firecrawl(q, api_key, limit=args.limit):
+                if rec["content_sha256"] not in seen_sha:
+                    seen_sha.add(rec["content_sha256"])
+                    handle.write(json.dumps(rec, ensure_ascii=False) + "\n")
+                    handle.flush()
+                    added += 1
+            sys.stderr.write(f"[firecrawl] {idx}/{len(pending)} queries done (+{added} new records)\n")
+            sys.stderr.flush()
+
+    print(
+        f"Wrote {added} new grounded records ({existing_count + added} total) "
+        f"from {len(pending)}/{len(queries)} queries to {out_path}"
+    )
 
 
 if __name__ == "__main__":
