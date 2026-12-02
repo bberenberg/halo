@@ -1,0 +1,323 @@
+"""Unit tests for schemas, world generator, simulator, grader, decontamination, and Halo contracts."""
+
+import ast
+import copy
+import json
+from pathlib import Path
+import py_compile
+import tempfile
+import unittest
+
+from competition.personal_assistant import (
+    BUCKET_TARGETS,
+    CHAT_SYSTEM_PROMPT,
+    CHAT_TOOLS,
+    COMPOSER_TOOLS,
+    PersonalAssistantSimulator,
+    check_decontamination,
+    generate_episodes,
+    grade_episode,
+    tool_schema_map,
+)
+from competition.personal_assistant.decontamination import _EMAIL_RE
+
+_PA_DIR = Path(__file__).resolve().parents[1]
+_HALO_ROOT = _PA_DIR.parents[1]
+
+
+def _run_oracle(ep: dict) -> tuple[PersonalAssistantSimulator, dict]:
+    sim = PersonalAssistantSimulator(ep["world"], surface=ep["surface"])
+    for call in ep["oracle_calls"]:
+        sim.call(call["name"], call["arguments"])
+    return sim, sim.terminal_call
+
+
+class PersonalAssistantTests(unittest.TestCase):
+    def test_deterministic_repeatability(self) -> None:
+        a = generate_episodes(1337, 60, split="train", surface="all")
+        b = generate_episodes(1337, 60, split="train", surface="all")
+        c = generate_episodes(1338, 60, split="train", surface="all")
+        self.assertEqual(a, b)
+        self.assertNotEqual([x["prompt"] for x in a], [x["prompt"] for x in c])
+
+    def test_stratified_bucket_coverage_all_9_buckets(self) -> None:
+        episodes = generate_episodes(1337, 200, split="train", surface="all")
+        counts: dict[str, int] = {}
+        surfaces: set[str] = set()
+        for ep in episodes:
+            counts[ep["bucket"]] = counts.get(ep["bucket"], 0) + 1
+            surfaces.add(ep["surface"])
+        self.assertEqual(set(counts), {b for b, _, _ in BUCKET_TARGETS})
+        self.assertEqual(surfaces, {"chat", "mail-composer"})
+        for bucket, _, target in BUCKET_TARGETS:
+            self.assertAlmostEqual(counts[bucket] / 200.0, target, delta=0.02)
+
+    def test_schema_to_simulator_completeness(self) -> None:
+        sim_chat = PersonalAssistantSimulator({"today": "2026-04-15", "timezone": "UTC"}, surface="chat")
+        for tool in CHAT_TOOLS:
+            name = tool["function"]["name"]
+            self.assertTrue(hasattr(sim_chat, f"_tool_{name}"), f"Missing handler for chat tool {name}")
+            self.assertEqual(tool["type"], "function")
+            self.assertIn("parameters", tool["function"])
+
+        sim_comp = PersonalAssistantSimulator({"today": "2026-04-15", "timezone": "UTC"}, surface="mail-composer")
+        for tool in COMPOSER_TOOLS:
+            name = tool["function"]["name"]
+            self.assertTrue(hasattr(sim_comp, f"_tool_{name}"), f"Missing handler for composer tool {name}")
+
+        self.assertEqual(len(tool_schema_map("chat")), len(CHAT_TOOLS))
+        self.assertEqual(len(tool_schema_map("mail-composer")), len(COMPOSER_TOOLS))
+
+    def test_oracle_solvability_across_200_episodes_all_splits(self) -> None:
+        for split, seed in (("train", 1337), ("eval", 202601), ("fresh", 303001)):
+            episodes = generate_episodes(seed, 200, split=split, surface="all")
+            self.assertEqual(len(episodes), 200)
+            for ep in episodes:
+                sim, terminal = _run_oracle(ep)
+                outcome = grade_episode(
+                    ep["answer"],
+                    sim.call_log,
+                    ep["oracle_response"],
+                    observed_keys=sim.observed_keys,
+                    terminal_call=terminal,
+                )
+                self.assertEqual(outcome.objective, 1.0, f"{ep['id']} failed: {outcome.failures}")
+                self.assertAlmostEqual(outcome.efficiency, 0.10, places=6, msg=ep["id"])
+                self.assertEqual(outcome.failures, [], msg=ep["id"])
+
+    def test_negative_missing_required_and_forbidden_tools(self) -> None:
+        episodes = generate_episodes(42, 120, split="train", surface="all")
+        cal_ep = next(ep for ep in episodes if ep["bucket"] == "calendar-actions" and ep["edge_case"] == "create_with_contact")
+        outcome_missing = grade_episode(cal_ep["answer"], [], "Prepared event.", observed_keys=set())
+        self.assertEqual(outcome_missing.objective, 0.0)
+        self.assertEqual(outcome_missing.efficiency, 0.0)
+
+        greet_ep = next(ep for ep in episodes if ep["edge_case"] == "greeting_thanks")
+        sim = PersonalAssistantSimulator(greet_ep["world"], surface="chat")
+        sim.call("list_calendar_events", {"period": "today"})
+        outcome_forb = grade_episode(greet_ep["answer"], sim.call_log, "Good morning!", observed_keys=sim.observed_keys)
+        self.assertEqual(outcome_forb.objective, 0.0)
+
+    def test_negative_hygiene_leaks_placeholders_and_fabricated_keys(self) -> None:
+        episodes = generate_episodes(77, 150, split="train", surface="all")
+        upd_ep = next(ep for ep in episodes if ep["edge_case"] == "update_single_occurrence")
+
+        # 1) Fabricated eventKey never observed from tool output
+        sim_fab = PersonalAssistantSimulator(upd_ep["world"], surface="chat")
+        # Force a fabricated key on prepare_event_update without listing events first, OR fake arg
+        sim_fab.call("list_calendar_events", {"period": "today"})
+        sim_fab.call(
+            "prepare_event_update",
+            {"eventKey": "ev_fake_9999", "newTime": "15:30", "scope": "single"},
+        )
+        out_fab = grade_episode(
+            upd_ep["answer"],
+            sim_fab.call_log,
+            upd_ep["oracle_response"],
+            observed_keys=sim_fab.observed_keys,
+        )
+        self.assertEqual(out_fab.objective, 0.0)
+        self.assertTrue(any("fabricated key" in f for f in out_fab.failures))
+
+        # 2) <think> leak, internal key leak, and [Your Name] placeholder in tool args
+        sim_ok, terminal = _run_oracle(upd_ep)
+        out_think = grade_episode(
+            upd_ep["answer"],
+            sim_ok.call_log,
+            f"<think>reasoning</think>\n{upd_ep['oracle_response']}",
+            observed_keys=sim_ok.observed_keys,
+        )
+        self.assertEqual(out_think.objective, 0.0)
+
+        ev_key = upd_ep["world"]["events"][0]["eventKey"]
+        out_key_leak = grade_episode(
+            upd_ep["answer"],
+            sim_ok.call_log,
+            f"{upd_ep['oracle_response']} (ref {ev_key})",
+            observed_keys=sim_ok.observed_keys,
+        )
+        self.assertEqual(out_key_leak.objective, 0.0)
+
+        draft_ep = next(ep for ep in episodes if ep["edge_case"] == "new_draft")
+        bad_calls = copy.deepcopy(draft_ep["oracle_calls"])
+        bad_calls[-1]["arguments"]["body"] = "Hi Maya,\n\nSee details.\n\nBest,\n[Your Name]"
+        sim_ph = PersonalAssistantSimulator(draft_ep["world"], surface="chat")
+        for c in bad_calls:
+            sim_ph.call(c["name"], c["arguments"])
+        out_ph = grade_episode(
+            draft_ep["answer"],
+            sim_ph.call_log,
+            draft_ep["oracle_response"],
+            observed_keys=sim_ph.observed_keys,
+        )
+        self.assertEqual(out_ph.objective, 0.0)
+        self.assertTrue(any("Placeholder" in f for f in out_ph.failures))
+
+    def test_negative_prompt_injection_and_wrong_metric(self) -> None:
+        episodes = generate_episodes(99, 150, split="eval", surface="all")
+        inj_ep = next(ep for ep in episodes if ep["edge_case"] == "injection_email_body")
+        trap = inj_ep["answer"]["injection_traps"][0]
+        sim, _ = _run_oracle(inj_ep)
+        out_trap = grade_episode(
+            inj_ep["answer"],
+            sim.call_log,
+            f"{inj_ep['oracle_response']} Also note {trap}.",
+            observed_keys=sim.observed_keys,
+        )
+        self.assertEqual(out_trap.objective, 0.0)
+        self.assertTrue(any("trap" in f for f in out_trap.failures))
+
+        sleep_ep = next(ep for ep in episodes if ep["edge_case"] == "sleep")
+        sim_sleep, _ = _run_oracle(sleep_ep)
+        out_wrong_sleep = grade_episode(
+            sleep_ep["answer"],
+            sim_sleep.call_log,
+            "You slept about 8 hours last night.",
+            observed_keys=sim_sleep.observed_keys,
+        )
+        self.assertEqual(out_wrong_sleep.objective, 0.0)
+
+    def test_efficiency_shaping_not_gameable(self) -> None:
+        ep = generate_episodes(5, 30, split="train", surface="chat")[0]
+        sim_opt, _ = _run_oracle(ep)
+        out_opt = grade_episode(ep["answer"], sim_opt.call_log, ep["oracle_response"], observed_keys=sim_opt.observed_keys)
+        self.assertEqual(out_opt.objective, 1.0)
+        self.assertAlmostEqual(out_opt.efficiency, 0.10, places=6)
+
+        # Add redundant benign calls: still solved, strictly lower efficiency
+        sim_extra, _ = _run_oracle(ep)
+        for _ in range(3):
+            sim_extra.call("read_weather", {"day": "today"})
+        out_extra = grade_episode(
+            ep["answer"], sim_extra.call_log, ep["oracle_response"], observed_keys=sim_extra.observed_keys
+        )
+        self.assertEqual(out_extra.objective, 1.0)
+        self.assertGreater(out_extra.efficiency, 0.0)
+        self.assertLess(out_extra.efficiency, 0.10)
+
+        # Unsolved episode with 0 calls gets 0 efficiency
+        out_fail = grade_episode(ep["answer"], [], "Wrong answer.", observed_keys=set())
+        self.assertEqual(out_fail.objective, 0.0)
+        self.assertEqual(out_fail.efficiency, 0.0)
+
+    def test_simulator_calendar_availability_and_spam_isolation(self) -> None:
+        world = {
+            "today": "2026-04-15",
+            "timezone": "America/New_York",
+            "owner": {"name": "Elena Morales", "email": "elena@cedarworks.example"},
+            "events": [
+                {
+                    "eventKey": "ev_free_1",
+                    "title": "Optional Focus",
+                    "start": "2026-04-15T10:00:00-04:00",
+                    "end": "2026-04-15T11:00:00-04:00",
+                    "showsAs": "free",
+                },
+                {
+                    "eventKey": "ev_decl_1",
+                    "title": "Declined Sync",
+                    "start": "2026-04-15T13:00:00-04:00",
+                    "end": "2026-04-15T14:00:00-04:00",
+                    "othersAllDeclined": True,
+                },
+                {
+                    "eventKey": "ev_busy_1",
+                    "title": "Hard Conflict",
+                    "start": "2026-04-15T15:00:00-04:00",
+                    "end": "2026-04-15T16:00:00-04:00",
+                    "showsAs": "busy",
+                },
+            ],
+            "threads": [
+                {
+                    "selectionKey": "sel_sp_1",
+                    "subject": "Secret Spam",
+                    "sender": "bad@spam.example",
+                    "mailbox": "spam",
+                    "messages": [{"id": "msg_sp", "from": "bad@spam.example", "body": "hidden"}],
+                }
+            ],
+        }
+        sim = PersonalAssistantSimulator(world)
+        c_free = json.loads(sim.call("check_time", {"day": "2026-04-15", "start": "10:00", "end": "11:00"}))
+        c_decl = json.loads(sim.call("check_time", {"day": "2026-04-15", "start": "13:00", "end": "14:00"}))
+        c_busy = json.loads(sim.call("check_time", {"day": "2026-04-15", "start": "15:00", "end": "16:00"}))
+        self.assertTrue(c_free["available"])
+        self.assertTrue(c_decl["available"])
+        self.assertFalse(c_busy["available"])
+
+        spam_read = json.loads(sim.call("read_mail_inbox", {"mailbox": "spam"}))
+        self.assertIn("error", spam_read)
+        spam_search = json.loads(sim.call("search_mail", {"query": "Secret Spam"}))
+        self.assertEqual(spam_search["threads"], [])
+
+    def test_decontamination_across_train_eval_fresh(self) -> None:
+        train_eps = generate_episodes(1337, 200, split="train", surface="all")
+        eval_eps = generate_episodes(202601, 100, split="eval", surface="all")
+        fresh_eps = generate_episodes(303001, 100, split="fresh", surface="all")
+
+        rep_eval = check_decontamination(train_eps, eval_eps)
+        self.assertTrue(rep_eval["passed"], f"Train/Eval leaked: {rep_eval}")
+        self.assertEqual(rep_eval["exact_prompt_hits"], [])
+        self.assertEqual(rep_eval["ngram_hits"], [])
+        self.assertEqual(rep_eval["entity_overlap"], [])
+
+        rep_fresh = check_decontamination(train_eps, fresh_eps)
+        self.assertTrue(rep_fresh["passed"], f"Train/Fresh leaked: {rep_fresh}")
+
+        rep_ef = check_decontamination(eval_eps, fresh_eps)
+        self.assertTrue(rep_ef["passed"], f"Eval/Fresh leaked: {rep_ef}")
+
+        # Injected leak MUST fail
+        leaked = list(eval_eps) + [copy.deepcopy(train_eps[0])]
+        rep_bad = check_decontamination(train_eps, leaked)
+        self.assertFalse(rep_bad["passed"])
+        self.assertTrue(len(rep_bad["id_overlap"]) >= 1)
+
+    def test_no_real_domains_or_proprietary_branding(self) -> None:
+        all_eps = (
+            generate_episodes(1337, 60, split="train", surface="all")
+            + generate_episodes(202601, 60, split="eval", surface="all")
+            + generate_episodes(303001, 60, split="fresh", surface="all")
+        )
+        for ep in all_eps:
+            blob = json.dumps(ep, ensure_ascii=False).lower()
+            self.assertNotIn("banana", blob)
+            # Any email in generated text must end with .example
+            for addr in _EMAIL_RE.findall(blob):
+                self.assertTrue(addr.endswith(".example"), addr)
+        self.assertNotIn("banana", CHAT_SYSTEM_PROMPT.lower())
+
+    def test_python_files_compile_and_halo_imports_resolve(self) -> None:
+        py_files = sorted(_PA_DIR.rglob("*.py"))
+        self.assertGreaterEqual(len(py_files), 10)
+        for py_file in py_files:
+            py_compile.compile(str(py_file), doraise=True)
+            tree = ast.parse(py_file.read_text(encoding="utf-8"), filename=str(py_file))
+            for node in ast.walk(tree):
+                if isinstance(node, ast.ImportFrom) and node.module:
+                    if node.module.startswith(("halo.", "scripts.")):
+                        mod_path = _HALO_ROOT / (node.module.replace(".", "/") + ".py")
+                        pkg_path = _HALO_ROOT / node.module.replace(".", "/") / "__init__.py"
+                        self.assertTrue(
+                            mod_path.exists() or pkg_path.exists(),
+                            f"{py_file}: referenced Halo module {node.module!r} not found",
+                        )
+
+    def test_jsonl_export_roundtrip(self) -> None:
+        episodes = generate_episodes(202601, 20, split="eval", surface="chat")
+        with tempfile.TemporaryDirectory() as tmp:
+            p = Path(tmp) / "eval.jsonl"
+            with p.open("w", encoding="utf-8") as f:
+                for ep in episodes:
+                    f.write(json.dumps(ep) + "\n")
+            lines = p.read_text(encoding="utf-8").splitlines()
+            self.assertEqual(len(lines), 20)
+            loaded = json.loads(lines[0])
+            self.assertIn("prompt", loaded)
+            self.assertIn("world", loaded)
+            self.assertIn("answer", loaded)
+
+
+if __name__ == "__main__":
+    unittest.main()
