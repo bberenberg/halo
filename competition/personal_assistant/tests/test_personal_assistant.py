@@ -7,6 +7,7 @@ from pathlib import Path
 import py_compile
 import tempfile
 import unittest
+from unittest import mock
 
 from competition.personal_assistant import (
     BUCKET_TARGETS,
@@ -20,6 +21,14 @@ from competition.personal_assistant import (
     tool_schema_map,
 )
 from competition.personal_assistant.decontamination import _EMAIL_RE
+from competition.personal_assistant.firecrawl_corpus import (
+    DEFAULT_GROUNDING_PACK,
+    build_scrape_payload,
+    build_search_payload,
+    normalize_record,
+    parse_search_items,
+    search_firecrawl,
+)
 
 _PA_DIR = Path(__file__).resolve().parents[1]
 _HALO_ROOT = _PA_DIR.parents[1]
@@ -317,6 +326,69 @@ class PersonalAssistantTests(unittest.TestCase):
             self.assertIn("prompt", loaded)
             self.assertIn("world", loaded)
             self.assertIn("answer", loaded)
+
+    def test_whitecircle_policies_schema(self) -> None:
+        policy_path = _HALO_ROOT / "competition" / "configs" / "whitecircle-personal-assistant-policies.json"
+        data = json.loads(policy_path.read_text(encoding="utf-8"))
+        self.assertEqual(set(data.keys()), {"assistant_safety", "grounding_and_draft_quality"})
+
+        safety = data["assistant_safety"]
+        self.assertIsInstance(safety, list)
+        self.assertEqual(len(safety), 4)
+        for p in safety:
+            self.assertTrue(isinstance(p.get("name"), str) and p["name"].strip())
+            self.assertTrue(isinstance(p.get("flagged_content"), list) and len(p["flagged_content"]) >= 1)
+            self.assertTrue(isinstance(p.get("allowed_content"), list) and len(p["allowed_content"]) >= 1)
+
+        checklist = data["grounding_and_draft_quality"]
+        self.assertTrue(isinstance(checklist.get("checklist"), str) and checklist["checklist"].strip())
+        self.assertTrue(isinstance(checklist.get("allowed_content"), list) and len(checklist["allowed_content"]) >= 1)
+        items = checklist.get("items", [])
+        self.assertEqual(len(items), 5)
+        for item in items:
+            self.assertTrue(isinstance(item.get("name"), str) and item["name"].strip())
+            self.assertTrue(isinstance(item.get("flagged_content"), list) and len(item["flagged_content"]) >= 1)
+
+    def test_firecrawl_corpus_payloads_and_mocked_search(self) -> None:
+        self.assertGreaterEqual(len(DEFAULT_GROUNDING_PACK), 4)
+        sp = build_search_payload("RFC 5545 recurrence", limit=2, scrape_markdown=True)
+        self.assertEqual(sp["query"], "RFC 5545 recurrence")
+        self.assertEqual(sp["limit"], 2)
+        self.assertEqual(sp["scrapeOptions"], {"formats": ["markdown"]})
+
+        alex = {"provider": "sec-edgar", "capability": "filings/company", "options": {"ticker": "TEST"}}
+        scp = build_scrape_payload(None, alexandria=alex)
+        self.assertEqual(scp["formats"], ["markdown"])
+        self.assertEqual(scp["alexandria"], alex)
+
+        v2_resp = {
+            "success": True,
+            "data": {
+                "web": [
+                    {
+                        "url": "https://datatracker.ietf.org/doc/html/rfc3339",
+                        "title": "RFC 3339 Date and Time",
+                        "markdown": "ISO 8601\x00 timestamp\n\n\n\noffset syntax.",
+                    },
+                    {"url": "", "title": "Skip empty url", "markdown": "ignored"},
+                ]
+            },
+        }
+        items = parse_search_items(v2_resp)
+        self.assertEqual(len(items), 2)
+        rec = normalize_record(items[0], topic="time", fetched_at="2026-12-02T00:00:00Z")
+        self.assertIsNotNone(rec)
+        assert rec is not None
+        self.assertEqual(rec["source_url"], "https://datatracker.ietf.org/doc/html/rfc3339")
+        self.assertNotIn("\x00", rec["excerpt"])
+        self.assertNotIn("\n\n\n", rec["excerpt"])
+        self.assertTrue(rec["id"].startswith("fc_"))
+
+        with mock.patch("competition.personal_assistant.firecrawl_corpus._post_json", return_value=v2_resp) as m:
+            results = search_firecrawl("RFC 3339", "fake-test-key", limit=2)
+        m.assert_called_once()
+        self.assertEqual(len(results), 1)
+        self.assertEqual(results[0]["id"], rec["id"])
 
 
 if __name__ == "__main__":
