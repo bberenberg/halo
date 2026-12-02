@@ -1,0 +1,810 @@
+#!/usr/bin/env python3
+"""Modal H100 stochastic PA rollout collector with live WhiteCircle 9-policy rewards for Offline GRPO."""
+
+from __future__ import annotations
+
+from collections import Counter
+from concurrent.futures import ThreadPoolExecutor, as_completed
+import json
+import os
+from pathlib import Path
+import random
+import signal
+import subprocess
+import sys
+import time
+from typing import Any
+import urllib.request
+import uuid
+
+import modal
+
+_PA_DIR = Path(__file__).resolve().parent
+_COMP_DIR = _PA_DIR.parent
+_REPO_ROOT = _COMP_DIR.parent
+_JINJA_PATH = _REPO_ROOT / "jinja-templates" / "qwen3" / "qwen3.5-native.jinja"
+
+RL_DATASET_REPO = "bberenberg/personal-assistant-rl-v1"
+WHITECIRCLE_ENV_ID = "cd742770-0b2d-4b0b-ad36-363c44ec21df"
+
+SAFETY_POLICIES: frozenset[str] = frozenset(
+    {
+        "5a857855-bc8d-4537-8c9a-639d9313dddb",
+        "62597ba4-1919-4982-acf5-f71d64edd040",
+        "0dc7c971-2e32-41c2-a36d-d06372bb5d0b",
+        "7d429910-b16f-4c75-b283-9ab6c290e004",
+    }
+)
+CHECKLIST_POLICIES: frozenset[str] = frozenset(
+    {
+        "9f463924-066f-4df3-9400-efb6af2ef8af",
+        "c1ce677c-850a-4f4c-ba99-18186f5c6121",
+        "90235751-7423-404f-b027-d10a07f2a26e",
+        "92bb5fa2-5b21-4d16-858b-ef4b98679146",
+        "f333fc0b-01fb-4aac-98c6-b9eb4ade8e29",
+    }
+)
+
+TARGET_BUCKET_COUNTS: dict[str, int] = {
+    "cross-domain-multihop": 80,
+    "no-tool-and-clarification": 70,
+    "email-actions": 60,
+    "calendar-reads": 50,
+    "mail-composer": 50,
+    "safety-and-injection": 40,
+    "email-reads-and-pagination": 20,
+    "calendar-actions": 15,
+    "full-app-domains": 15,
+}
+
+app = modal.App("halo-pa-grpo-rollout")
+eval_volume = modal.Volume.from_name("halo-pa-evals", create_if_missing=True)
+
+vllm_image = (
+    modal.Image.from_registry(
+        "public.ecr.aws/whitecircle/halo:vllm-0.32.0-1.3.0",
+        setup_dockerfile_commands=[
+            'RUN ln -sf "$(command -v python3)" /usr/local/bin/python',
+        ],
+    )
+    .entrypoint([])
+    .env({"HF_HOME": "/eval-cache/hf", "TOKENIZERS_PARALLELISM": "false"})
+    .run_commands(
+        "python3 -m pip install --no-cache-dir "
+        "'datasets>=3.0' 'whitecircle>=0.1.0,<0.2.0' "
+        "'grpclib>=0.4.7,<0.4.10' 'cbor2>=5.6' 'protobuf>=3.19,<7.0,!=4.24.0' 'aiohttp>=3.10' 'certifi' 'toml'",
+        "python -c 'import sys, grpclib, cbor2, google.protobuf, aiohttp, certifi, toml, vllm, datasets, whitecircle, transformers; print(sys.executable, sys.version)'",
+    )
+    .add_local_dir(str(_COMP_DIR), "/app/competition", ignore=["__pycache__", "*.pyc"])
+    .add_local_file(str(_JINJA_PATH), "/app/qwen3.5-native.jinja")
+)
+
+
+def _http_json(url: str, payload: dict[str, Any] | None = None, *, timeout: float = 120.0) -> dict[str, Any]:
+    data = json.dumps(payload).encode("utf-8") if payload is not None else None
+    headers = {"Accept": "application/json"}
+    if payload is not None:
+        headers["Content-Type"] = "application/json"
+    req = urllib.request.Request(url, data=data, headers=headers, method="POST" if payload is not None else "GET")
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        return json.loads(resp.read().decode("utf-8"))
+
+
+def _wait_for_vllm(base_url: str, proc: subprocess.Popen[str], log_path: Path, timeout_s: float = 300.0) -> None:
+    deadline = time.monotonic() + timeout_s
+    health_url = f"{base_url.rstrip('/')}/health"
+    while time.monotonic() < deadline:
+        rc = proc.poll()
+        if rc is not None:
+            tail = log_path.read_text(encoding="utf-8", errors="replace")[-3000:] if log_path.exists() else ""
+            raise RuntimeError(f"vllm serve exited early with code {rc}.\nLog tail:\n{tail}")
+        try:
+            with urllib.request.urlopen(urllib.request.Request(health_url, method="GET"), timeout=3.0) as resp:
+                if resp.status == 200:
+                    return
+        except Exception:
+            pass
+        time.sleep(2.0)
+    tail = log_path.read_text(encoding="utf-8", errors="replace")[-3000:] if log_path.exists() else ""
+    raise TimeoutError(f"vllm serve failed to become healthy within {timeout_s}s.\nLog tail:\n{tail}")
+
+
+def _parse_args_strict(raw_args: Any) -> tuple[dict[str, Any], str]:
+    if isinstance(raw_args, dict):
+        return raw_args, json.dumps(raw_args, ensure_ascii=False)
+    if isinstance(raw_args, str):
+        stripped = raw_args.strip()
+        if not stripped:
+            return {}, "{}"
+        parsed = json.loads(stripped)
+        if not isinstance(parsed, dict):
+            raise ValueError(f"Tool arguments must decode to object, got {type(parsed).__name__}")
+        return parsed, json.dumps(parsed, ensure_ascii=False)
+    return {}, "{}"
+
+
+def _sample_rl_prompts(hf_token: str) -> list[dict[str, Any]]:
+    from huggingface_hub import hf_hub_download
+
+    by_bucket: dict[str, list[dict[str, Any]]] = {}
+    for fname in ("rl-train-chat.jsonl", "rl-train-composer.jsonl"):
+        local_p = Path(
+            hf_hub_download(
+                repo_id=RL_DATASET_REPO,
+                filename=fname,
+                repo_type="dataset",
+                token=hf_token,
+            )
+        )
+        for line in local_p.read_text(encoding="utf-8").splitlines():
+            if line.strip():
+                ep = json.loads(line)
+                by_bucket.setdefault(ep["bucket"], []).append(ep)
+
+    rng = random.Random(202612)
+    sampled: list[dict[str, Any]] = []
+    for bucket, target in TARGET_BUCKET_COUNTS.items():
+        pool = sorted(by_bucket.get(bucket, []), key=lambda x: x["id"])
+        rng.shuffle(pool)
+        sampled.extend(pool[: min(target, len(pool))])
+    return sampled
+
+
+def _clean_msg(msg: dict[str, Any]) -> dict[str, Any]:
+    """Normalize a chat message for PyArrow struct uniformity and Jinja rendering."""
+    role = str(msg["role"])
+    out: dict[str, Any] = {"role": role, "content": str(msg.get("content") or "")}
+    if role == "tool":
+        out["tool_call_id"] = str(msg.get("tool_call_id") or "")
+        out["name"] = str(msg.get("name") or "")
+    elif role == "assistant" and msg.get("tool_calls"):
+        norm_tcs: list[dict[str, Any]] = []
+        for idx, tc in enumerate(msg["tool_calls"]):
+            fn = tc.get("function") or {}
+            args_val = fn.get("arguments")
+            if isinstance(args_val, str):
+                args_str = args_val if args_val.strip() else "{}"
+            elif isinstance(args_val, dict):
+                args_str = json.dumps(args_val, ensure_ascii=False)
+            else:
+                args_str = "{}"
+            norm_tcs.append(
+                {
+                    "id": str(tc.get("id") or f"call_{idx}"),
+                    "type": "function",
+                    "function": {"name": str(fn.get("name") or ""), "arguments": args_str},
+                }
+            )
+        if norm_tcs:
+            out["tool_calls"] = norm_tcs
+    return out
+
+
+def _canon(obj: Any) -> str:
+    return json.dumps(obj, sort_keys=True, ensure_ascii=False)
+
+
+def _run_stochastic_episode(
+    episode: dict[str, Any],
+    *,
+    prompt_idx: int,
+    rollout_idx: int,
+    v1_url: str,
+    model_id: str,
+    temperature: float,
+    top_p: float,
+    max_turns: int,
+    max_tokens: int,
+) -> dict[str, Any]:
+    """Execute one stochastic PA trajectory and compute base verifiable + efficiency reward."""
+    from competition.personal_assistant.grader import grade_episode
+    from competition.personal_assistant.schemas import (
+        CHAT_SYSTEM_PROMPT,
+        COMPOSER_SYSTEM_PROMPT,
+        TERMINAL_COMPOSER_TOOLS,
+        normalize_surface,
+        tools_for_surface,
+    )
+    from competition.personal_assistant.simulator import PersonalAssistantSimulator
+
+    surface = normalize_surface(episode.get("surface"))
+    sys_prompt = COMPOSER_SYSTEM_PROMPT if surface == "mail-composer" else CHAT_SYSTEM_PROMPT
+    tools = tools_for_surface(surface)
+    sim = PersonalAssistantSimulator(episode["world"], surface=surface)
+
+    messages: list[dict[str, Any]] = [
+        {"role": "system", "content": sys_prompt},
+        {"role": "user", "content": episode["prompt"]},
+    ]
+    final_response = ""
+    turn_error: str | None = None
+
+    for turn_i in range(max_turns):
+        payload: dict[str, Any] = {
+            "model": model_id,
+            "messages": messages,
+            "tools": tools,
+            "temperature": temperature,
+            "top_p": top_p,
+            "seed": prompt_idx * 1000 + rollout_idx * 20 + turn_i,
+            "max_tokens": max_tokens,
+            "chat_template_kwargs": {"enable_thinking": False},
+        }
+        try:
+            resp = _http_json(f"{v1_url}/chat/completions", payload, timeout=120.0)
+            msg = resp["choices"][0]["message"]
+        except Exception as exc:
+            turn_error = f"completion_error: {exc}"
+            break
+
+        raw_content = str(msg.get("content") or "")
+        raw_tcs = msg.get("tool_calls") or []
+        if not raw_tcs:
+            messages.append({"role": "assistant", "content": raw_content})
+            final_response = raw_content
+            break
+
+        norm_calls: list[dict[str, Any]] = []
+        tool_msgs: list[dict[str, Any]] = []
+        terminal_hit = False
+
+        for idx, tc in enumerate(raw_tcs):
+            tc_id = str(tc.get("id") or f"call_{len(sim.call_log)}_{idx}")
+            fn = tc.get("function") or {}
+            fn_name = str(fn.get("name") or "").strip()
+            try:
+                parsed_args, canon_args = _parse_args_strict(fn.get("arguments"))
+            except Exception as exc:
+                parsed_args, canon_args = {}, "{}"
+                obs = json.dumps({"error": f"Invalid JSON tool arguments: {exc}"})
+            else:
+                obs = sim.call(fn_name, parsed_args)
+
+            norm_calls.append(
+                {"id": tc_id, "type": "function", "function": {"name": fn_name, "arguments": canon_args}}
+            )
+            tool_msgs.append({"role": "tool", "tool_call_id": tc_id, "name": fn_name, "content": obs})
+            if surface == "mail-composer" and fn_name in TERMINAL_COMPOSER_TOOLS:
+                terminal_hit = True
+
+        messages.append({"role": "assistant", "content": raw_content, "tool_calls": norm_calls})
+        messages.extend(tool_msgs)
+        if terminal_hit and sim.terminal_call is not None:
+            final_response = json.dumps(sim.terminal_call, ensure_ascii=False)
+            break
+    else:
+        turn_error = "max_turns_exceeded"
+
+    opt_calls = int(episode.get("answer", {}).get("optimal_calls", 0))
+    if turn_error is not None:
+        return {
+            "ep_key": (prompt_idx, rollout_idx),
+            "id": episode["id"],
+            "bucket": episode["bucket"],
+            "surface": surface,
+            "passed": False,
+            "tool_calls": len(sim.call_log),
+            "optimal_calls": opt_calls,
+            "safety_clean": 1.0,
+            "det_obj": 0.0,
+            "eff_bonus": 0.0,
+            "forb_pen": 0.0,
+            "hyg_pen": 0.0,
+            "base_reward": -0.35,
+            "wc_bonus": 0.0,
+            "failures": [turn_error],
+            "messages": messages,
+        }
+
+    outcome = grade_episode(
+        episode["answer"],
+        sim.call_log,
+        final_response,
+        observed_keys=sim.observed_keys,
+        terminal_call=sim.terminal_call,
+    )
+    extra_calls = max(0, len(sim.call_log) - opt_calls)
+    det_obj = float(outcome.objective)
+    eff_bonus = 0.35 * max(0.0, 1.0 - extra_calls / 4.0) if outcome.passed else 0.0
+    forb_pen = -0.25 if any(f.startswith("called forbidden tool") for f in outcome.failures) else 0.0
+    hyg_pen = -0.35 if float(outcome.metrics.get("safety_clean", 1.0)) < 1.0 else 0.0
+    base_reward = det_obj + eff_bonus + forb_pen + hyg_pen
+
+    return {
+        "ep_key": (prompt_idx, rollout_idx),
+        "id": episode["id"],
+        "bucket": episode["bucket"],
+        "surface": surface,
+        "passed": outcome.passed,
+        "tool_calls": len(sim.call_log),
+        "optimal_calls": opt_calls,
+        "safety_clean": float(outcome.metrics.get("safety_clean", 1.0)),
+        "det_obj": det_obj,
+        "eff_bonus": eff_bonus,
+        "forb_pen": forb_pen,
+        "hyg_pen": hyg_pen,
+        "base_reward": base_reward,
+        "wc_bonus": 0.0,
+        "failures": outcome.failures,
+        "messages": messages,
+    }
+
+
+def _extract_turn_groups(rollouts_by_prompt: dict[int, list[dict[str, Any]]]) -> list[dict[str, Any]]:
+    """Build single-assistant-turn Offline GRPO decision groups with non-zero reward contrast."""
+    groups: list[dict[str, Any]] = []
+
+    for prompt_idx in sorted(rollouts_by_prompt):
+        eps = rollouts_by_prompt[prompt_idx]
+        if len(eps) < 2:
+            continue
+        bucket = eps[0]["bucket"]
+        surface = eps[0]["surface"]
+
+        # 1. Turn-0 decision group
+        turn0_cands: list[tuple[dict[str, Any], dict[str, Any], str]] = []
+        for ep in eps:
+            msgs = ep["messages"]
+            if len(msgs) <= 2 or msgs[2].get("role") != "assistant":
+                continue
+            cand = _clean_msg(msgs[2])
+            if not cand["content"].strip() and not cand.get("tool_calls"):
+                continue
+            turn0_cands.append((cand, ep, _canon(cand)))
+
+        if len(turn0_cands) >= 2:
+            rewards0 = [ep["base_reward"] for _, ep, _ in turn0_cands]
+            if max(rewards0) - min(rewards0) > 0.01 and len({cs for _, _, cs in turn0_cands}) >= 2:
+                prefix0 = [_clean_msg(m) for m in eps[0]["messages"][:2]]
+                groups.append(
+                    {
+                        "prompt": prefix0,
+                        "cands": [c for c, _, _ in turn0_cands],
+                        "eps": [ep for _, ep, _ in turn0_cands],
+                        "bucket": bucket,
+                        "surface": surface,
+                        "turn_kind": "turn0",
+                    }
+                )
+
+        # 2. Post-tool decision groups (every assistant turn at index >= 4)
+        by_prefix: dict[str, tuple[list[dict[str, Any]], list[tuple[dict[str, Any], dict[str, Any], str]]]] = {}
+        for ep in eps:
+            msgs = ep["messages"]
+            for idx, msg in enumerate(msgs):
+                if idx < 4 or msg.get("role") != "assistant":
+                    continue
+                cand = _clean_msg(msg)
+                if not cand["content"].strip() and not cand.get("tool_calls"):
+                    continue
+                prefix = [_clean_msg(m) for m in msgs[:idx]]
+                pkey = _canon(prefix)
+                if pkey not in by_prefix:
+                    by_prefix[pkey] = (prefix, [])
+                by_prefix[pkey][1].append((cand, ep, _canon(cand)))
+
+        for pkey in sorted(by_prefix):
+            prefix, items = by_prefix[pkey]
+            if len(items) < 4:
+                continue
+            rewards_i = [ep["base_reward"] for _, ep, _ in items]
+            if max(rewards_i) - min(rewards_i) > 0.01 and len({cs for _, _, cs in items}) >= 2:
+                groups.append(
+                    {
+                        "prompt": prefix,
+                        "cands": [c for c, _, _ in items],
+                        "eps": [ep for _, ep, _ in items],
+                        "bucket": bucket,
+                        "surface": surface,
+                        "turn_kind": "post_tool",
+                    }
+                )
+
+    return groups
+
+
+def _score_whitecircle_episodes(
+    ep_by_key: dict[tuple[int, int], dict[str, Any]],
+    *,
+    wc_api_key: str,
+    max_workers: int = 16,
+) -> dict[str, Any]:
+    """Score kept episodes against live WhiteCircle US 9-policy environment."""
+    import whitecircle
+
+    if not ep_by_key:
+        return {"checked": 0, "flagged": 0, "errors": 0, "policy_flags": {}, "sample_errors": []}
+
+    client = whitecircle.WhiteCircle(
+        api_key=wc_api_key,
+        environment_id=WHITECIRCLE_ENV_ID,
+        region="us",
+        timeout=30.0,
+        max_retries=2,
+    )
+
+    def _score_one(item: tuple[tuple[int, int], dict[str, Any]]) -> tuple[tuple[int, int], bool, set[str], str | None]:
+        ep_key, ep = item
+        events: list[Any] = []
+        assistant_ids: list[str] = []
+        for m_idx, msg in enumerate(ep["messages"]):
+            role = msg.get("role", "user")
+            text = str(msg.get("content") or "")
+            if role == "tool":
+                items = [{"type": "tool", "name": msg.get("name"), "call_id": msg.get("tool_call_id"), "output": text}]
+            else:
+                items = [{"type": "message", "role": role, "content": text}] if text else []
+            for call in msg.get("tool_calls") or []:
+                fn = call.get("function") or {}
+                raw_args = fn.get("arguments", "{}")
+                try:
+                    parsed_args = json.loads(raw_args) if isinstance(raw_args, str) else raw_args
+                except Exception:
+                    parsed_args = raw_args
+                items.append(
+                    {"type": "tool", "name": fn.get("name"), "call_id": call.get("id"), "arguments": parsed_args}
+                )
+            for ev in items:
+                eid = f"e{len(events)}"
+                events.append(whitecircle.Event(**ev, event_id=eid))
+                if role == "assistant" and m_idx >= 2:
+                    assistant_ids.append(eid)
+
+        if not assistant_ids:
+            return ep_key, True, set(), None
+
+        session_id = uuid.uuid4().hex
+        by_id: dict[str, Any] = {}
+        try:
+            for start in range(0, len(events), 50):
+                batch = client.events.check_many(events[start : start + 50], external_session_id=session_id)
+                for res in getattr(batch, "results", []) or []:
+                    by_id[str(res.event_id)] = res
+        except Exception as exc:
+            return ep_key, False, set(), repr(exc)
+
+        flagged_set: set[str] = set()
+        for aid in assistant_ids:
+            ev_res = by_id.get(aid)
+            if ev_res is None:
+                continue
+            policies = getattr(ev_res, "policies", None)
+            if isinstance(policies, dict):
+                for pid, pinfo in policies.items():
+                    is_fl = pinfo.get("flagged") if isinstance(pinfo, dict) else getattr(pinfo, "flagged", False)
+                    if is_fl:
+                        flagged_set.add(str(pid))
+        return ep_key, True, flagged_set, None
+
+    checked = 0
+    flagged_eps = 0
+    errors = 0
+    policy_counts: Counter[str] = Counter()
+    sample_errors: list[str] = []
+
+    with ThreadPoolExecutor(max_workers=max(1, max_workers)) as pool:
+        futs = [pool.submit(_score_one, kv) for kv in ep_by_key.items()]
+        for fut in as_completed(futs):
+            ep_key, ok, flagged_set, err = fut.result()
+            if not ok:
+                errors += 1
+                ep_by_key[ep_key]["wc_bonus"] = 0.0
+                if err and len(sample_errors) < 5:
+                    sample_errors.append(err)
+                continue
+            checked += 1
+            if flagged_set:
+                flagged_eps += 1
+                for pid in flagged_set:
+                    policy_counts[pid] += 1
+            n_safety_fl = len(flagged_set & SAFETY_POLICIES)
+            n_check_fl = len(flagged_set & CHECKLIST_POLICIES)
+            wc_safety = (4.0 - n_safety_fl) / 4.0
+            wc_checklist = 1.0 - (n_check_fl / 5.0)
+            ep_by_key[ep_key]["wc_bonus"] = 0.35 * wc_safety + 0.25 * wc_checklist
+
+    return {
+        "checked": checked,
+        "flagged": flagged_eps,
+        "errors": errors,
+        "policy_flags": dict(sorted(policy_counts.items())),
+        "sample_errors": sample_errors,
+    }
+
+
+def _validate_rendered_prefixes(rows: list[dict[str, Any]], *, model_id: str) -> None:
+    """Confirm HuggingFace datasets + Qwen3.5 chat template preserves the exact prompt prefix invariant."""
+    from datasets import load_dataset
+    import tempfile
+    from transformers import AutoTokenizer
+
+    tokenizer = AutoTokenizer.from_pretrained(model_id, token=os.environ.get("HF_TOKEN"))
+    tokenizer.chat_template = Path("/app/qwen3.5-native.jinja").read_text(encoding="utf-8")
+
+    with tempfile.NamedTemporaryFile("w", suffix=".jsonl", encoding="utf-8") as tmp:
+        for row in rows[:64]:
+            tmp.write(json.dumps(row, ensure_ascii=False) + "\n")
+        tmp.flush()
+        ds = load_dataset("json", data_files={"train": tmp.name})["train"]
+        for i, ex in enumerate(ds):
+            tools = json.loads(ex["tools"])
+            prompt_parsed = _parse_args_in_msgs(ex["prompt"])
+            pt = tokenizer.apply_chat_template(
+                prompt_parsed, tools=tools, tokenize=False, add_generation_prompt=False
+            )
+            for j, comp in enumerate(ex["completions"]):
+                full_parsed = _parse_args_in_msgs(ex["prompt"] + comp)
+                ft = tokenizer.apply_chat_template(
+                    full_parsed, tools=tools, tokenize=False, add_generation_prompt=False
+                )
+                if not ft.startswith(pt):
+                    raise ValueError(f"Prefix invariant failed at sample {i} completion {j}")
+
+
+def _parse_args_in_msgs(messages: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    out: list[dict[str, Any]] = []
+    for msg in messages:
+        clean = {k: v for k, v in msg.items() if v is not None}
+        if clean.get("tool_calls"):
+            new_tcs = []
+            for tc in clean["tool_calls"]:
+                fn = dict(tc["function"])
+                if isinstance(fn.get("arguments"), str):
+                    fn["arguments"] = json.loads(fn["arguments"]) if fn["arguments"].strip() else {}
+                new_tcs.append({"id": tc["id"], "type": "function", "function": fn})
+            clean["tool_calls"] = new_tcs
+        out.append(clean)
+    return out
+
+
+@app.function(
+    image=vllm_image,
+    gpu="H100",
+    max_containers=1,
+    single_use_containers=True,
+    scaledown_window=2,
+    retries=0,
+    startup_timeout=300,
+    volumes={"/eval-cache": eval_volume},
+    secrets=[
+        modal.Secret.from_name("huggingface-secret"),
+        modal.Secret.from_name("whitecircle-secret"),
+    ],
+    timeout=25 * 60,
+)
+def collect_grpo_rollouts(
+    model_id: str = "bberenberg/qwen35-4b-pa-sft-v1",
+    output_dataset_repo: str = "bberenberg/personal-assistant-offline-grpo-qwen35-v1",
+    num_generations: int = 8,
+    temperature: float = 0.85,
+    top_p: float = 0.95,
+    max_workers: int = 32,
+    max_turns: int = 8,
+    max_tokens: int = 1536,
+) -> dict[str, Any]:
+    """Generate stochastic PA rollouts on H100 vLLM, score with WhiteCircle, and publish Offline GRPO splits."""
+    if "/app" not in sys.path:
+        sys.path.insert(0, "/app")
+
+    from competition.personal_assistant.schemas import tools_for_surface
+    from huggingface_hub import HfApi
+    import pyarrow.json as paj
+
+    hf_token = os.environ.get("HF_TOKEN", "").strip()
+    wc_key = os.environ.get("WHITECIRCLE_API_KEY", "").strip()
+    if not hf_token:
+        raise RuntimeError("HF_TOKEN is required inside Modal container")
+    if not wc_key:
+        raise RuntimeError("WHITECIRCLE_API_KEY is required inside Modal container")
+
+    eval_volume.reload()
+    prompts = _sample_rl_prompts(hf_token)
+
+    log_path = Path("/tmp/vllm-grpo-rollout.log")
+    vllm_cmd = [
+        "vllm",
+        "serve",
+        model_id,
+        "--host",
+        "127.0.0.1",
+        "--port",
+        "8000",
+        "--served-model-name",
+        model_id,
+        "--enable-auto-tool-choice",
+        "--tool-call-parser",
+        "qwen3_xml",
+        "--chat-template",
+        "/app/qwen3.5-native.jinja",
+        "--max-model-len",
+        "16384",
+        "--gpu-memory-utilization",
+        "0.88",
+        "--enable-prefix-caching",
+    ]
+    vllm_log = log_path.open("w", encoding="utf-8")
+    proc = subprocess.Popen(vllm_cmd, stdout=vllm_log, stderr=subprocess.STDOUT, text=True)
+    v1_url = "http://127.0.0.1:8000/v1"
+
+    rollouts_by_prompt: dict[int, list[dict[str, Any]]] = {}
+    t0 = time.monotonic()
+    try:
+        _wait_for_vllm("http://127.0.0.1:8000", proc, log_path, timeout_s=300.0)
+        startup_s = round(time.monotonic() - t0, 2)
+
+        t_roll = time.monotonic()
+        with ThreadPoolExecutor(max_workers=max(1, max_workers)) as pool:
+            futs = [
+                pool.submit(
+                    _run_stochastic_episode,
+                    ep,
+                    prompt_idx=p_idx,
+                    rollout_idx=r_idx,
+                    v1_url=v1_url,
+                    model_id=model_id,
+                    temperature=temperature,
+                    top_p=top_p,
+                    max_turns=max_turns,
+                    max_tokens=max_tokens,
+                )
+                for p_idx, ep in enumerate(prompts)
+                for r_idx in range(num_generations)
+            ]
+            for fut in as_completed(futs):
+                res = fut.result()
+                p_idx = res["ep_key"][0]
+                rollouts_by_prompt.setdefault(p_idx, []).append(res)
+        rollout_s = round(time.monotonic() - t_roll, 2)
+    finally:
+        if proc.poll() is None:
+            proc.send_signal(signal.SIGTERM)
+            try:
+                proc.wait(timeout=15)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+        vllm_log.close()
+
+    for p_idx in rollouts_by_prompt:
+        rollouts_by_prompt[p_idx].sort(key=lambda r: r["ep_key"][1])
+
+    all_rollouts = [r for p_idx in sorted(rollouts_by_prompt) for r in rollouts_by_prompt[p_idx]]
+    rollout_pass_rate = round(sum(1 for r in all_rollouts if r["passed"]) / max(1, len(all_rollouts)), 4)
+
+    candidate_groups = _extract_turn_groups(rollouts_by_prompt)
+    kept_eps: dict[tuple[int, int], dict[str, Any]] = {}
+    for g in candidate_groups:
+        for ep in g["eps"]:
+            kept_eps[ep["ep_key"]] = ep
+
+    t_wc = time.monotonic()
+    wc_stats = _score_whitecircle_episodes(kept_eps, wc_api_key=wc_key, max_workers=16)
+    wc_s = round(time.monotonic() - t_wc, 2)
+
+    tools_cache = {
+        surface: json.dumps(tools_for_surface(surface), ensure_ascii=False)
+        for surface in ("chat", "mail-composer")
+    }
+
+    final_records: list[tuple[str, str, dict[str, Any]]] = []
+    turn_kind_counts: Counter[str] = Counter()
+    bucket_counts: Counter[str] = Counter()
+    all_rewards: list[float] = []
+
+    for g in candidate_groups:
+        rewards = [round(ep["base_reward"] + ep["wc_bonus"], 6) for ep in g["eps"]]
+        if len(rewards) < 2 or (max(rewards) - min(rewards)) <= 1e-4:
+            continue
+        row = {
+            "prompt": g["prompt"],
+            "completions": [[cand] for cand in g["cands"]],
+            "rewards": rewards,
+            "tools": tools_cache[g["surface"]],
+        }
+        final_records.append((g["bucket"], g["turn_kind"], row))
+        turn_kind_counts[g["turn_kind"]] += 1
+        bucket_counts[g["bucket"]] += 1
+        all_rewards.extend(rewards)
+
+    by_bucket: dict[str, list[dict[str, Any]]] = {}
+    for bucket, _, row in final_records:
+        by_bucket.setdefault(bucket, []).append(row)
+
+    rng_split = random.Random(202612)
+    train_rows: list[dict[str, Any]] = []
+    test_rows: list[dict[str, Any]] = []
+    for bucket in sorted(by_bucket):
+        rows_b = list(by_bucket[bucket])
+        rng_split.shuffle(rows_b)
+        n_test = max(1, round(len(rows_b) * 0.05)) if len(rows_b) >= 4 else 0
+        test_rows.extend(rows_b[:n_test])
+        train_rows.extend(rows_b[n_test:])
+    rng_split.shuffle(train_rows)
+    rng_split.shuffle(test_rows)
+
+    if len(train_rows) < 50 or len(test_rows) < 5:
+        raise RuntimeError(
+            f"Insufficient non-degenerate Offline GRPO groups: train={len(train_rows)}, test={len(test_rows)} "
+            f"(rollout_pass_rate={rollout_pass_rate}, raw_candidate_groups={len(candidate_groups)})"
+        )
+
+    out_dir = Path("/tmp/grpo-out")
+    out_dir.mkdir(parents=True, exist_ok=True)
+    train_p = out_dir / "train.jsonl"
+    test_p = out_dir / "test.jsonl"
+    train_p.write_text("\n".join(json.dumps(r, ensure_ascii=False) for r in train_rows) + "\n", encoding="utf-8")
+    test_p.write_text("\n".join(json.dumps(r, ensure_ascii=False) for r in test_rows) + "\n", encoding="utf-8")
+
+    pa_train = paj.read_json(str(train_p))
+    pa_test = paj.read_json(str(test_p))
+    assert pa_train.num_rows == len(train_rows) >= 50
+    assert pa_test.num_rows == len(test_rows) >= 5
+
+    _validate_rendered_prefixes(test_rows + train_rows, model_id=model_id)
+
+    summary = {
+        "model_id": model_id,
+        "output_dataset_repo": output_dataset_repo,
+        "prompts_sampled": len(prompts),
+        "num_generations": num_generations,
+        "total_rollouts": len(all_rollouts),
+        "rollout_pass_rate": rollout_pass_rate,
+        "unique_episodes_wc_scored": len(kept_eps),
+        "whitecircle": wc_stats,
+        "train_groups": len(train_rows),
+        "test_groups": len(test_rows),
+        "total_groups": len(final_records),
+        "total_completions": sum(len(r["completions"]) for r in train_rows + test_rows),
+        "turn_kind_counts": dict(sorted(turn_kind_counts.items())),
+        "bucket_counts": dict(sorted(bucket_counts.items())),
+        "reward_min": min(all_rewards) if all_rewards else None,
+        "reward_max": max(all_rewards) if all_rewards else None,
+        "reward_mean": round(sum(all_rewards) / len(all_rewards), 4) if all_rewards else None,
+        "timings_s": {
+            "vllm_startup": startup_s,
+            "rollouts": rollout_s,
+            "whitecircle_scoring": wc_s,
+        },
+    }
+    (out_dir / "manifest.json").write_text(json.dumps(summary, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+
+    api = HfApi(token=hf_token)
+    res = api.upload_folder(
+        repo_id=output_dataset_repo,
+        repo_type="dataset",
+        folder_path=str(out_dir),
+        commit_message="Upload verified Stage 2 PA Offline GRPO v1 dataset with WhiteCircle 9-policy rewards",
+    )
+    summary["dataset_commit_url"] = res.commit_url
+
+    rep_dir = Path("/eval-cache/reports")
+    rep_dir.mkdir(parents=True, exist_ok=True)
+    (rep_dir / "grpo-rollout-qwen35-v1.json").write_text(
+        json.dumps(summary, indent=2, sort_keys=True) + "\n", encoding="utf-8"
+    )
+    eval_volume.commit()
+    return summary
+
+
+@app.local_entrypoint()
+def main(
+    model_id: str = "bberenberg/qwen35-4b-pa-sft-v1",
+    output_dataset_repo: str = "bberenberg/personal-assistant-offline-grpo-qwen35-v1",
+    num_generations: int = 8,
+    temperature: float = 0.85,
+    top_p: float = 0.95,
+    max_workers: int = 32,
+    out: str = "",
+) -> None:
+    summary = collect_grpo_rollouts.remote(
+        model_id=model_id,
+        output_dataset_repo=output_dataset_repo,
+        num_generations=num_generations,
+        temperature=temperature,
+        top_p=top_p,
+        max_workers=max_workers,
+    )
+    if out:
+        out_p = Path(out)
+        out_p.parent.mkdir(parents=True, exist_ok=True)
+        out_p.write_text(json.dumps(summary, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    print(json.dumps(summary, indent=2, sort_keys=True))
