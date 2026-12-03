@@ -38,6 +38,26 @@ def strip_think_blocks(text: str) -> str:
     return _THINK_BLOCK_RE.sub("", text).strip()
 
 
+def _coerce_message_content(raw_content: Any) -> str:
+    """Extract user-visible text from string or chunked (e.g. thinking+text) message content."""
+    if raw_content is None:
+        return ""
+    if isinstance(raw_content, str):
+        return raw_content
+    if isinstance(raw_content, list):
+        parts: list[str] = []
+        for chunk in raw_content:
+            if isinstance(chunk, str):
+                if chunk:
+                    parts.append(chunk)
+            elif isinstance(chunk, dict) and chunk.get("type") == "text":
+                text = chunk.get("text")
+                if text:
+                    parts.append(str(text))
+        return "\n".join(parts)
+    return str(raw_content)
+
+
 def resolve_api_key(env_var: str, env_file: Path | None = None) -> str:
     """Resolve API key from environment first, then optional .env file."""
     key = os.environ.get(env_var, "").strip()
@@ -211,7 +231,7 @@ def run_episode_against_api(
             turn_error = f"completion_error: {exc}"
             break
 
-        raw_content = msg.get("content") or ""
+        raw_content = _coerce_message_content(msg.get("content"))
         clean_content = strip_think_blocks(raw_content)
         if _STRAY_THINK_RE.search(clean_content):
             turn_error = "unclosed_think_tag"
