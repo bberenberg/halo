@@ -987,6 +987,52 @@ class PersonalAssistantTests(unittest.TestCase):
 
         self.assertEqual(len(sim.call_log), 4)
 
+    def test_load_halo_validation_tokenizer_bypasses_mistral_common(self) -> None:
+        import sys
+        import types
+        from competition.personal_assistant.modal_grpo_rollout import _load_halo_validation_tokenizer
+
+        class MistralCommonBackend:
+            pass
+
+        class Qwen2TokenizerFast:
+            pass
+
+        mistral_tok = MistralCommonBackend()
+        fast_tok = Qwen2TokenizerFast()
+        fallback_tok = object()
+
+        auto_calls: list[tuple[str, str | None]] = []
+        tb_calls: list[tuple[str, str | None]] = []
+
+        class FakeAutoTokenizer:
+            @staticmethod
+            def from_pretrained(model_id: str, token: str | None = None):
+                auto_calls.append((model_id, token))
+                return mistral_tok if "Ministral" in model_id else fast_tok
+
+        class FakeTokenizersBackend:
+            @staticmethod
+            def from_pretrained(model_id: str, token: str | None = None):
+                tb_calls.append((model_id, token))
+                return fallback_tok
+
+        fake_tf = types.SimpleNamespace(
+            AutoTokenizer=FakeAutoTokenizer,
+            TokenizersBackend=FakeTokenizersBackend,
+        )
+        with mock.patch.dict(sys.modules, {"transformers": fake_tf}):
+            res_min = _load_halo_validation_tokenizer("mistralai/Ministral-3-14B", token="t1")
+            res_qwen = _load_halo_validation_tokenizer("Qwen/Qwen3.5-4B", token="t2")
+
+        self.assertIs(res_min, fallback_tok)
+        self.assertIs(res_qwen, fast_tok)
+        self.assertEqual(
+            auto_calls,
+            [("mistralai/Ministral-3-14B", "t1"), ("Qwen/Qwen3.5-4B", "t2")],
+        )
+        self.assertEqual(tb_calls, [("mistralai/Ministral-3-14B", "t1")])
+
 
 if __name__ == "__main__":
     unittest.main()

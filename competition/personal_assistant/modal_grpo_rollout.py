@@ -572,6 +572,18 @@ def _normalize_grpo_rows(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return normalized
 
 
+def _load_halo_validation_tokenizer(model_id: str, *, token: str | None = None) -> Any:
+    """Return the Halo training tokenizer, bypassing serving-only MistralCommonBackend."""
+    from transformers import AutoTokenizer
+
+    tokenizer = AutoTokenizer.from_pretrained(model_id, token=token)
+    if type(tokenizer).__name__ == "MistralCommonBackend":
+        from transformers import TokenizersBackend
+
+        tokenizer = TokenizersBackend.from_pretrained(model_id, token=token)
+    return tokenizer
+
+
 def _validate_rendered_prefixes(
     rows: list[dict[str, Any]],
     *,
@@ -581,9 +593,8 @@ def _validate_rendered_prefixes(
     """Confirm HF datasets schema, map() coercion, chat template prefix invariant, and token bounds."""
     from datasets import load_dataset
     import tempfile
-    from transformers import AutoTokenizer
 
-    tokenizer = AutoTokenizer.from_pretrained(model_id, token=os.environ.get("HF_TOKEN"))
+    tokenizer = _load_halo_validation_tokenizer(model_id, token=os.environ.get("HF_TOKEN"))
     template_path = MODEL_PROFILES[profile]["chat_template"]
     if template_path:
         tokenizer.chat_template = Path(template_path).read_text(encoding="utf-8")
@@ -850,6 +861,12 @@ def _collect_grpo_rollouts_impl(
     pa_test = paj.read_json(str(test_p))
     assert pa_train.num_rows == len(train_rows) >= 50
     assert pa_test.num_rows == len(test_rows) >= 5
+
+    backup_dir = Path("/eval-cache/rollout-backups") / report_name
+    backup_dir.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(train_p, backup_dir / "train.jsonl")
+    shutil.copy2(test_p, backup_dir / "test.jsonl")
+    eval_volume.commit()
 
     token_lengths = _validate_rendered_prefixes(
         test_rows + train_rows,
