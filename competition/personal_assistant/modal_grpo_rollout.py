@@ -109,7 +109,7 @@ def _wait_for_vllm(base_url: str, proc: subprocess.Popen[str], log_path: Path, t
     while time.monotonic() < deadline:
         rc = proc.poll()
         if rc is not None:
-            tail = log_path.read_text(encoding="utf-8", errors="replace")[-3000:] if log_path.exists() else ""
+            tail = log_path.read_text(encoding="utf-8", errors="replace")[-12000:] if log_path.exists() else ""
             raise RuntimeError(f"vllm serve exited early with code {rc}.\nLog tail:\n{tail}")
         try:
             with urllib.request.urlopen(urllib.request.Request(health_url, method="GET"), timeout=3.0) as resp:
@@ -118,7 +118,7 @@ def _wait_for_vllm(base_url: str, proc: subprocess.Popen[str], log_path: Path, t
         except Exception:
             pass
         time.sleep(2.0)
-    tail = log_path.read_text(encoding="utf-8", errors="replace")[-3000:] if log_path.exists() else ""
+    tail = log_path.read_text(encoding="utf-8", errors="replace")[-12000:] if log_path.exists() else ""
     raise TimeoutError(f"vllm serve failed to become healthy within {timeout_s}s.\nLog tail:\n{tail}")
 
 
@@ -707,7 +707,12 @@ def _collect_grpo_rollouts_impl(
         if merged_dir.exists():
             shutil.rmtree(merged_dir)
         t_merge = time.monotonic()
-        snapshot_download(repo_id=model_id, local_dir=str(merged_dir), token=hf_token)
+        snapshot_download(
+            repo_id=model_id,
+            local_dir=str(merged_dir),
+            ignore_patterns=["consolidated*.safetensors"],
+            token=hf_token,
+        )
         lora_merge_stats = merge_lora_repos_in_place(
             merged_dir, parsed_loras, hf_token=hf_token, device="cuda", work_root=Path("/tmp")
         )

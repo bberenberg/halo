@@ -893,6 +893,7 @@ class PersonalAssistantTests(unittest.TestCase):
         min_cmd = build_vllm_cmd("mistralai/Ministral-3-14B-Instruct-2512-BF16", profile="ministral3")
         self.assertEqual(min_cmd[min_cmd.index("--tool-call-parser") + 1], "mistral")
         self.assertEqual(min_cmd[min_cmd.index("--config-format") + 1], "hf")
+        self.assertEqual(min_cmd[min_cmd.index("--load-format") + 1], "safetensors")
         self.assertEqual(min_cmd[min_cmd.index("--tokenizer-mode") + 1], "hf")
         self.assertNotIn("--chat-template", min_cmd)
         self.assertNotIn("--reasoning-parser", min_cmd)

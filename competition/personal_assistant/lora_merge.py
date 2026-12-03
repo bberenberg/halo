@@ -40,7 +40,7 @@ MODEL_PROFILES: dict[str, dict[str, Any]] = {
         "tool_call_parser": "mistral",
         "chat_template": None,
         "reasoning_parser": None,
-        "extra_args": ("--config-format", "hf", "--tokenizer-mode", "hf"),
+        "extra_args": ("--config-format", "hf", "--load-format", "safetensors", "--tokenizer-mode", "hf"),
     },
 }
 
@@ -323,7 +323,12 @@ def main() -> None:
     hf_token = os.environ.get("HF_TOKEN", "").strip() or None
     out_dir = Path(args.out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
-    snapshot_download(repo_id=args.base_id, local_dir=str(out_dir), token=hf_token)
+    snapshot_download(
+        repo_id=args.base_id,
+        local_dir=str(out_dir),
+        ignore_patterns=["consolidated*.safetensors"],
+        token=hf_token,
+    )
     lora_ids = parse_lora_ids(args.lora_id)
     if not lora_ids:
         raise ValueError("--lora-id must contain at least one repo ID")
