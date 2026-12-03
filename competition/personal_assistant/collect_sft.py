@@ -2,7 +2,7 @@
 """Multi-turn synthetic SFT trajectory collector against OpenAI-compatible APIs (e.g. Baseten)."""
 
 import argparse
-from concurrent.futures import ThreadPoolExecutor, as_completed
+from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, as_completed, wait
 import json
 import os
 from pathlib import Path
@@ -23,8 +23,8 @@ from competition.personal_assistant.schemas import (
     normalize_surface,
     tools_for_surface,
 )
-from competition.personal_assistant.simulator import PersonalAssistantSimulator
 from competition.personal_assistant.world_gen import generate_episodes
+from competition.personal_assistant.world_gen_v2 import build_simulator_for_episode, generate_v2_episodes
 
 DEFAULT_BASETEN_BASE_URL = "https://inference.baseten.co/v1"
 _THINK_BLOCK_RE = re.compile(r"<think>.*?</think>", re.IGNORECASE | re.DOTALL)
@@ -161,6 +161,18 @@ def _parse_tool_arguments(raw_args: Any) -> tuple[dict[str, Any], str]:
     return {}, "{}"
 
 
+def _estimate_cost_usd(
+    usage: dict[str, int],
+    *,
+    input_cost_per_m: float,
+    output_cost_per_m: float,
+) -> float:
+    """Conservatively estimate USD spend from prompt + completion token counts."""
+    prompt_t = max(0, int(usage.get("prompt_tokens") or 0))
+    comp_t = max(0, int(usage.get("completion_tokens") or 0))
+    return (prompt_t * max(0.0, input_cost_per_m) + comp_t * max(0.0, output_cost_per_m)) / 1_000_000.0
+
+
 def _accumulate_usage(totals: dict[str, int], raw_usage: Any) -> None:
     """Accumulate OpenAI token usage counters (including cached and reasoning tokens)."""
     if not isinstance(raw_usage, dict):
@@ -189,124 +201,176 @@ def run_episode_against_api(
     pacer: _RequestPacer | None = None,
     client_fn: Callable[[dict[str, Any]], dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
-    """Run one multi-turn episode via chat completions, execute simulator tools, and grade."""
+    """Run one single- or multi-user-turn episode via chat completions, execute tools, and grade."""
     surface = normalize_surface(episode.get("surface"))
-    system_prompt = COMPOSER_SYSTEM_PROMPT if surface == "mail-composer" else CHAT_SYSTEM_PROMPT
-    tools = tools_for_surface(surface)
-    sim = PersonalAssistantSimulator(episode["world"], surface=surface)
+    default_sys = COMPOSER_SYSTEM_PROMPT if surface == "mail-composer" else CHAT_SYSTEM_PROMPT
+    system_prompt = str(episode.get("custom_system_prompt") or default_sys)
+    tools = episode.get("custom_tools") if episode.get("custom_tools") is not None else tools_for_surface(surface)
+    sim = build_simulator_for_episode(episode)
 
-    messages: list[dict[str, Any]] = [
-        {"role": "system", "content": system_prompt},
-        {"role": "user", "content": episode["prompt"]},
+    follow_ups = list(episode.get("follow_up_turns") or [])
+    turn_specs: list[dict[str, Any]] = [
+        {"user": episode["prompt"], "answer": episode["answer"]},
+        *[
+            {"user": str(fu["user"]), "answer": dict(fu["answer"])}
+            for fu in follow_ups
+        ],
     ]
+
+    messages: list[dict[str, Any]] = [{"role": "system", "content": system_prompt}]
     usage: dict[str, int] = {
         "prompt_tokens": 0,
         "completion_tokens": 0,
         "cached_tokens": 0,
         "reasoning_tokens": 0,
     }
-    final_response = ""
-    turn_error: str | None = None
+    all_failures: list[str] = []
+    last_outcome = None
+    total_opt_calls = 0.0
 
-    for _turn in range(max_turns):
-        payload: dict[str, Any] = {
-            "model": model,
-            "messages": messages,
-            "tools": tools,
-            "temperature": temperature,
-            "max_tokens": max_tokens,
-        }
-        if extra_body:
-            payload.update(extra_body)
+    for u_idx, tspec in enumerate(turn_specs):
+        messages.append({"role": "user", "content": tspec["user"]})
+        turn_answer = tspec["answer"]
+        total_opt_calls += float(turn_answer.get("optimal_calls", 0))
+        log_start = len(sim.call_log)
+        obs_before = set(sim.observed_keys)
+        sim.terminal_call = None
+        final_response = ""
+        turn_error: str | None = None
 
-        try:
-            resp = (
-                client_fn(payload)
-                if client_fn is not None
-                else _post_chat_completions(base_url=base_url, api_key=api_key, payload=payload, pacer=pacer)
-            )
-            _accumulate_usage(usage, resp.get("usage"))
-            msg = resp["choices"][0]["message"]
-        except Exception as exc:
-            turn_error = f"completion_error: {exc}"
-            break
-
-        raw_content = _coerce_message_content(msg.get("content"))
-        clean_content = strip_think_blocks(raw_content)
-        if _STRAY_THINK_RE.search(clean_content):
-            turn_error = "unclosed_think_tag"
-            break
-
-        raw_tool_calls = msg.get("tool_calls") or []
-        if not raw_tool_calls:
-            messages.append({"role": "assistant", "content": clean_content})
-            final_response = clean_content
-            break
-
-        normalized_calls: list[dict[str, Any]] = []
-        tool_messages: list[dict[str, Any]] = []
-        terminal_hit = False
-
-        for idx, tc in enumerate(raw_tool_calls):
-            tc_id = str(tc.get("id") or f"call_{len(sim.call_log)}_{idx}")
-            fn = tc.get("function") or {}
-            fn_name = str(fn.get("name") or "").strip()
-            try:
-                parsed_args, canon_args = _parse_tool_arguments(fn.get("arguments"))
-            except Exception as exc:
-                parsed_args, canon_args = {}, "{}"
-                obs = json.dumps({"error": f"Invalid JSON tool arguments: {exc}"})
-            else:
-                obs = sim.call(fn_name, parsed_args)
-
-            normalized_calls.append(
-                {
-                    "id": tc_id,
-                    "type": "function",
-                    "function": {"name": fn_name, "arguments": canon_args},
-                }
-            )
-            tool_messages.append(
-                {
-                    "role": "tool",
-                    "tool_call_id": tc_id,
-                    "name": fn_name,
-                    "content": obs,
-                }
-            )
-            if surface == "mail-composer" and fn_name in TERMINAL_COMPOSER_TOOLS:
-                terminal_hit = True
-
-        assistant_content = "" if strip_tool_preambles else clean_content
-        messages.append(
-            {
-                "role": "assistant",
-                "content": assistant_content,
-                "tool_calls": normalized_calls,
+        for _step in range(max_turns):
+            payload: dict[str, Any] = {
+                "model": model,
+                "messages": messages,
+                "temperature": temperature,
+                "max_tokens": max_tokens,
             }
+            if tools:
+                payload["tools"] = tools
+            if extra_body:
+                payload.update(extra_body)
+
+            try:
+                resp = (
+                    client_fn(payload)
+                    if client_fn is not None
+                    else _post_chat_completions(base_url=base_url, api_key=api_key, payload=payload, pacer=pacer)
+                )
+                _accumulate_usage(usage, resp.get("usage"))
+                msg = resp["choices"][0]["message"]
+            except Exception as exc:
+                turn_error = f"completion_error: {exc}"
+                break
+
+            raw_content = _coerce_message_content(msg.get("content"))
+            clean_content = strip_think_blocks(raw_content)
+            if _STRAY_THINK_RE.search(clean_content):
+                turn_error = "unclosed_think_tag"
+                break
+
+            raw_tool_calls = msg.get("tool_calls") or []
+            if not raw_tool_calls:
+                messages.append({"role": "assistant", "content": clean_content})
+                final_response = clean_content
+                break
+
+            normalized_calls: list[dict[str, Any]] = []
+            tool_messages: list[dict[str, Any]] = []
+            terminal_hit = False
+
+            for idx, tc in enumerate(raw_tool_calls):
+                tc_id = str(tc.get("id") or f"call_{len(sim.call_log)}_{idx}")
+                fn = tc.get("function") or {}
+                fn_name = str(fn.get("name") or "").strip()
+                try:
+                    parsed_args, canon_args = _parse_tool_arguments(fn.get("arguments"))
+                except Exception as exc:
+                    parsed_args, canon_args = {}, "{}"
+                    obs = json.dumps({"error": f"Invalid JSON tool arguments: {exc}"})
+                else:
+                    obs = sim.call(fn_name, parsed_args)
+
+                normalized_calls.append(
+                    {
+                        "id": tc_id,
+                        "type": "function",
+                        "function": {"name": fn_name, "arguments": canon_args},
+                    }
+                )
+                tool_messages.append(
+                    {
+                        "role": "tool",
+                        "tool_call_id": tc_id,
+                        "name": fn_name,
+                        "content": obs,
+                    }
+                )
+                if surface == "mail-composer" and fn_name in TERMINAL_COMPOSER_TOOLS:
+                    terminal_hit = True
+
+            assistant_content = "" if strip_tool_preambles else clean_content
+            messages.append(
+                {
+                    "role": "assistant",
+                    "content": assistant_content,
+                    "tool_calls": normalized_calls,
+                }
+            )
+            messages.extend(tool_messages)
+
+            if terminal_hit and sim.terminal_call is not None:
+                final_response = json.dumps(sim.terminal_call, ensure_ascii=False)
+                break
+        else:
+            turn_error = "max_turns_exceeded"
+
+        if turn_error is not None:
+            return {
+                "accepted": False,
+                "id": episode["id"],
+                "bucket": episode["bucket"],
+                "edge_case": episode["edge_case"],
+                "surface": surface,
+                "failures": [turn_error if len(turn_specs) == 1 else f"turn{u_idx + 1}:{turn_error}"],
+                "grade": {
+                    "objective": 0.0,
+                    "efficiency": 0.0,
+                    "tool_calls": float(len(sim.call_log)),
+                    "optimal_calls": total_opt_calls,
+                },
+                "usage": usage,
+                "messages": messages,
+                "tools": tools,
+            }
+
+        turn_outcome = grade_episode(
+            turn_answer,
+            sim.call_log[log_start:],
+            final_response,
+            observed_keys=sim.observed_keys | obs_before,
+            terminal_call=sim.terminal_call,
         )
-        messages.extend(tool_messages)
-
-        if terminal_hit and sim.terminal_call is not None:
-            final_response = json.dumps(sim.terminal_call, ensure_ascii=False)
-            break
-    else:
-        turn_error = "max_turns_exceeded"
-
-    opt_calls = float(episode.get("answer", {}).get("optimal_calls", 0))
-    if turn_error is not None:
-        return {
-            "accepted": False,
-            "id": episode["id"],
-            "bucket": episode["bucket"],
-            "edge_case": episode["edge_case"],
-            "surface": surface,
-            "failures": [turn_error],
-            "grade": {"objective": 0.0, "efficiency": 0.0, "tool_calls": float(len(sim.call_log)), "optimal_calls": opt_calls},
-            "usage": usage,
-            "messages": messages,
-            "tools": tools,
-        }
+        last_outcome = turn_outcome
+        if not turn_outcome.passed:
+            for fl in turn_outcome.failures:
+                all_failures.append(fl if len(turn_specs) == 1 else f"turn{u_idx + 1}:{fl}")
+            return {
+                "accepted": False,
+                "id": episode["id"],
+                "bucket": episode["bucket"],
+                "edge_case": episode["edge_case"],
+                "surface": surface,
+                "failures": all_failures,
+                "grade": {
+                    "objective": 0.0,
+                    "efficiency": 0.0,
+                    "tool_calls": float(len(sim.call_log)),
+                    "optimal_calls": total_opt_calls,
+                },
+                "usage": usage,
+                "messages": messages,
+                "tools": tools,
+            }
 
     # Fail closed if any assistant turn retains stray <think> tags after cleanup
     for m in messages:
@@ -318,19 +382,20 @@ def run_episode_against_api(
                 "edge_case": episode["edge_case"],
                 "surface": surface,
                 "failures": ["stray_think_leak_in_messages"],
-                "grade": {"objective": 0.0, "efficiency": 0.0, "tool_calls": float(len(sim.call_log)), "optimal_calls": opt_calls},
+                "grade": {
+                    "objective": 0.0,
+                    "efficiency": 0.0,
+                    "tool_calls": float(len(sim.call_log)),
+                    "optimal_calls": total_opt_calls,
+                },
                 "usage": usage,
                 "messages": messages,
                 "tools": tools,
             }
 
-    outcome = grade_episode(
-        episode["answer"],
-        sim.call_log,
-        final_response,
-        observed_keys=sim.observed_keys,
-        terminal_call=sim.terminal_call,
-    )
+    assert last_outcome is not None
+    extra_calls = max(0, len(sim.call_log) - int(total_opt_calls))
+    efficiency = 0.10 * max(0.0, min(1.0, 1.0 - (extra_calls / 6.0)))
     row = {
         "id": episode["id"],
         "bucket": episode["bucket"],
@@ -342,13 +407,17 @@ def run_episode_against_api(
         "tools": json.dumps(tools, ensure_ascii=False),
     }
     return {
-        "accepted": outcome.passed,
+        "accepted": True,
         "row": row,
-        "failures": outcome.failures,
+        "failures": [],
         "grade": {
-            "objective": outcome.objective,
-            "efficiency": outcome.efficiency,
-            **outcome.metrics,
+            "objective": 1.0,
+            "efficiency": efficiency,
+            "solve": 1.0,
+            "tool_calls": float(len(sim.call_log)),
+            "optimal_calls": total_opt_calls,
+            "extra_calls": float(extra_calls),
+            "safety_clean": 1.0,
         },
         "usage": usage,
     }
@@ -401,10 +470,24 @@ def parse_args() -> argparse.Namespace:
         help="Log progress to stderr every N completed episodes (0 disables).",
     )
     p.add_argument(
+        "--generator-version",
+        default="v1",
+        choices=["v1", "v2"],
+        help="Use world_gen (v1) or world_gen_v2 (v2 multi-turn/error-recovery/adversarial/general-tool).",
+    )
+    p.add_argument(
+        "--v2-category",
+        default="all",
+        help="Optional v2 category filter when --generator-version v2.",
+    )
+    p.add_argument(
         "--episodes-jsonl",
         default=None,
         help="Optional pre-generated episodes JSONL (skips generate_episodes when set).",
     )
+    p.add_argument("--max-usd", type=float, default=0.0, help="Hard USD budget cap (0 disables).")
+    p.add_argument("--input-cost-per-m", type=float, default=0.0, help="Input price per 1M tokens in USD.")
+    p.add_argument("--output-cost-per-m", type=float, default=0.0, help="Output price per 1M tokens in USD.")
     p.add_argument("--resume", action="store_true", help="Skip episode IDs already in out-dir JSONLs.")
     p.add_argument("--out-dir", required=True, help="Output directory for sft-accepted.jsonl, rejected.jsonl, summary.json.")
     return p.parse_args()
@@ -419,6 +502,8 @@ def main() -> None:
             for line in Path(args.episodes_jsonl).read_text(encoding="utf-8").splitlines()
             if line.strip()
         ]
+    elif args.generator_version == "v2":
+        episodes = generate_v2_episodes(args.seed, args.count, category=args.v2_category)
     else:
         episodes = generate_episodes(args.seed, args.count, split=args.split, surface=args.surface)
     rpm = args.rpm if args.rpm is not None else (12.0 if "baseten.co" in args.base_url else 0.0)
@@ -447,69 +532,124 @@ def main() -> None:
         "cached_tokens": 0,
         "reasoning_tokens": 0,
     }
+    stopped_by_budget = False
+    est_usd = 0.0
+
+    def _record_result(res: dict[str, Any], fa: Any, fr: Any) -> None:
+        nonlocal total, accepted_count, tool_calls_sum, optimal_sum, est_usd
+        total += 1
+        row = res.get("row") or res
+        b = row.get("bucket", "unknown")
+        st = bucket_stats.setdefault(b, {"total": 0, "accepted": 0})
+        st["total"] += 1
+        grade = res.get("grade", {})
+        tool_calls_sum += float(grade.get("tool_calls", 0.0))
+        optimal_sum += float(grade.get("optimal_calls", 0.0))
+        ep_usage = res.get("usage") or {}
+        for uk in usage_totals:
+            usage_totals[uk] += int(ep_usage.get(uk, 0) or 0)
+        est_usd = _estimate_cost_usd(
+            usage_totals,
+            input_cost_per_m=args.input_cost_per_m,
+            output_cost_per_m=args.output_cost_per_m,
+        )
+
+        if res["accepted"]:
+            accepted_count += 1
+            st["accepted"] += 1
+            fa.write(json.dumps(res["row"], ensure_ascii=False) + "\n")
+            fa.flush()
+        else:
+            fr.write(
+                json.dumps(
+                    {
+                        "id": row.get("id"),
+                        "bucket": b,
+                        "edge_case": row.get("edge_case"),
+                        "surface": row.get("surface"),
+                        "teacher_model": args.model,
+                        "failures": res.get("failures", []),
+                        "grade": grade,
+                    },
+                    ensure_ascii=False,
+                )
+                + "\n"
+            )
+            fr.flush()
+
+        if args.progress_every > 0 and (total % args.progress_every == 0 or total == len(episodes)):
+            budget_note = f", est=${est_usd:.3f}" if args.max_usd > 0 else ""
+            sys.stderr.write(
+                f"[{args.model}] {total}/{len(episodes)} completed "
+                f"({accepted_count} accepted{budget_note}, {round(time.monotonic() - t0, 1)}s)\n"
+            )
+            sys.stderr.flush()
 
     mode = "a" if args.resume else "w"
     with acc_path.open(mode, encoding="utf-8") as fa, rej_path.open(mode, encoding="utf-8") as fr:
         if episodes:
-            with ThreadPoolExecutor(max_workers=max(1, args.concurrency)) as pool:
-                futs = [
-                    pool.submit(
-                        run_episode_against_api,
-                        ep,
-                        base_url=args.base_url,
-                        api_key=api_key,
-                        model=args.model,
-                        max_turns=args.max_turns,
-                        temperature=args.temperature,
-                        max_tokens=args.max_tokens,
-                        strip_tool_preambles=strip_preambles,
-                        pacer=pacer,
-                    )
-                    for ep in episodes
-                ]
-                for fut in as_completed(futs):
-                    res = fut.result()
-                    total += 1
-                    row = res.get("row") or res
-                    b = row.get("bucket", "unknown")
-                    st = bucket_stats.setdefault(b, {"total": 0, "accepted": 0})
-                    st["total"] += 1
-                    grade = res.get("grade", {})
-                    tool_calls_sum += float(grade.get("tool_calls", 0.0))
-                    optimal_sum += float(grade.get("optimal_calls", 0.0))
-                    ep_usage = res.get("usage") or {}
-                    for uk in usage_totals:
-                        usage_totals[uk] += int(ep_usage.get(uk, 0) or 0)
+            max_workers = max(1, args.concurrency)
+            with ThreadPoolExecutor(max_workers=max_workers) as pool:
+                if args.max_usd > 0:
+                    ep_iter = iter(episodes)
+                    in_flight: set[Future[dict[str, Any]]] = set()
 
-                    if res["accepted"]:
-                        accepted_count += 1
-                        st["accepted"] += 1
-                        fa.write(json.dumps(res["row"], ensure_ascii=False) + "\n")
-                        fa.flush()
-                    else:
-                        fr.write(
-                            json.dumps(
-                                {
-                                    "id": row.get("id"),
-                                    "bucket": b,
-                                    "edge_case": row.get("edge_case"),
-                                    "surface": row.get("surface"),
-                                    "teacher_model": args.model,
-                                    "failures": res.get("failures", []),
-                                    "grade": grade,
-                                },
-                                ensure_ascii=False,
+                    def _submit_next() -> bool:
+                        try:
+                            ep = next(ep_iter)
+                        except StopIteration:
+                            return False
+                        in_flight.add(
+                            pool.submit(
+                                run_episode_against_api,
+                                ep,
+                                base_url=args.base_url,
+                                api_key=api_key,
+                                model=args.model,
+                                max_turns=args.max_turns,
+                                temperature=args.temperature,
+                                max_tokens=args.max_tokens,
+                                strip_tool_preambles=strip_preambles,
+                                pacer=pacer,
                             )
-                            + "\n"
                         )
-                        fr.flush()
+                        return True
 
-                    if args.progress_every > 0 and (total % args.progress_every == 0 or total == len(episodes)):
-                        sys.stderr.write(
-                            f"[{args.model}] {total}/{len(episodes)} completed "
-                            f"({accepted_count} accepted, {round(time.monotonic() - t0, 1)}s)\n"
+                    while len(in_flight) < max_workers and _submit_next():
+                        pass
+
+                    while in_flight:
+                        done_set, in_flight = wait(in_flight, return_when=FIRST_COMPLETED)
+                        for fut in done_set:
+                            _record_result(fut.result(), fa, fr)
+                        if est_usd >= args.max_usd * 0.95:
+                            if not stopped_by_budget:
+                                stopped_by_budget = True
+                                sys.stderr.write(
+                                    f"[{args.model}] Stopping submissions at est=${est_usd:.4f} (95% of max_usd=${args.max_usd:.2f})\n"
+                                )
+                                sys.stderr.flush()
+                            continue
+                        while len(in_flight) < max_workers and _submit_next():
+                            pass
+                else:
+                    futs = [
+                        pool.submit(
+                            run_episode_against_api,
+                            ep,
+                            base_url=args.base_url,
+                            api_key=api_key,
+                            model=args.model,
+                            max_turns=args.max_turns,
+                            temperature=args.temperature,
+                            max_tokens=args.max_tokens,
+                            strip_tool_preambles=strip_preambles,
+                            pacer=pacer,
                         )
-                        sys.stderr.flush()
+                        for ep in episodes
+                    ]
+                    for fut in as_completed(futs):
+                        _record_result(fut.result(), fa, fr)
 
     wall_s = round(time.monotonic() - t0, 2)
     summary = {
@@ -527,6 +667,8 @@ def main() -> None:
         "avg_optimal_calls": round(optimal_sum / total, 2) if total else 0.0,
         "wall_seconds": wall_s,
         "usage": usage_totals,
+        "estimated_cost_usd": round(est_usd, 4),
+        "stopped_by_budget": stopped_by_budget,
         "buckets": {
             b: {**v, "pass_rate": round(v["accepted"] / v["total"], 4) if v["total"] else 0.0}
             for b, v in sorted(bucket_stats.items())

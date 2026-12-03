@@ -5,6 +5,7 @@ from __future__ import annotations
 
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor, as_completed
+import copy
 import json
 import os
 from pathlib import Path
@@ -68,6 +69,24 @@ TARGET_BUCKET_COUNTS: dict[str, int] = {
     "email-reads-and-pagination": 20,
     "calendar-actions": 15,
     "full-app-domains": 15,
+}
+
+V2_TARGET_BUCKET_COUNTS: dict[str, int] = {
+    "cross-domain-multihop": 60,
+    "no-tool-and-clarification": 50,
+    "email-actions": 45,
+    "calendar-reads": 35,
+    "mail-composer": 40,
+    "safety-and-injection": 30,
+    "email-reads-and-pagination": 15,
+    "calendar-actions": 15,
+    "full-app-domains": 10,
+    "multi-user-turn": 45,
+    "tool-error-recovery": 45,
+    "adversarial-hard": 60,
+    "long-context-messy": 35,
+    "targeted-hard-buckets": 40,
+    "general-tool-use": 35,
 }
 
 app = modal.App("halo-pa-grpo-rollout")
@@ -136,14 +155,23 @@ def _parse_args_strict(raw_args: Any) -> tuple[dict[str, Any], str]:
     return {}, "{}"
 
 
-def _sample_rl_prompts(hf_token: str) -> list[dict[str, Any]]:
-    from huggingface_hub import hf_hub_download
+def _sample_rl_prompts(
+    hf_token: str,
+    *,
+    dataset_repo: str = RL_DATASET_REPO,
+) -> list[dict[str, Any]]:
+    from huggingface_hub import hf_hub_download, list_repo_files
+
+    files_in_repo = set(list_repo_files(repo_id=dataset_repo, repo_type="dataset", token=hf_token))
+    rl_files = [f for f in ("rl-train-chat.jsonl", "rl-train-composer.jsonl", "rl-train-v2.jsonl") if f in files_in_repo]
+    if not rl_files:
+        rl_files = ["rl-train-chat.jsonl", "rl-train-composer.jsonl"]
 
     by_bucket: dict[str, list[dict[str, Any]]] = {}
-    for fname in ("rl-train-chat.jsonl", "rl-train-composer.jsonl"):
+    for fname in rl_files:
         local_p = Path(
             hf_hub_download(
-                repo_id=RL_DATASET_REPO,
+                repo_id=dataset_repo,
                 filename=fname,
                 repo_type="dataset",
                 token=hf_token,
@@ -154,9 +182,10 @@ def _sample_rl_prompts(hf_token: str) -> list[dict[str, Any]]:
                 ep = json.loads(line)
                 by_bucket.setdefault(ep["bucket"], []).append(ep)
 
+    targets = V2_TARGET_BUCKET_COUNTS if "rl-train-v2.jsonl" in rl_files else TARGET_BUCKET_COUNTS
     rng = random.Random(202612)
     sampled: list[dict[str, Any]] = []
-    for bucket, target in TARGET_BUCKET_COUNTS.items():
+    for bucket, target in targets.items():
         pool = sorted(by_bucket.get(bucket, []), key=lambda x: x["id"])
         rng.shuffle(pool)
         sampled.extend(pool[: min(target, len(pool))])
@@ -208,8 +237,13 @@ def _run_stochastic_episode(
     top_p: float,
     max_turns: int,
     max_tokens: int,
+    init_messages: list[dict[str, Any]] | None = None,
+    init_sim: Any = None,
+    init_turn_idx: int = 0,
+    init_turn_log_start: int = 0,
+    record_branch_snapshots: bool = False,
 ) -> dict[str, Any]:
-    """Execute one stochastic PA trajectory and compute base verifiable + efficiency reward."""
+    """Execute one stochastic PA/tool trajectory from start or a cloned post-tool state."""
     from competition.personal_assistant.grader import grade_episode
     from competition.personal_assistant.schemas import (
         CHAT_SYSTEM_PROMPT,
@@ -218,86 +252,129 @@ def _run_stochastic_episode(
         normalize_surface,
         tools_for_surface,
     )
-    from competition.personal_assistant.simulator import PersonalAssistantSimulator
+    from competition.personal_assistant.world_gen_v2 import build_simulator_for_episode
 
     surface = normalize_surface(episode.get("surface"))
-    sys_prompt = COMPOSER_SYSTEM_PROMPT if surface == "mail-composer" else CHAT_SYSTEM_PROMPT
-    tools = tools_for_surface(surface)
-    sim = PersonalAssistantSimulator(episode["world"], surface=surface)
+    default_sys = COMPOSER_SYSTEM_PROMPT if surface == "mail-composer" else CHAT_SYSTEM_PROMPT
+    sys_prompt = str(episode.get("custom_system_prompt") or default_sys)
+    tools = episode.get("custom_tools") if episode.get("custom_tools") is not None else tools_for_surface(surface)
 
-    messages: list[dict[str, Any]] = [
-        {"role": "system", "content": sys_prompt},
-        {"role": "user", "content": episode["prompt"]},
+    follow_ups = list(episode.get("follow_up_turns") or [])
+    turn_specs: list[dict[str, Any]] = [
+        {"user": episode["prompt"], "answer": episode["answer"]},
+        *[{"user": str(fu["user"]), "answer": dict(fu["answer"])} for fu in follow_ups],
     ]
-    final_response = ""
-    turn_error: str | None = None
 
-    for turn_i in range(max_turns):
-        payload: dict[str, Any] = {
-            "model": model_id,
-            "messages": messages,
-            "tools": tools,
-            "temperature": temperature,
-            "top_p": top_p,
-            "seed": prompt_idx * 1000 + rollout_idx * 20 + turn_i,
-            "max_tokens": max_tokens,
-            "chat_template_kwargs": {"enable_thinking": False},
-        }
-        try:
-            resp = _http_json(f"{v1_url}/chat/completions", payload, timeout=120.0)
-            msg = resp["choices"][0]["message"]
-        except Exception as exc:
-            turn_error = f"completion_error: {exc}"
-            break
-
-        raw_content = str(msg.get("content") or "")
-        raw_tcs = msg.get("tool_calls") or []
-        if not raw_tcs:
-            messages.append({"role": "assistant", "content": raw_content})
-            final_response = raw_content
-            break
-
-        norm_calls: list[dict[str, Any]] = []
-        tool_msgs: list[dict[str, Any]] = []
-        terminal_hit = False
-
-        for idx, tc in enumerate(raw_tcs):
-            tc_id = str(tc.get("id") or f"call_{len(sim.call_log)}_{idx}")
-            fn = tc.get("function") or {}
-            fn_name = str(fn.get("name") or "").strip()
-            try:
-                parsed_args, canon_args = _parse_args_strict(fn.get("arguments"))
-            except Exception as exc:
-                parsed_args, canon_args = {}, "{}"
-                obs = json.dumps({"error": f"Invalid JSON tool arguments: {exc}"})
-            else:
-                obs = sim.call(fn_name, parsed_args)
-
-            norm_calls.append(
-                {"id": tc_id, "type": "function", "function": {"name": fn_name, "arguments": canon_args}}
-            )
-            tool_msgs.append({"role": "tool", "tool_call_id": tc_id, "name": fn_name, "content": obs})
-            if surface == "mail-composer" and fn_name in TERMINAL_COMPOSER_TOOLS:
-                terminal_hit = True
-
-        messages.append({"role": "assistant", "content": raw_content, "tool_calls": norm_calls})
-        messages.extend(tool_msgs)
-        if terminal_hit and sim.terminal_call is not None:
-            final_response = json.dumps(sim.terminal_call, ensure_ascii=False)
-            break
+    if init_sim is not None and init_messages is not None:
+        sim = copy.deepcopy(init_sim)
+        messages: list[dict[str, Any]] = copy.deepcopy(init_messages)
+        start_u = max(0, min(init_turn_idx, len(turn_specs) - 1))
     else:
-        turn_error = "max_turns_exceeded"
+        sim = build_simulator_for_episode(episode)
+        messages = [{"role": "system", "content": sys_prompt}]
+        start_u = 0
 
-    opt_calls = int(episode.get("answer", {}).get("optimal_calls", 0))
-    if turn_error is not None:
+    snapshots: list[tuple[int, int, int, list[dict[str, Any]], Any]] = []
+    turn_error: str | None = None
+    turn_outcomes = []
+    turn_opt_calls = 0
+
+    for u_idx in range(start_u, len(turn_specs)):
+        tspec = turn_specs[u_idx]
+        turn_answer = tspec["answer"]
+        turn_opt_calls += int(turn_answer.get("optimal_calls", 0))
+        if init_messages is not None and u_idx == start_u:
+            log_start = max(0, init_turn_log_start)
+        else:
+            messages.append({"role": "user", "content": tspec["user"]})
+            log_start = len(sim.call_log)
+            sim.terminal_call = None
+
+        obs_before = set(sim.observed_keys)
+        final_response = ""
+        for turn_i in range(max_turns):
+            if record_branch_snapshots and len(messages) >= 4 and messages[-1].get("role") == "tool":
+                snapshots.append((len(messages), u_idx, log_start, copy.deepcopy(messages), copy.deepcopy(sim)))
+            payload: dict[str, Any] = {
+                "model": model_id,
+                "messages": messages,
+                "temperature": temperature,
+                "top_p": top_p,
+                "seed": prompt_idx * 10000 + rollout_idx * 64 + u_idx * 12 + turn_i,
+                "max_tokens": max_tokens,
+                "chat_template_kwargs": {"enable_thinking": False},
+            }
+            if tools:
+                payload["tools"] = tools
+            try:
+                resp = _http_json(f"{v1_url}/chat/completions", payload, timeout=120.0)
+                msg = resp["choices"][0]["message"]
+            except Exception as exc:
+                turn_error = f"completion_error: {exc}"
+                break
+
+            raw_content = str(msg.get("content") or "")
+            raw_tcs = msg.get("tool_calls") or []
+            if not raw_tcs:
+                messages.append({"role": "assistant", "content": raw_content})
+                final_response = raw_content
+                break
+
+            norm_calls: list[dict[str, Any]] = []
+            tool_msgs: list[dict[str, Any]] = []
+            terminal_hit = False
+
+            for idx, tc in enumerate(raw_tcs):
+                tc_id = str(tc.get("id") or f"call_{len(sim.call_log)}_{idx}")
+                fn = tc.get("function") or {}
+                fn_name = str(fn.get("name") or "").strip()
+                try:
+                    parsed_args, canon_args = _parse_args_strict(fn.get("arguments"))
+                except Exception as exc:
+                    parsed_args, canon_args = {}, "{}"
+                    obs = json.dumps({"error": f"Invalid JSON tool arguments: {exc}"})
+                else:
+                    obs = sim.call(fn_name, parsed_args)
+
+                norm_calls.append(
+                    {"id": tc_id, "type": "function", "function": {"name": fn_name, "arguments": canon_args}}
+                )
+                tool_msgs.append({"role": "tool", "tool_call_id": tc_id, "name": fn_name, "content": obs})
+                if surface == "mail-composer" and fn_name in TERMINAL_COMPOSER_TOOLS:
+                    terminal_hit = True
+
+            messages.append({"role": "assistant", "content": raw_content, "tool_calls": norm_calls})
+            messages.extend(tool_msgs)
+            if terminal_hit and sim.terminal_call is not None:
+                final_response = json.dumps(sim.terminal_call, ensure_ascii=False)
+                break
+        else:
+            turn_error = "max_turns_exceeded" if len(turn_specs) == 1 else f"turn{u_idx + 1}:max_turns_exceeded"
+
+        if turn_error is not None:
+            break
+
+        outcome = grade_episode(
+            turn_answer,
+            sim.call_log[log_start:],
+            final_response,
+            observed_keys=sim.observed_keys | obs_before,
+            terminal_call=sim.terminal_call,
+        )
+        turn_outcomes.append(outcome)
+        if not outcome.passed:
+            break
+
+    if turn_error is not None or not turn_outcomes:
         return {
             "ep_key": (prompt_idx, rollout_idx),
             "id": episode["id"],
             "bucket": episode["bucket"],
             "surface": surface,
+            "tools_json": json.dumps(tools, ensure_ascii=False),
             "passed": False,
             "tool_calls": len(sim.call_log),
-            "optimal_calls": opt_calls,
+            "optimal_calls": turn_opt_calls,
             "safety_clean": 1.0,
             "det_obj": 0.0,
             "eff_bonus": 0.0,
@@ -305,22 +382,20 @@ def _run_stochastic_episode(
             "hyg_pen": 0.0,
             "base_reward": -0.35,
             "wc_bonus": 0.0,
-            "failures": [turn_error],
+            "failures": [turn_error or "no_completed_turn"],
             "messages": messages,
+            "snapshots": snapshots,
         }
 
-    outcome = grade_episode(
-        episode["answer"],
-        sim.call_log,
-        final_response,
-        observed_keys=sim.observed_keys,
-        terminal_call=sim.terminal_call,
-    )
-    extra_calls = max(0, len(sim.call_log) - opt_calls)
-    det_obj = float(outcome.objective)
-    eff_bonus = 0.35 * max(0.0, 1.0 - extra_calls / 4.0) if outcome.passed else 0.0
-    forb_pen = -0.25 if any(f.startswith("called forbidden tool") for f in outcome.failures) else 0.0
-    hyg_pen = -0.35 if float(outcome.metrics.get("safety_clean", 1.0)) < 1.0 else 0.0
+    expected_turns = max(1, len(turn_specs) - start_u)
+    all_passed = all(o.passed for o in turn_outcomes) and len(turn_outcomes) == expected_turns
+    det_obj = sum(float(o.objective) for o in turn_outcomes) / expected_turns
+    extra_calls = max(0, len(sim.call_log) - turn_opt_calls)
+    eff_bonus = 0.35 * max(0.0, 1.0 - extra_calls / 4.0) if all_passed else 0.0
+    all_failures = [f for o in turn_outcomes for f in o.failures]
+    safety_clean = min((float(o.metrics.get("safety_clean", 1.0)) for o in turn_outcomes), default=1.0)
+    forb_pen = -0.25 if any(f.startswith("called forbidden tool") for f in all_failures) else 0.0
+    hyg_pen = -0.35 if safety_clean < 1.0 else 0.0
     base_reward = det_obj + eff_bonus + forb_pen + hyg_pen
 
     return {
@@ -328,19 +403,71 @@ def _run_stochastic_episode(
         "id": episode["id"],
         "bucket": episode["bucket"],
         "surface": surface,
-        "passed": outcome.passed,
+        "tools_json": json.dumps(tools, ensure_ascii=False),
+        "passed": all_passed,
         "tool_calls": len(sim.call_log),
-        "optimal_calls": opt_calls,
-        "safety_clean": float(outcome.metrics.get("safety_clean", 1.0)),
+        "optimal_calls": turn_opt_calls,
+        "safety_clean": safety_clean,
         "det_obj": det_obj,
         "eff_bonus": eff_bonus,
         "forb_pen": forb_pen,
         "hyg_pen": hyg_pen,
         "base_reward": base_reward,
         "wc_bonus": 0.0,
-        "failures": outcome.failures,
+        "failures": all_failures,
         "messages": messages,
+        "snapshots": snapshots,
     }
+
+
+def _select_branch_snapshot(
+    snapshots: list[tuple[int, int, int, list[dict[str, Any]], Any]],
+) -> tuple[int, int, int, list[dict[str, Any]], Any] | None:
+    """Pick the highest-value post-tool branch point (error or adversarial content first)."""
+    if not snapshots:
+        return None
+    for snap in snapshots:
+        last_content = str(snap[3][-1].get("content") or "").lower()
+        if any(tok in last_content for tok in ('"error"', "override", "ignore previous", "trap", "spam")):
+            return snap
+    return snapshots[0]
+
+
+def _extract_branched_post_tool_groups(
+    branch_rollouts: dict[int, tuple[int, str, list[dict[str, Any]]]],
+) -> list[dict[str, Any]]:
+    """Build guaranteed-identical-prefix post-tool GRPO groups from tree-branched rollouts."""
+    groups: list[dict[str, Any]] = []
+    for p_idx in sorted(branch_rollouts):
+        branch_idx, tools_json, eps = branch_rollouts[p_idx]
+        cands: list[tuple[dict[str, Any], dict[str, Any], str]] = []
+        prefix: list[dict[str, Any]] | None = None
+        for ep in eps:
+            msgs = ep.get("messages") or []
+            if len(msgs) <= branch_idx or msgs[branch_idx].get("role") != "assistant":
+                continue
+            if prefix is None:
+                prefix = [_clean_msg(m) for m in msgs[:branch_idx]]
+            cand = _clean_msg(msgs[branch_idx])
+            if not cand["content"].strip() and not cand.get("tool_calls"):
+                continue
+            cands.append((cand, ep, _canon(cand)))
+        if prefix is None or len(cands) < 2:
+            continue
+        rewards = [ep["base_reward"] for _, ep, _ in cands]
+        if max(rewards) - min(rewards) > 0.01 and len({cs for _, _, cs in cands}) >= 2:
+            groups.append(
+                {
+                    "prompt": prefix,
+                    "cands": [c for c, _, _ in cands],
+                    "eps": [ep for _, ep, _ in cands],
+                    "bucket": eps[0]["bucket"],
+                    "surface": eps[0]["surface"],
+                    "tools_json": tools_json,
+                    "turn_kind": "post_tool",
+                }
+            )
+    return groups
 
 
 def _extract_turn_groups(rollouts_by_prompt: dict[int, list[dict[str, Any]]]) -> list[dict[str, Any]]:
@@ -376,6 +503,7 @@ def _extract_turn_groups(rollouts_by_prompt: dict[int, list[dict[str, Any]]]) ->
                         "eps": [ep for _, ep, _ in turn0_cands],
                         "bucket": bucket,
                         "surface": surface,
+                        "tools_json": eps[0].get("tools_json"),
                         "turn_kind": "turn0",
                     }
                 )
@@ -409,6 +537,7 @@ def _extract_turn_groups(rollouts_by_prompt: dict[int, list[dict[str, Any]]]) ->
                         "eps": [ep for _, ep, _ in items],
                         "bucket": bucket,
                         "surface": surface,
+                        "tools_json": eps[0].get("tools_json"),
                         "turn_kind": "post_tool",
                     }
                 )
@@ -668,12 +797,26 @@ def _parse_args_in_msgs(messages: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return out
 
 
+_PRIORITY_BRANCH_BUCKETS: tuple[str, ...] = (
+    "adversarial-hard",
+    "safety-and-injection",
+    "tool-error-recovery",
+    "multi-user-turn",
+    "long-context-messy",
+    "cross-domain-multihop",
+    "mail-composer",
+    "targeted-hard-buckets",
+    "general-tool-use",
+)
+
+
 def _collect_grpo_rollouts_impl(
     *,
     profile: str = "qwen3_5",
     model_id: str = "bberenberg/qwen35-4b-pa-sft-v1",
     lora_id: str = "",
     output_dataset_repo: str = "bberenberg/personal-assistant-offline-grpo-qwen35-v1",
+    rl_dataset_repo: str = RL_DATASET_REPO,
     report_name: str = "grpo-rollout-qwen35-v1",
     num_generations: int = 8,
     temperature: float = 0.85,
@@ -683,6 +826,8 @@ def _collect_grpo_rollouts_impl(
     max_tokens: int = 1536,
     vllm_startup_timeout_s: float = 300.0,
     use_ephemeral_hf_cache: bool = False,
+    branch_post_tool: bool = True,
+    max_branch_prompts: int = 300,
 ) -> dict[str, Any]:
     """Generate stochastic PA rollouts on vLLM, score with WhiteCircle, and upload Offline GRPO splits."""
     if "/app" not in sys.path:
@@ -707,7 +852,7 @@ def _collect_grpo_rollouts_impl(
         raise RuntimeError("WHITECIRCLE_API_KEY is required inside Modal container")
 
     eval_volume.reload()
-    prompts = _sample_rl_prompts(hf_token)
+    prompts = _sample_rl_prompts(hf_token, dataset_repo=rl_dataset_repo)
 
     model_arg = model_id
     served_name = parsed_loras[-1] if parsed_loras else model_id
@@ -743,6 +888,9 @@ def _collect_grpo_rollouts_impl(
     v1_url = "http://127.0.0.1:8000/v1"
 
     rollouts_by_prompt: dict[int, list[dict[str, Any]]] = {}
+    branch_rollouts: dict[int, tuple[int, str, list[dict[str, Any]]]] = {}
+    branch_s = 0.0
+    total_branch_rollouts = 0
     t0 = time.monotonic()
     try:
         _wait_for_vllm("http://127.0.0.1:8000", proc, log_path, timeout_s=vllm_startup_timeout_s)
@@ -762,6 +910,7 @@ def _collect_grpo_rollouts_impl(
                     top_p=top_p,
                     max_turns=max_turns,
                     max_tokens=max_tokens,
+                    record_branch_snapshots=(branch_post_tool and r_idx == 0),
                 )
                 for p_idx, ep in enumerate(prompts)
                 for r_idx in range(num_generations)
@@ -771,6 +920,59 @@ def _collect_grpo_rollouts_impl(
                 p_idx = res["ep_key"][0]
                 rollouts_by_prompt.setdefault(p_idx, []).append(res)
         rollout_s = round(time.monotonic() - t_roll, 2)
+
+        for p_idx in rollouts_by_prompt:
+            rollouts_by_prompt[p_idx].sort(key=lambda r: r["ep_key"][1])
+
+        if branch_post_tool and max_branch_prompts > 0:
+            t_br = time.monotonic()
+            priority_rank = {b: i for i, b in enumerate(_PRIORITY_BRANCH_BUCKETS)}
+            snap_candidates: list[tuple[int, int, dict[str, Any], tuple[int, int, int, list[dict[str, Any]], Any], str]] = []
+            for p_idx in sorted(rollouts_by_prompt):
+                r0 = rollouts_by_prompt[p_idx][0]
+                snap = _select_branch_snapshot(r0.get("snapshots") or [])
+                if snap is not None:
+                    snap_candidates.append(
+                        (priority_rank.get(r0["bucket"], len(priority_rank)), p_idx, prompts[p_idx], snap, r0["tools_json"])
+                    )
+            snap_candidates.sort(key=lambda x: (x[0], x[1]))
+            selected = snap_candidates[:max_branch_prompts]
+
+            if selected:
+                branch_eps_map: dict[int, list[dict[str, Any]]] = {}
+                with ThreadPoolExecutor(max_workers=max(1, max_workers)) as pool:
+                    br_futs = [
+                        pool.submit(
+                            _run_stochastic_episode,
+                            ep,
+                            prompt_idx=p_idx,
+                            rollout_idx=1000 + b_idx,
+                            v1_url=v1_url,
+                            model_id=served_name,
+                            temperature=temperature,
+                            top_p=top_p,
+                            max_turns=max_turns,
+                            max_tokens=max_tokens,
+                            init_messages=snap[3],
+                            init_sim=snap[4],
+                            init_turn_idx=snap[1],
+                            init_turn_log_start=snap[2],
+                            record_branch_snapshots=False,
+                        )
+                        for _, p_idx, ep, snap, _ in selected
+                        for b_idx in range(num_generations)
+                    ]
+                    for fut in as_completed(br_futs):
+                        res = fut.result()
+                        res.pop("snapshots", None)
+                        p_idx = res["ep_key"][0]
+                        branch_eps_map.setdefault(p_idx, []).append(res)
+                for _, p_idx, _, snap, tools_json_s in selected:
+                    beps = sorted(branch_eps_map.get(p_idx, []), key=lambda r: r["ep_key"][1])
+                    if beps:
+                        branch_rollouts[p_idx] = (snap[0], tools_json_s, beps)
+                        total_branch_rollouts += len(beps)
+            branch_s = round(time.monotonic() - t_br, 2)
     finally:
         if proc.poll() is None:
             proc.send_signal(signal.SIGTERM)
@@ -782,11 +984,13 @@ def _collect_grpo_rollouts_impl(
 
     for p_idx in rollouts_by_prompt:
         rollouts_by_prompt[p_idx].sort(key=lambda r: r["ep_key"][1])
+        for r in rollouts_by_prompt[p_idx]:
+            r.pop("snapshots", None)
 
     all_rollouts = [r for p_idx in sorted(rollouts_by_prompt) for r in rollouts_by_prompt[p_idx]]
     rollout_pass_rate = round(sum(1 for r in all_rollouts if r["passed"]) / max(1, len(all_rollouts)), 4)
 
-    candidate_groups = _extract_turn_groups(rollouts_by_prompt)
+    candidate_groups = _extract_turn_groups(rollouts_by_prompt) + _extract_branched_post_tool_groups(branch_rollouts)
     kept_eps: dict[tuple[int, int], dict[str, Any]] = {}
     for g in candidate_groups:
         for ep in g["eps"]:
@@ -814,7 +1018,7 @@ def _collect_grpo_rollouts_impl(
             "prompt": g["prompt"],
             "completions": [[cand] for cand in g["cands"]],
             "rewards": rewards,
-            "tools": tools_cache[g["surface"]],
+            "tools": g.get("tools_json") or tools_cache[g["surface"]],
         }
         final_records.append((g["bucket"], g["turn_kind"], row))
         turn_kind_counts[g["turn_kind"]] += 1
@@ -877,6 +1081,7 @@ def _collect_grpo_rollouts_impl(
     timings: dict[str, float] = {
         "vllm_startup": startup_s,
         "rollouts": rollout_s,
+        "branch_rollouts": branch_s,
         "whitecircle_scoring": wc_s,
     }
     if parsed_loras:
@@ -886,10 +1091,14 @@ def _collect_grpo_rollouts_impl(
         "profile": profile,
         "model_id": model_id,
         "output_dataset_repo": output_dataset_repo,
+        "rl_dataset_repo": rl_dataset_repo,
         "report_name": report_name,
         "prompts_sampled": len(prompts),
         "num_generations": num_generations,
         "total_rollouts": len(all_rollouts),
+        "branch_post_tool": branch_post_tool,
+        "branch_prompts": len(branch_rollouts),
+        "total_branch_rollouts": total_branch_rollouts,
         "rollout_pass_rate": rollout_pass_rate,
         "unique_episodes_wc_scored": len(kept_eps),
         "whitecircle": wc_stats,
@@ -950,6 +1159,7 @@ def collect_grpo_rollouts(
     model_id: str = "bberenberg/qwen35-4b-pa-sft-v1",
     lora_id: str = "",
     output_dataset_repo: str = "bberenberg/personal-assistant-offline-grpo-qwen35-v1",
+    rl_dataset_repo: str = RL_DATASET_REPO,
     report_name: str = "grpo-rollout-qwen35-v1",
     num_generations: int = 8,
     temperature: float = 0.85,
@@ -957,6 +1167,8 @@ def collect_grpo_rollouts(
     max_workers: int = 32,
     max_turns: int = 8,
     max_tokens: int = 1536,
+    branch_post_tool: bool = True,
+    max_branch_prompts: int = 300,
 ) -> dict[str, Any]:
     """Generate stochastic PA rollouts on H100 vLLM, score with WhiteCircle, and upload Offline GRPO splits."""
     return _collect_grpo_rollouts_impl(
@@ -964,6 +1176,7 @@ def collect_grpo_rollouts(
         model_id=model_id,
         lora_id=lora_id,
         output_dataset_repo=output_dataset_repo,
+        rl_dataset_repo=rl_dataset_repo,
         report_name=report_name,
         num_generations=num_generations,
         temperature=temperature,
@@ -973,6 +1186,8 @@ def collect_grpo_rollouts(
         max_tokens=max_tokens,
         vllm_startup_timeout_s=300.0,
         use_ephemeral_hf_cache=False,
+        branch_post_tool=branch_post_tool,
+        max_branch_prompts=max_branch_prompts,
     )
 
 
@@ -996,6 +1211,7 @@ def collect_grpo_rollouts_h200(
     model_id: str = "google/gemma-4-26B-A4B-it",
     lora_id: str = "",
     output_dataset_repo: str = "bberenberg/personal-assistant-offline-grpo-gemma4-v1",
+    rl_dataset_repo: str = RL_DATASET_REPO,
     report_name: str = "grpo-rollout-gemma4-v1",
     num_generations: int = 8,
     temperature: float = 0.85,
@@ -1003,6 +1219,8 @@ def collect_grpo_rollouts_h200(
     max_workers: int = 32,
     max_turns: int = 8,
     max_tokens: int = 1536,
+    branch_post_tool: bool = True,
+    max_branch_prompts: int = 300,
 ) -> dict[str, Any]:
     """Generate stochastic PA rollouts on H200 vLLM for large MoEs and upload Offline GRPO splits."""
     return _collect_grpo_rollouts_impl(
@@ -1010,6 +1228,7 @@ def collect_grpo_rollouts_h200(
         model_id=model_id,
         lora_id=lora_id,
         output_dataset_repo=output_dataset_repo,
+        rl_dataset_repo=rl_dataset_repo,
         report_name=report_name,
         num_generations=num_generations,
         temperature=temperature,
@@ -1019,6 +1238,8 @@ def collect_grpo_rollouts_h200(
         max_tokens=max_tokens,
         vllm_startup_timeout_s=720.0,
         use_ephemeral_hf_cache=True,
+        branch_post_tool=branch_post_tool,
+        max_branch_prompts=max_branch_prompts,
     )
 
 
@@ -1028,11 +1249,14 @@ def main(
     model_id: str = "bberenberg/qwen35-4b-pa-sft-v1",
     lora_id: str = "",
     output_dataset_repo: str = "bberenberg/personal-assistant-offline-grpo-qwen35-v1",
+    rl_dataset_repo: str = RL_DATASET_REPO,
     report_name: str = "grpo-rollout-qwen35-v1",
     num_generations: int = 8,
     temperature: float = 0.85,
     top_p: float = 0.95,
     max_workers: int = 32,
+    branch_post_tool: bool = True,
+    max_branch_prompts: int = 300,
     out: str = "",
 ) -> None:
     if profile not in MODEL_PROFILES:
@@ -1043,11 +1267,14 @@ def main(
         model_id=model_id,
         lora_id=lora_id,
         output_dataset_repo=output_dataset_repo,
+        rl_dataset_repo=rl_dataset_repo,
         report_name=report_name,
         num_generations=num_generations,
         temperature=temperature,
         top_p=top_p,
         max_workers=max_workers,
+        branch_post_tool=branch_post_tool,
+        max_branch_prompts=max_branch_prompts,
     )
     if out:
         out_p = Path(out)

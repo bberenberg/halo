@@ -25,6 +25,25 @@ DEFAULT_GROUNDING_PACK: tuple[str, ...] = (
     "iCalendar RFC 5545 recurrence rule RRULE overview",
 )
 
+EXPANDED_GROUNDING_PACK: tuple[str, ...] = (
+    "CalDAV RFC 4791 calendaring extensions WebDAV specification",
+    "CardDAV RFC 6352 vCard contacts access protocol overview",
+    "RFC 5322 Internet Message Format headers In-Reply-To References threading",
+    "RFC 6376 DKIM DomainKeys Identified Mail email authentication",
+    "RFC 7489 DMARC email policy reporting specification",
+    "RFC 7208 Sender Policy Framework SPF email authentication",
+    "OWASP LLM Prompt Injection Prevention Cheat Sheet",
+    "JMAP Mail RFC 8621 modern email synchronization protocol",
+    "ISO 8601 duration format P1Y2M3DT4H5M6S repeating intervals",
+    "JSON Schema Draft 2020-12 tool function parameters validation",
+    "iCalendar VTIMEZONE DAYLIGHT STANDARD DST transition rules",
+    "vCard RFC 6350 contact properties FN EMAIL TEL BDAY",
+    "MIME multipart email attachments Content-Disposition filename RFC 2183",
+    "OAuth 2.0 least privilege scopes read-only vs write permissions",
+    "RFC 7464 JSON Text Sequences NDJSON streaming format",
+    "Unicode normalization NFC NFKC security considerations identifiers",
+)
+
 
 def load_env_file(path: Path) -> dict[str, str]:
     """Load key=value pairs from a local .env file without mutating process environment."""
@@ -226,6 +245,7 @@ def parse_args() -> argparse.Namespace:
     p = argparse.ArgumentParser(description="Collect citation-grounded web reference snippets via Firecrawl v2.")
     p.add_argument("--query", action="append", default=[], help="Search query (repeatable).")
     p.add_argument("--default-pack", action="store_true", help="Use DEFAULT_GROUNDING_PACK queries.")
+    p.add_argument("--expanded-pack", action="store_true", help="Include EXPANDED_GROUNDING_PACK queries (CalDAV, CardDAV, security, email RFCs).")
     p.add_argument("--limit", type=int, default=2, help="Results per query (default: 2).")
     p.add_argument("--rpm", type=float, default=8.0, help="Max requests per minute (default: 8.0 for 10/min tier; 0 disables).")
     p.add_argument("--resume", action="store_true", help="Skip topics already present in --out and append new records.")
@@ -260,7 +280,9 @@ def _load_existing_state(path: Path) -> tuple[set[str], set[str], int]:
 def main() -> None:
     args = parse_args()
     queries = list(args.query)
-    if args.default_pack or not queries:
+    if args.expanded_pack:
+        queries.extend(q for q in [*DEFAULT_GROUNDING_PACK, *EXPANDED_GROUNDING_PACK] if q not in queries)
+    elif args.default_pack or not queries:
         queries = list(DEFAULT_GROUNDING_PACK) if not queries else [*queries, *DEFAULT_GROUNDING_PACK]
 
     if args.dry_run:

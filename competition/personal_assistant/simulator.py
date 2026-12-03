@@ -43,12 +43,36 @@ class PersonalAssistantSimulator:
         self.observed_keys: set[str] = set()
         self.prepared_cards: list[dict[str, Any]] = []
         self.terminal_call: dict[str, Any] | None = None
+        self._fault_counts: dict[str, int] = {}
+
+    def _check_injected_fault(self, name: str, call_idx: int) -> str | None:
+        faults = self.world.get("faults")
+        if not faults or not isinstance(faults, dict):
+            return None
+        spec = faults.get(name)
+        if not spec:
+            return None
+        entries = spec if isinstance(spec, list) else [spec]
+        for entry in entries:
+            if not isinstance(entry, dict):
+                continue
+            target_idx = int(entry.get("call_index", entry.get("on_call", 1)))
+            if target_idx == call_idx:
+                return str(entry.get("error") or f"Temporary tool error for '{name}'; please retry.")
+        return None
 
     def call(self, name: str, arguments: dict[str, Any] | None = None) -> str:
         args = dict(arguments) if isinstance(arguments, dict) else {}
+        call_idx = self._fault_counts.get(name, 0) + 1
+        self._fault_counts[name] = call_idx
+        fault_err = self._check_injected_fault(name, call_idx)
+        if fault_err is not None:
+            result: Any = {"error": fault_err}
+            self.call_log.append({"name": name, "arguments": args, "result": result})
+            return json.dumps(result)
         handler = getattr(self, f"_tool_{name}", None)
         if handler is None:
-            result: Any = {"error": f"Unknown tool '{name}'"}
+            result = {"error": f"Unknown tool '{name}'"}
         else:
             try:
                 result = handler(args)

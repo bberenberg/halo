@@ -22,9 +22,11 @@ from competition.personal_assistant.collect_sft import (
     _STRAY_THINK_RE,
 )
 from competition.personal_assistant.decontamination import _normalize_text, check_decontamination
+from competition.personal_assistant.external_evals import check_ifeval_instruction
 from competition.personal_assistant.grader import _PLACEHOLDER_RE, _TOOL_MARKUP_RE
 from competition.personal_assistant.schemas import CHAT_SYSTEM_PROMPT, CHAT_TOOLS, COMPOSER_SYSTEM_PROMPT
 from competition.personal_assistant.world_gen import generate_episodes
+from competition.personal_assistant.world_gen_v2 import build_expanded_general_replay_specs, generate_v2_episodes
 
 GENERAL_SYSTEM_PROMPT = (
     "You are a helpful, accurate, and concise assistant. "
@@ -441,7 +443,11 @@ def build_general_replay_specs() -> list[dict[str, Any]]:
     return specs
 
 
-def _validate_general_replay_answer(text: str, validator: str | None) -> list[str]:
+def _validate_general_replay_answer(
+    text: str,
+    validator: str | None,
+    ifeval_checks: list[tuple[str, dict[str, Any]]] | None = None,
+) -> list[str]:
     errs = _text_hygiene_errors(text)
     if errs:
         return errs
@@ -456,6 +462,10 @@ def _validate_general_replay_answer(text: str, validator: str | None) -> list[st
         lines = [l.strip() for l in text.strip().splitlines() if l.strip()]
         if len(lines) != 4 or not all(re.match(rf"^{n}\.", lines[n - 1]) for n in range(1, 5)):
             return ["expected_exactly_4_numbered_lines"]
+    elif validator == "ifeval" and ifeval_checks:
+        for iid, kw in ifeval_checks:
+            if not check_ifeval_instruction(text, iid, kw):
+                return [f"failed_ifeval_check:{iid}"]
     return []
 
 
@@ -496,7 +506,8 @@ def run_general_replay_item(
             if _STRAY_THINK_RE.search(cleaned):
                 return {"accepted": False, "id": spec["id"], "failures": ["unclosed_think_tag"], "usage": usage}
             active_val = validator if t_idx == len(turns) - 1 else None
-            errs = _validate_general_replay_answer(cleaned, active_val)
+            active_ifc = spec.get("ifeval_checks") if t_idx == len(turns) - 1 else None
+            errs = _validate_general_replay_answer(cleaned, active_val, active_ifc)
             if errs:
                 return {"accepted": False, "id": spec["id"], "failures": errs, "usage": usage}
             messages.append({"role": "assistant", "content": cleaned})
@@ -537,6 +548,10 @@ def _first_user_prompt(row: dict[str, Any]) -> str:
         if m.get("role") == "user":
             return str(m.get("content") or "")
     return ""
+
+
+def _all_user_prompts_joined(row: dict[str, Any]) -> str:
+    return " || ".join(str(m.get("content") or "") for m in (row.get("messages") or []) if m.get("role") == "user")
 
 
 def _final_answer_signature(row: dict[str, Any]) -> str:
@@ -636,6 +651,7 @@ def assemble_dataset(
     max_composer_calls: int = 5,
     rl_train_chat_count: int = 1800,
     rl_train_composer_count: int = 600,
+    rl_v2_count: int = 0,
     eval_chat_count: int = 180,
     eval_composer_count: int = 60,
     fresh_chat_count: int = 120,
@@ -696,7 +712,7 @@ def assemble_dataset(
             if n_calls > cap:
                 stats["filtered_tool_bloat"] += 1
                 continue
-            prompt_key = _normalize_text(_first_user_prompt(norm_row))
+            prompt_key = _normalize_text(_all_user_prompts_joined(norm_row))
             if not prompt_key:
                 stats["filtered_invalid"] += 1
                 continue
@@ -724,6 +740,7 @@ def assemble_dataset(
     pa_rows = [item[2] for item in sorted(best_by_prompt.values(), key=lambda x: x[1])]
 
     extra_rows: list[dict[str, Any]] = []
+    seen_extra_prompts: set[str] = set()
     for label_kind, paths in (("firecrawl_grounded", firecrawl_qa_paths), ("general_replay", general_replay_paths)):
         for p in paths:
             for r in _read_jsonl(p):
@@ -742,6 +759,14 @@ def assemble_dataset(
                 if errs:
                     stats["filtered_invalid"] += 1
                     continue
+                extra_key = _normalize_text(_all_user_prompts_joined(norm_row))
+                if not extra_key:
+                    stats["filtered_invalid"] += 1
+                    continue
+                if extra_key in seen_extra_prompts:
+                    stats["dedup_dropped"] += 1
+                    continue
+                seen_extra_prompts.add(extra_key)
                 extra_rows.append(norm_row)
 
     all_sft = [*pa_rows, *extra_rows]
@@ -768,6 +793,7 @@ def assemble_dataset(
     # Canonical RL & held-out splits
     rl_chat = generate_episodes(5001, rl_train_chat_count, split="train", surface="chat")
     rl_comp = generate_episodes(5002, rl_train_composer_count, split="train", surface="mail-composer")
+    rl_v2 = generate_v2_episodes(5003, rl_v2_count) if rl_v2_count > 0 else []
     eval_chat = generate_episodes(202601, eval_chat_count, split="eval", surface="chat")
     eval_comp = generate_episodes(202601, eval_composer_count, split="eval", surface="mail-composer")
     fresh_splits: dict[str, list[dict[str, Any]]] = {}
@@ -779,13 +805,24 @@ def assemble_dataset(
 
     _write_jsonl(rl_dir / "rl-train-chat.jsonl", rl_chat)
     _write_jsonl(rl_dir / "rl-train-composer.jsonl", rl_comp)
+    if rl_v2:
+        _write_jsonl(rl_dir / "rl-train-v2.jsonl", rl_v2)
     _write_jsonl(rl_dir / "eval-chat-202601.jsonl", eval_chat)
     _write_jsonl(rl_dir / "eval-composer-202601.jsonl", eval_comp)
     for name, eps in fresh_splits.items():
         _write_jsonl(rl_dir / f"{name}.jsonl", eps)
 
-    sft_decontam_records = [{"id": r["id"], "prompt": _first_user_prompt(r)} for r in all_sft]
-    rl_train_all = [*rl_chat, *rl_comp]
+    sft_decontam_records = [{"id": r["id"], "prompt": _all_user_prompts_joined(r)} for r in all_sft]
+    rl_v2_decontam = [
+        {
+            **ep,
+            "prompt": " || ".join(
+                [str(ep.get("prompt") or ""), *(str(fu.get("user") or "") for fu in (ep.get("follow_up_turns") or []))]
+            ),
+        }
+        for ep in rl_v2
+    ]
+    rl_train_all = [*rl_chat, *rl_comp, *rl_v2_decontam]
     eval_targets = {
         "eval-all-202601": [*eval_chat, *eval_comp],
         "fresh-all-303001": [*fresh_splits["fresh-chat-303001"], *fresh_splits["fresh-composer-303001"]],
@@ -820,6 +857,7 @@ def assemble_dataset(
         "rl_counts": {
             "rl_train_chat": len(rl_chat),
             "rl_train_composer": len(rl_comp),
+            **({"rl_train_v2": len(rl_v2)} if rl_v2 else {}),
             "eval_chat_202601": len(eval_chat),
             "eval_composer_202601": len(eval_comp),
             **{k.replace("-", "_"): len(v) for k, v in sorted(fresh_splits.items())},
@@ -852,8 +890,11 @@ def parse_args() -> argparse.Namespace:
     fc.add_argument("--input", required=True, help="Firecrawl JSONL path.")
     fc.add_argument("--out", required=True, help="Output accepted JSONL path.")
 
-    gr = sub.add_parser("general-replay", help="Generate 200-row general-capability replay JSONL.")
+    gr = sub.add_parser("general-replay", help="Generate general-capability replay JSONL (200 base or --expanded-count N).")
     _add_api_args(gr)
+    gr.add_argument("--expanded-count", type=int, default=0, help="If >0, use expanded N-item spec generator.")
+    gr.add_argument("--seed", type=int, default=20261203)
+    gr.add_argument("--id-prefix", default="", help="Optional ID prefix to prevent multi-shard collisions.")
     gr.add_argument("--out", required=True, help="Output accepted JSONL path.")
 
     asm = sub.add_parser("assemble", help="Merge, deduplicate, bloat-filter, split, and decontaminate SFT + RL.")
@@ -862,6 +903,9 @@ def parse_args() -> argparse.Namespace:
     asm.add_argument("--general-replay", action="append", default=[], help="General replay JSONL path(s).")
     asm.add_argument("--seed", type=int, default=20261202)
     asm.add_argument("--val-ratio", type=float, default=0.05)
+    asm.add_argument("--max-chat-calls", type=int, default=7)
+    asm.add_argument("--max-composer-calls", type=int, default=5)
+    asm.add_argument("--rl-v2-count", type=int, default=0, help="If >0, also write rl-train-v2.jsonl with v2 episodes.")
     asm.add_argument("--extra-eval-jsonl", action="append", default=[], help="Extra held-out JSONL(s) for decontamination check.")
     asm.add_argument("--out-dir", required=True)
     return p.parse_args()
@@ -907,7 +951,11 @@ def main() -> None:
         print(json.dumps(summary, indent=2, sort_keys=True))
     elif args.cmd == "general-replay":
         api_key = resolve_api_key(args.api_key_env, Path(args.env_file))
-        specs = build_general_replay_specs()
+        specs = (
+            build_expanded_general_replay_specs(count=args.expanded_count, seed=args.seed, id_prefix=args.id_prefix)
+            if args.expanded_count > 0
+            else build_general_replay_specs()
+        )
         out_path = Path(args.out)
         rej_path = out_path.with_suffix(".rejected.jsonl")
         done_ids = _read_completed_ids([out_path, rej_path]) if args.resume else set()
@@ -940,6 +988,9 @@ def main() -> None:
             out_dir=Path(args.out_dir),
             seed=args.seed,
             val_ratio=args.val_ratio,
+            max_chat_calls=args.max_chat_calls,
+            max_composer_calls=args.max_composer_calls,
+            rl_v2_count=args.rl_v2_count,
             extra_eval_paths=[Path(p) for p in args.extra_eval_jsonl],
         )
         print(json.dumps(manifest, indent=2, sort_keys=True))
