@@ -906,6 +906,7 @@ class PersonalAssistantTests(unittest.TestCase):
 
         wmap = {
             "model.language_model.layers.0.self_attn.k_proj.weight": "model-00001-of-00002.safetensors",
+            "model.language_model.layers.0.mlp.gate_proj.weight": "model-00001-of-00002.safetensors",
             "backbone.layers.0.mixer.in_proj.weight": "model-00001-of-00004.safetensors",
             "backbone.layers.1.mixer.gate.e_score_correction_bias": "model-00002-of-00004.safetensors",
             "language_model.model.layers.0.self_attn.q_proj.weight": "model-00001-of-00006.safetensors",
@@ -916,6 +917,12 @@ class PersonalAssistantTests(unittest.TestCase):
                 "base_model.model.model.language_model.layers.0.self_attn.k_proj.lora_A.weight", wmap
             ),
             "model.language_model.layers.0.self_attn.k_proj.weight",
+        )
+        self.assertEqual(
+            resolve_lora_target_key(
+                "base_model.model.model.language_model.layers.0.mlp.gate_proj.lora_B.weight", wmap
+            ),
+            "model.language_model.layers.0.mlp.gate_proj.weight",
         )
         self.assertEqual(
             resolve_lora_target_key(

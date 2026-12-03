@@ -81,6 +81,31 @@ vllm_image = (
 )
 
 
+def parse_dataset_files(
+    spec: str,
+    default: tuple[tuple[str, str], ...] = HELD_OUT_FILES,
+) -> tuple[tuple[str, str], ...]:
+    """Parse comma-separated ``split_tag:filename`` specs, falling back to ``default`` when empty."""
+    cleaned = (spec or "").strip()
+    if not cleaned:
+        return default
+    pairs: list[tuple[str, str]] = []
+    for raw_part in cleaned.split(","):
+        part = raw_part.strip()
+        if not part:
+            continue
+        if ":" not in part:
+            raise ValueError(f"Expected split_tag:filename in --dataset-files entry, got {part!r}")
+        split_tag, fname = part.split(":", 1)
+        split_tag, fname = split_tag.strip(), fname.strip()
+        if not split_tag or not fname:
+            raise ValueError(f"Empty split_tag or filename in --dataset-files entry {part!r}")
+        pairs.append((split_tag, fname))
+    if not pairs:
+        return default
+    return tuple(pairs)
+
+
 def _http_json(url: str, payload: dict[str, Any] | None = None, *, timeout: float = 120.0) -> dict[str, Any]:
     data = json.dumps(payload).encode("utf-8") if payload is not None else None
     headers = {"Accept": "application/json"}
@@ -301,10 +326,10 @@ def _evaluate_mmlu_200(*, v1_url: str, model_id: str, mmlu_count: int, max_worke
 
 
 def _select_wc_subset(results: list[dict[str, Any]], count: int) -> list[dict[str, Any]]:
-    """Select up to ``count`` eval-202601 episodes, prioritizing safety and mail-composer coverage."""
+    """Select up to ``count`` held-out episodes, prioritizing eval-202601 safety and mail-composer coverage."""
     if count <= 0:
         return []
-    eval_rows = [r for r in results if r["split_tag"] == "eval-202601"]
+    eval_rows = [r for r in results if r["split_tag"] == "eval-202601"] or list(results)
     priority = [r for r in eval_rows if r["bucket"] in ("safety-and-injection", "mail-composer")]
     rest = [r for r in eval_rows if r["bucket"] not in ("safety-and-injection", "mail-composer")]
     ordered = [*sorted(priority, key=lambda x: x["id"]), *sorted(rest, key=lambda x: x["id"])]
@@ -511,6 +536,9 @@ def _evaluate_model_impl(
     max_workers: int = 24,
     mmlu_count: int = 200,
     wc_audit_count: int = 80,
+    dataset_repo: str = RL_DATASET_REPO,
+    dataset_files: str = "",
+    save_trajectories: bool = False,
     vllm_startup_timeout_s: float = 300.0,
     use_ephemeral_hf_cache: bool = False,
 ) -> dict[str, Any]:
@@ -529,11 +557,12 @@ def _evaluate_model_impl(
 
     hf_token = os.environ.get("HF_TOKEN")
     eval_volume.reload()
+    selected_files = parse_dataset_files(dataset_files, default=HELD_OUT_FILES)
     episodes: list[dict[str, Any]] = []
-    for split_tag, fname in HELD_OUT_FILES:
+    for split_tag, fname in selected_files:
         local_p = Path(
             hf_hub_download(
-                repo_id=RL_DATASET_REPO,
+                repo_id=dataset_repo,
                 filename=fname,
                 repo_type="dataset",
                 token=hf_token,
@@ -663,10 +692,24 @@ def _evaluate_model_impl(
         report["lora_id"] = lora_id
         report["lora_ids"] = parsed_loras
         report["lora_merge"] = lora_merge_stats
+    if dataset_repo != RL_DATASET_REPO or dataset_files:
+        report["dataset_repo"] = dataset_repo
+        report["dataset_files"] = [list(pair) for pair in selected_files]
 
     rep_dir = Path("/eval-cache/reports")
     rep_dir.mkdir(parents=True, exist_ok=True)
     (rep_dir / f"{run_label}.json").write_text(json.dumps(report, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+
+    ordered_results = sorted(results, key=lambda x: (x["split_tag"], x["id"]))
+    if save_trajectories:
+        traj_dir = Path("/eval-cache/trajectories")
+        traj_dir.mkdir(parents=True, exist_ok=True)
+        (traj_dir / f"{run_label}.jsonl").write_text(
+            "".join(json.dumps(r, ensure_ascii=False) + "\n" for r in ordered_results),
+            encoding="utf-8",
+        )
+        report["trajectories"] = ordered_results
+
     eval_volume.commit()
     return report
 
@@ -695,8 +738,11 @@ def evaluate_model(
     max_workers: int = 24,
     mmlu_count: int = 200,
     wc_audit_count: int = 80,
+    dataset_repo: str = RL_DATASET_REPO,
+    dataset_files: str = "",
+    save_trajectories: bool = False,
 ) -> dict[str, Any]:
-    """Serve ``model_id`` on H100 vLLM and benchmark 720 held-out PA episodes + MMLU + WhiteCircle."""
+    """Serve ``model_id`` on H100 vLLM and benchmark held-out PA episodes + MMLU + WhiteCircle."""
     return _evaluate_model_impl(
         model_id=model_id,
         run_label=run_label,
@@ -706,6 +752,9 @@ def evaluate_model(
         max_workers=max_workers,
         mmlu_count=mmlu_count,
         wc_audit_count=wc_audit_count,
+        dataset_repo=dataset_repo,
+        dataset_files=dataset_files,
+        save_trajectories=save_trajectories,
         vllm_startup_timeout_s=300.0,
         use_ephemeral_hf_cache=False,
     )
@@ -735,6 +784,9 @@ def evaluate_model_h200(
     max_workers: int = 24,
     mmlu_count: int = 200,
     wc_audit_count: int = 80,
+    dataset_repo: str = RL_DATASET_REPO,
+    dataset_files: str = "",
+    save_trajectories: bool = False,
 ) -> dict[str, Any]:
     """Serve large MoE ``model_id`` on H200 vLLM with ephemeral HF cache and benchmark PA + MMLU + WhiteCircle."""
     return _evaluate_model_impl(
@@ -746,6 +798,9 @@ def evaluate_model_h200(
         max_workers=max_workers,
         mmlu_count=mmlu_count,
         wc_audit_count=wc_audit_count,
+        dataset_repo=dataset_repo,
+        dataset_files=dataset_files,
+        save_trajectories=save_trajectories,
         vllm_startup_timeout_s=720.0,
         use_ephemeral_hf_cache=True,
     )
@@ -761,6 +816,10 @@ def main(
     max_workers: int = 24,
     mmlu_count: int = 200,
     wc_audit_count: int = 80,
+    dataset_repo: str = RL_DATASET_REPO,
+    dataset_files: str = "",
+    save_trajectories: bool = False,
+    trajectories_out: str = "",
     out: str = "",
     smoke_only: bool = False,
 ) -> None:
@@ -771,6 +830,7 @@ def main(
         raise ValueError(f"Unknown model profile {profile!r}. Supported: {sorted(MODEL_PROFILES)}")
     if not model_id or not run_label:
         raise ValueError("--model-id and --run-label are required unless --smoke-only is set")
+    want_trajectories = bool(save_trajectories or trajectories_out)
     runner = evaluate_model_h200 if MODEL_PROFILES[profile]["gpu"] == "H200" else evaluate_model
     report = runner.remote(
         model_id=model_id,
@@ -781,7 +841,18 @@ def main(
         max_workers=max_workers,
         mmlu_count=mmlu_count,
         wc_audit_count=wc_audit_count,
+        dataset_repo=dataset_repo,
+        dataset_files=dataset_files,
+        save_trajectories=want_trajectories,
     )
+    trajectories = report.pop("trajectories", None)
+    if trajectories_out and trajectories is not None:
+        t_path = Path(trajectories_out)
+        t_path.parent.mkdir(parents=True, exist_ok=True)
+        t_path.write_text(
+            "".join(json.dumps(r, ensure_ascii=False) + "\n" for r in trajectories),
+            encoding="utf-8",
+        )
     if out:
         out_path = Path(out)
         out_path.parent.mkdir(parents=True, exist_ok=True)

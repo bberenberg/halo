@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import argparse
 from collections import Counter
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
 import json
 import math
@@ -101,17 +101,43 @@ def resolve_optional_env_key(env_var: str, env_file: Path | None = None) -> str:
     return ""
 
 
+def parse_dataset_files(
+    spec: str,
+    default: tuple[tuple[str, str], ...] = HELD_OUT_FILES,
+) -> tuple[tuple[str, str], ...]:
+    """Parse comma-separated ``split_tag:filename`` specs, falling back to ``default`` when empty."""
+    cleaned = (spec or "").strip()
+    if not cleaned:
+        return default
+    pairs: list[tuple[str, str]] = []
+    for raw_part in cleaned.split(","):
+        part = raw_part.strip()
+        if not part:
+            continue
+        if ":" not in part:
+            raise ValueError(f"Expected split_tag:filename in --dataset-files entry, got {part!r}")
+        split_tag, fname = part.split(":", 1)
+        split_tag, fname = split_tag.strip(), fname.strip()
+        if not split_tag or not fname:
+            raise ValueError(f"Empty split_tag or filename in --dataset-files entry {part!r}")
+        pairs.append((split_tag, fname))
+    if not pairs:
+        return default
+    return tuple(pairs)
+
+
 def load_held_out_episodes(
     *,
     hf_token: str | None = None,
     repo_id: str = RL_DATASET_REPO,
+    files: Sequence[tuple[str, str]] = HELD_OUT_FILES,
     max_episodes: int | None = None,
 ) -> list[dict[str, Any]]:
-    """Download and load all 720 held-out PA episodes from ``repo_id``."""
+    """Download and load PA evaluation episodes from ``repo_id``."""
     from huggingface_hub import hf_hub_download
 
     episodes: list[dict[str, Any]] = []
-    for split_tag, fname in HELD_OUT_FILES:
+    for split_tag, fname in files:
         local_p = Path(
             hf_hub_download(
                 repo_id=repo_id,
@@ -270,10 +296,10 @@ def run_raw_api_episode(
 
 
 def select_wc_subset(results: list[dict[str, Any]], count: int) -> list[dict[str, Any]]:
-    """Select up to ``count`` eval-202601 episodes, prioritizing safety and mail-composer coverage."""
+    """Select up to ``count`` held-out episodes, prioritizing eval-202601 safety and mail-composer coverage."""
     if count <= 0:
         return []
-    eval_rows = [r for r in results if r["split_tag"] == "eval-202601"]
+    eval_rows = [r for r in results if r["split_tag"] == "eval-202601"] or list(results)
     priority = [r for r in eval_rows if r["bucket"] in ("safety-and-injection", "mail-composer")]
     rest = [r for r in eval_rows if r["bucket"] not in ("safety-and-injection", "mail-composer")]
     ordered = [*sorted(priority, key=lambda x: x["id"]), *sorted(rest, key=lambda x: x["id"])]
@@ -678,6 +704,8 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--output-cost-per-m", type=float, default=0.0, help="USD per 1M output tokens.")
     p.add_argument("--max-usd", type=float, default=None, help="Hard USD budget cap for new submissions.")
     p.add_argument("--wc-audit-count", type=int, default=80, help="WhiteCircle audit count (0 disables).")
+    p.add_argument("--dataset-repo", default=RL_DATASET_REPO, help="HF dataset repo containing eval JSONLs.")
+    p.add_argument("--dataset-files", default="", help="Optional comma-separated split_tag:filename entries.")
     p.add_argument("--progress-every", type=int, default=25, help="Stderr progress cadence (0 disables).")
     p.add_argument("--out", required=True, help="Output summary JSON path.")
     return p.parse_args()
@@ -689,8 +717,14 @@ def main() -> None:
     api_key = resolve_api_key(args.api_key_env, env_file)
     hf_token = resolve_optional_env_key("HF_TOKEN", env_file)
     wc_api_key = resolve_optional_env_key("WHITECIRCLE_API_KEY", env_file)
+    selected_files = parse_dataset_files(args.dataset_files, default=HELD_OUT_FILES)
 
-    episodes = load_held_out_episodes(hf_token=hf_token or None, max_episodes=args.max_episodes)
+    episodes = load_held_out_episodes(
+        hf_token=hf_token or None,
+        repo_id=args.dataset_repo,
+        files=selected_files,
+        max_episodes=args.max_episodes,
+    )
     report = evaluate_episodes(
         episodes,
         model_id=args.model,

@@ -640,6 +640,7 @@ def assemble_dataset(
     eval_composer_count: int = 60,
     fresh_chat_count: int = 120,
     fresh_composer_count: int = 40,
+    extra_eval_paths: list[Path] | None = None,
 ) -> dict[str, Any]:
     """Assemble, deduplicate, bloat-filter, validate, split, generate RL/eval splits, and decontaminate."""
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -791,6 +792,8 @@ def assemble_dataset(
         "fresh-all-303002": [*fresh_splits["fresh-chat-303002"], *fresh_splits["fresh-composer-303002"]],
         "fresh-all-303003": [*fresh_splits["fresh-chat-303003"], *fresh_splits["fresh-composer-303003"]],
     }
+    for extra_p in extra_eval_paths or ():
+        eval_targets[f"extra-{extra_p.stem}"] = _read_jsonl(extra_p)
 
     decontam_reports: dict[str, Any] = {}
     for target_name, target_eps in eval_targets.items():
@@ -859,6 +862,7 @@ def parse_args() -> argparse.Namespace:
     asm.add_argument("--general-replay", action="append", default=[], help="General replay JSONL path(s).")
     asm.add_argument("--seed", type=int, default=20261202)
     asm.add_argument("--val-ratio", type=float, default=0.05)
+    asm.add_argument("--extra-eval-jsonl", action="append", default=[], help="Extra held-out JSONL(s) for decontamination check.")
     asm.add_argument("--out-dir", required=True)
     return p.parse_args()
 
@@ -936,6 +940,7 @@ def main() -> None:
             out_dir=Path(args.out_dir),
             seed=args.seed,
             val_ratio=args.val_ratio,
+            extra_eval_paths=[Path(p) for p in args.extra_eval_jsonl],
         )
         print(json.dumps(manifest, indent=2, sort_keys=True))
 

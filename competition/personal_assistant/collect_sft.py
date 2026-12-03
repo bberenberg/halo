@@ -400,6 +400,11 @@ def parse_args() -> argparse.Namespace:
         default=25,
         help="Log progress to stderr every N completed episodes (0 disables).",
     )
+    p.add_argument(
+        "--episodes-jsonl",
+        default=None,
+        help="Optional pre-generated episodes JSONL (skips generate_episodes when set).",
+    )
     p.add_argument("--resume", action="store_true", help="Skip episode IDs already in out-dir JSONLs.")
     p.add_argument("--out-dir", required=True, help="Output directory for sft-accepted.jsonl, rejected.jsonl, summary.json.")
     return p.parse_args()
@@ -408,7 +413,14 @@ def parse_args() -> argparse.Namespace:
 def main() -> None:
     args = parse_args()
     api_key = resolve_api_key(args.api_key_env, Path(args.env_file))
-    episodes = generate_episodes(args.seed, args.count, split=args.split, surface=args.surface)
+    if args.episodes_jsonl:
+        episodes = [
+            json.loads(line)
+            for line in Path(args.episodes_jsonl).read_text(encoding="utf-8").splitlines()
+            if line.strip()
+        ]
+    else:
+        episodes = generate_episodes(args.seed, args.count, split=args.split, surface=args.surface)
     rpm = args.rpm if args.rpm is not None else (12.0 if "baseten.co" in args.base_url else 0.0)
     pacer = _RequestPacer(rpm) if rpm > 0 else None
     strip_preambles = not args.keep_tool_preambles
