@@ -77,6 +77,8 @@ def resolve_lora_target_key(adapter_key: str, weight_map: Mapping[str, str]) -> 
     candidates: list[str] = []
     if target.startswith("model."):
         candidates.append("backbone." + target[len("model.") :])
+        if not target.startswith("model.language_model."):
+            candidates.append("model.language_model." + target[len("model.") :])
     if target.startswith("model.language_model."):
         candidates.append("language_model.model." + target[len("model.language_model.") :])
     elif target.startswith("language_model.") and not target.startswith("language_model.model."):

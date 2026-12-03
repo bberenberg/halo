@@ -920,6 +920,12 @@ class PersonalAssistantTests(unittest.TestCase):
         )
         self.assertEqual(
             resolve_lora_target_key(
+                "base_model.model.model.layers.0.self_attn.k_proj.lora_A.weight", wmap
+            ),
+            "model.language_model.layers.0.self_attn.k_proj.weight",
+        )
+        self.assertEqual(
+            resolve_lora_target_key(
                 "base_model.model.model.language_model.layers.0.mlp.gate_proj.lora_B.weight", wmap
             ),
             "model.language_model.layers.0.mlp.gate_proj.weight",
