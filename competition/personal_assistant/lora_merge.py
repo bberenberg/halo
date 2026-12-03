@@ -268,6 +268,16 @@ def merge_lora_repos_in_place(
     return results
 
 
+def _resolve_chat_template(path_spec: str) -> str:
+    """Resolve container chat-template paths to the repository copy when running outside Modal."""
+    if Path(path_spec).is_file():
+        return path_spec
+    repo_candidate = Path(__file__).resolve().parents[2] / "jinja-templates" / "qwen3" / Path(path_spec).name
+    if repo_candidate.is_file():
+        return str(repo_candidate)
+    return path_spec
+
+
 def build_vllm_cmd(
     model_id: str,
     *,
@@ -296,7 +306,7 @@ def build_vllm_cmd(
         str(spec["tool_call_parser"]),
     ]
     if spec["chat_template"]:
-        cmd.extend(["--chat-template", str(spec["chat_template"])])
+        cmd.extend(["--chat-template", _resolve_chat_template(str(spec["chat_template"]))])
     if enable_thinking and spec["reasoning_parser"]:
         cmd.extend(["--reasoning-parser", str(spec["reasoning_parser"])])
     cmd.extend(str(arg) for arg in spec["extra_args"])

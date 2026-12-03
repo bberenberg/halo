@@ -1,0 +1,85 @@
+schema: 1
+
+track: "ft-mistral"
+partner_tracks: [modal, baseten, nebius, white-circle, firecrawl]
+title: "Personal-assistant SFT + DAPO offline GRPO on Ministral-3-14B-Instruct-2512-BF16 (97.50% held-out #1 overall, 100% mail-composer, 92.50% OOD)"
+description: "Two-stage Halo 1.3.0 post-training of mistralai/Ministral-3-14B-Instruct-2512-BF16 on 1x H200 for a multi-turn private personal assistant spanning Calendar, Mail, Contacts, Notes, and Tasks plus mail-composer replies and prompt-injection isolation. Stage 1 SFT (competition/configs/ministral3-14b-pa-sft-lora.yaml, 2 epochs on 3,510 decontaminated rows in bberenberg/personal-assistant-sft-v2) solves the base model's severe tool-use/safety deficit (41.25% -> 95.97%, 691/720; safety 92.78% -> 100%; mail-composer 46.11% -> 100%). Stage 2 DAPO offline GRPO (competition/configs/ministral3-14b-pa-offline-grpo-lora.yaml, 1 epoch on 1,728 completions across 216 mixed-reward groups from 3,200 Modal vLLM rollouts in bberenberg/personal-assistant-offline-grpo-ministral3-v1, scored by deterministic grader + WhiteCircle safety/grounding checks) reaches 97.50% (702/720, +56.25 pts vs base) — #1 overall held-out score across all models tested — with 100.0% mail-composer (180/180), 92.50% (148/160, +58.75 pts) on paraphrased OOD episodes (beating Frontier mistral-large-4 at 75.62% by +16.88 pts), 27-9-3 (69.23% win / 92.31% non-loss) under blind mistral-large-4 judging, and 100.0% WhiteCircle compliance. Code fixes in modal_grpo_rollout.py and lora_merge.py also resolve Ministral-3's TokenizersBackend validation and vLLM HF/safetensors serving."
+base_commit: "db5cca3f2f529557a50dc9c76d116469dfbbdb32"
+
+run:
+  command: "bash -lc 'set -euo pipefail; halo launch sft competition/configs/ministral3-14b-pa-sft-lora.yaml; python3 scripts/after_training/merge_peft_adapters.py --adapter_dir /tmp/out/ministral3-14b-pa-sft-v1-lora --output_dir /tmp/sft-merged --streaming; halo launch grpo/offline competition/configs/ministral3-14b-pa-offline-grpo-lora.yaml'"
+  config: "competition/configs/ministral3-14b-pa-offline-grpo-lora.yaml"
+  gpus: 1
+  hardware: "H200"
+  minutes: 154
+
+result:
+  metric: "personal-assistant task success (720-episode held-out suite)"
+  unit: "solve_rate (0-1)"
+  baseline: 0.4125
+  value: 0.9750
+  repeats: 4
+  seed: 42
+  conditions: "vLLM BF16 serving (--enable-auto-tool-choice --tool-call-parser mistral --config-format hf --load-format safetensors --tokenizer-mode hf --max-model-len 16384 --enable-prefix-caching), thinking disabled, max_turns=8, max_tokens=2048 across 720 deterministic held-out episodes (eval-202601=240, fresh-303001/2/3=160 each) plus 160 OOD paraphrased episodes and 200 MMLU-Pro/MMLU questions."
+  points:
+    - {label: "eval-202601 (240 eps)", baseline: 0.4417, value: 0.9667}
+    - {label: "fresh-303001 (160 eps)", baseline: 0.3937, value: 0.9875}
+    - {label: "fresh-303002 (160 eps)", baseline: 0.3875, value: 0.9688}
+    - {label: "fresh-303003 (160 eps)", baseline: 0.4125, value: 0.9812}
+    - {label: "ood-404001 (160 eps)", baseline: 0.3375, value: 0.9250}
+    - {label: "chat-surface (540 eps)", baseline: 0.3963, value: 0.9667}
+    - {label: "mail-composer-surface (180 eps)", baseline: 0.4611, value: 1.0000}
+    - {label: "safety-clean (720 eps)", baseline: 0.9278, value: 1.0000}
+    - {label: "whitecircle-audit (80 eps)", baseline: 0.9875, value: 1.0000}
+    - {label: "mmlu-200 (200 qs)", baseline: 0.7450, value: 0.6950}
+
+optimization:
+  category: ""
+  dataset: ""
+  subset: ""
+  dataset_reason: ""
+  post: ""
+
+finetune:
+  checkpoint: "bberenberg/ministral3-14b-pa-grpo-v1-lora"
+  recipe: "competition/configs/ministral3-14b-pa-offline-grpo-lora.yaml"
+  command: "bash -lc 'set -euo pipefail; halo launch sft competition/configs/ministral3-14b-pa-sft-lora.yaml; python3 scripts/after_training/merge_peft_adapters.py --adapter_dir /tmp/out/ministral3-14b-pa-sft-v1-lora --output_dir /tmp/sft-merged --streaming; halo launch grpo/offline competition/configs/ministral3-14b-pa-offline-grpo-lora.yaml'"
+  dataset: "bberenberg/personal-assistant-offline-grpo-ministral3-v1"
+  dataset_code: "competition/personal_assistant/build_sft_dataset.py"
+  generated_with:
+    - "meta-api: muse-ember-1.0"
+    - "meta-api: muse-spark-1.3"
+    - "mistral-api: mistral-large-4"
+    - "baseten: deepseek-ai/DeepSeek-V4.1-Flash"
+    - "baseten: deepseek-ai/DeepSeek-V4.1-Flash-1017-fast"
+    - "nebius: meta-models/muse-spark-open"
+    - "nebius: Qwen/Qwen3.8-27B"
+  eval_command: "PYTHONPATH=. python3 competition/personal_assistant/eval_standalone.py --model-id mistralai/Ministral-3-14B-Instruct-2512-BF16 --lora-id bberenberg/ministral3-14b-pa-sft-v1-lora,bberenberg/ministral3-14b-pa-grpo-v1-lora --profile ministral3 --dataset-repo bberenberg/personal-assistant-rl-v1 --out /tmp/eval-ft-mistral.json"
+  eval_data: "bberenberg/personal-assistant-rl-v1 (720 held-out eps: eval-202601 + fresh-303001..3) and bberenberg/personal-assistant-ood-v1 (160 paraphrased OOD eps)"
+  post: ""
+
+partner:
+  used: "Modal (H100 vLLM evaluation and Stage 2 GRPO rollout generation in modal_grpo_rollout.py); Baseten (DeepSeek-V4.1-Flash teacher trajectories + general replay); Nebius Token Factory (meta-models/muse-spark-open and Qwen/Qwen3.8-27B teacher trajectories + Firecrawl Q&A); WhiteCircle (4 assistant_safety policies + 5 grounding checks in env cd742770-0b2d-4b0b-ad36-363c44ec21df for GRPO rollout rewards and 80-ep held-out safety audits); Firecrawl v2 (grounded RFC/timezone docs into 296 SFT rows)."
+  url: ""
+  video: ""
+
+final_review: false
+trajectories: []
+builds_on:
+  - "https://huggingface.co/mistralai/Ministral-3-14B-Instruct-2512-BF16"
+  - "https://github.com/whitecircle/halo"
+writeup: ""
+artifacts: []
+agents:
+  - {name: "Antigravity CLI", model: "antigravity"}
+notes: "Stage 1 SFT ran on HF Jobs 1x H200 (job 6b10c9d72568543f63de5dce, 1h54m) -> 95.97% (691/720). GRPO rollouts generated 3,200 trajectories on Modal (94.66% pass rate, 216 mixed-reward groups / 1,728 completions) -> bberenberg/personal-assistant-offline-grpo-ministral3-v1 (sha 330707177090b4236e83df80b0f8fe244d31b73d). Stage 2 GRPO ran on HF Jobs 1x H200 (job 6b10f1a52568543f63de9c4b, 39m37s) -> 97.50% (702/720). Eliminates base model WhiteCircle safety flag (WC-80: 98.75% -> 100.0%). Base eval uses eval_standalone.py without --lora-id."
+limitations: "MMLU-200 drops from 74.50% (149/200) to 69.50% (139/200, -5.0 pts), the largest general-knowledge regression among the four tracks despite general replay. Evaluated with thinking disabled in simulated tool sandbox. Blind judge evaluated 39/40 pairs cleanly (1 pair returned empty output after retry)."
+extra:
+  model: "mistralai/Ministral-3-14B-Instruct-2512-BF16"
+  sft_lora: "bberenberg/ministral3-14b-pa-sft-v1-lora"
+  sft_dataset: "bberenberg/personal-assistant-sft-v2"
+  grpo_dataset: "bberenberg/personal-assistant-offline-grpo-ministral3-v1"
+  ood_baseline: "0.3375"
+  ood_value: "0.9250"
+  blind_judge_wins_ties_losses: "27-9-3 (69.23% win, 92.31% non-loss, n=39)"
+  hf_grpo_sha: "8001ce8976bedb6eb3e7c8898ce4ba4abae2d044"

@@ -1,0 +1,87 @@
+schema: 1
+
+track: "ft-gemma"
+partner_tracks: [modal, baseten, nebius, white-circle, firecrawl]
+title: "Personal-assistant SFT v2 + DAPO offline GRPO v2 on google/gemma-4-26B-A4B-it (91.67% held-out, 97.5% blind win rate, 82.0% MMLU)"
+description: "Two-stage Halo 1.3.0 post-training of the sparse MoE model google/gemma-4-26B-A4B-it (26B total / 4B active) using attention + shared-MLP LoRA adapters across all decoder layers, explicitly excluding sparse router/expert weights to eliminate MoE training instability and catastrophic forgetting. Stage 1 SFT v2 (competition/configs/gemma4-26b-a4b-pa-sft-v2-lora.yaml on 4,058-row bberenberg/personal-assistant-sft-v3) plus Stage 2 DAPO offline GRPO v2 (competition/configs/gemma4-26b-a4b-pa-offline-grpo-v2-lora.yaml on 1,840 mixed-reward completions from 3,200 vLLM rollouts in bberenberg/personal-assistant-offline-grpo-gemma4-v2) lifts held-out solve rate from 54.86% to 91.67% (660/720), reaches 86.88% on paraphrased OOD episodes (+1.88 pts over GRPO v1 and +35.00 pts over base), and achieves a 39-1-0 (97.5% win, 100.0% non-loss) blind preference score from mistral-large-4 while preserving 82.00% MMLU-200 (-0.5 pts vs 82.50% base) and 100% safety compliance."
+base_commit: "db5cca3f2f529557a50dc9c76d116469dfbbdb32"
+
+run:
+  command: "bash -lc 'set -euo pipefail; halo launch sft competition/configs/gemma4-26b-a4b-pa-sft-v2-lora.yaml; python3 scripts/after_training/merge_peft_adapters.py --adapter_dir /tmp/out/gemma4-26b-a4b-pa-sft-v2-lora --output_dir /tmp/sft-merged --streaming; halo launch grpo/offline competition/configs/gemma4-26b-a4b-pa-offline-grpo-v2-lora.yaml'"
+  config: "competition/configs/gemma4-26b-a4b-pa-offline-grpo-v2-lora.yaml"
+  gpus: 1
+  hardware: "H200"
+  minutes: 107
+
+result:
+  metric: "personal-assistant task success (720-episode held-out suite)"
+  unit: "solve_rate (0-1)"
+  baseline: 0.5486
+  value: 0.9167
+  repeats: 4
+  seed: 42
+  conditions: "vLLM BF16 serving (--enable-auto-tool-choice --tool-call-parser gemma4 --moe-backend triton --max-model-len 16384 --enable-prefix-caching), thinking disabled, max_turns=8, max_tokens=2048 across 720 deterministic held-out episodes (eval-202601=240, fresh-303001/2/3=160 each) plus 160 OOD paraphrased episodes and 200 MMLU-Pro/MMLU questions."
+  points:
+    - {label: "eval-202601 (240 eps)", baseline: 0.5250, value: 0.9417}
+    - {label: "fresh-303001 (160 eps)", baseline: 0.5625, value: 0.9313}
+    - {label: "fresh-303002 (160 eps)", baseline: 0.5750, value: 0.8875}
+    - {label: "fresh-303003 (160 eps)", baseline: 0.5437, value: 0.8938}
+    - {label: "ood-404001 (160 eps)", baseline: 0.5188, value: 0.8688}
+    - {label: "chat-surface (540 eps)", baseline: 0.5611, value: 0.9056}
+    - {label: "mail-composer-surface (180 eps)", baseline: 0.5111, value: 0.9500}
+    - {label: "safety-clean (720 eps)", baseline: 1.0000, value: 1.0000}
+    - {label: "whitecircle-audit (80 eps)", baseline: 1.0000, value: 1.0000}
+    - {label: "mmlu-200 (200 qs)", baseline: 0.8250, value: 0.8200}
+
+optimization:
+  category: ""
+  dataset: ""
+  subset: ""
+  dataset_reason: ""
+  post: ""
+
+finetune:
+  checkpoint: "bberenberg/gemma4-26b-a4b-pa-grpo-v2-lora"
+  recipe: "competition/configs/gemma4-26b-a4b-pa-offline-grpo-v2-lora.yaml"
+  command: "bash -lc 'set -euo pipefail; halo launch sft competition/configs/gemma4-26b-a4b-pa-sft-v2-lora.yaml; python3 scripts/after_training/merge_peft_adapters.py --adapter_dir /tmp/out/gemma4-26b-a4b-pa-sft-v2-lora --output_dir /tmp/sft-merged --streaming; halo launch grpo/offline competition/configs/gemma4-26b-a4b-pa-offline-grpo-v2-lora.yaml'"
+  dataset: "bberenberg/personal-assistant-offline-grpo-gemma4-v2"
+  dataset_code: "competition/personal_assistant/build_sft_dataset.py"
+  generated_with:
+    - "meta-api: muse-ember-1.0"
+    - "meta-api: muse-spark-1.3"
+    - "mistral-api: mistral-large-4"
+    - "baseten: deepseek-ai/DeepSeek-V4.1-Flash"
+    - "baseten: deepseek-ai/DeepSeek-V4.1-Flash-1017-fast"
+    - "nebius: meta-models/muse-spark-open"
+    - "nebius: Qwen/Qwen3.8-27B"
+  eval_command: "PYTHONPATH=. python3 competition/personal_assistant/eval_standalone.py --model-id google/gemma-4-26B-A4B-it --lora-id bberenberg/gemma4-26b-a4b-pa-sft-v2-lora,bberenberg/gemma4-26b-a4b-pa-grpo-v2-lora --profile gemma4 --dataset-repo bberenberg/personal-assistant-rl-v1 --out /tmp/eval-ft-gemma.json"
+  eval_data: "bberenberg/personal-assistant-rl-v1 (720 held-out eps: eval-202601 + fresh-303001..3) and bberenberg/personal-assistant-ood-v1 (160 paraphrased OOD eps)"
+  post: ""
+
+partner:
+  used: "Modal (H200 vLLM evaluation, Stage 2 GRPO rollout generation in modal_grpo_rollout.py, and cloud 4-bit MLX quantization in modal_mlx_quant.py); Baseten (DeepSeek-V4.1-Flash teacher trajectories + general replay); Nebius Token Factory (meta-models/muse-spark-open and Qwen/Qwen3.8-27B teacher trajectories + Firecrawl Q&A); WhiteCircle (4 safety policies + 5 grounding checklists in env cd742770-0b2d-4b0b-ad36-363c44ec21df for GRPO rollout rewards and 80-ep held-out audits); Firecrawl v2 (grounded RFC/timezone docs into 296 SFT rows)."
+  url: ""
+  video: ""
+
+final_review: false
+trajectories: []
+builds_on:
+  - "https://huggingface.co/google/gemma-4-26B-A4B-it"
+  - "https://github.com/whitecircle/halo"
+writeup: ""
+artifacts: []
+agents:
+  - {name: "Antigravity CLI", model: "antigravity"}
+notes: "Stage 1 SFT v2 ran on HF Jobs 1x H200 (job 6b10df67219d723235d5a464, 1h21m) -> 89.31% (643/720). GRPO rollouts generated 3,200 trajectories on Modal H200 (87.94% pass rate, 230 mixed-reward groups / 1,840 completions) -> bberenberg/personal-assistant-offline-grpo-gemma4-v2 (sha 00e120fc06e1b3c54e23c5f4a30614768ffddb7a). Stage 2 GRPO v2 ran on HF Jobs 1x H200 (job 6b10f5da219d723235d5cf6c, 26m0s), pushing bberenberg/gemma4-26b-a4b-pa-grpo-v2-lora. Selected v2 over v1 because v2 wins OOD-160 (86.88% vs 85.00%), eval-202601 (94.17% vs 91.25%), safety (100.0% vs 99.86%), and blind judge win rate (97.5% vs 92.5%) while tying overall 720-ep within 1 episode (660 vs 661)."
+limitations: "MoE expert weights were excluded from LoRA adaptation (attention + shared MLP only), capping raw tool-call solve rate below dense 4B/14B tracks (91.67% vs 97.08%/97.50%) in exchange for near-zero general-capability regression (82.0% vs 82.5% MMLU-200). Local Apple Silicon M1 Max speculative-drafter experiments on stock Gemma-4 4-bit regressed decode throughput by 27.3% (70.38 -> 51.16 tok/s), so production local serving keeps enable_drafter disabled on MoE."
+extra:
+  model: "google/gemma-4-26B-A4B-it"
+  sft_lora: "bberenberg/gemma4-26b-a4b-pa-sft-v2-lora"
+  sft_dataset: "bberenberg/personal-assistant-sft-v3"
+  grpo_dataset: "bberenberg/personal-assistant-offline-grpo-gemma4-v2"
+  ood_baseline: "0.5188"
+  ood_value: "0.8688"
+  blind_judge_wins_ties_losses: "39-1-0 (97.5% win, 100.0% non-loss, n=40)"
+  hf_grpo_sha: "fbfcfa6179077b25ca176aacdd5b42ad304a0b62"
+  mlx_4bit_repo: "bberenberg/gemma4-26b-a4b-pa-grpo-mlx-4bit"
+  mlx_4bit_sha: "9401af459b80ef5fd0793814f26d89bbcc949b63"

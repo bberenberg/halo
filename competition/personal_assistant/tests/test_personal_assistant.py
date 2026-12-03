@@ -41,7 +41,7 @@ from competition.personal_assistant.firecrawl_corpus import (
     parse_search_items,
     search_firecrawl,
 )
-from competition.personal_assistant.lora_merge import parse_lora_ids
+from competition.personal_assistant.lora_merge import _resolve_chat_template, parse_lora_ids
 from competition.personal_assistant.modal_eval import (
     build_vllm_cmd,
     compute_lora_scaling,
@@ -833,6 +833,7 @@ class PersonalAssistantTests(unittest.TestCase):
         self.assertIsNone(norm[0]["prompt"][0]["tool_call_id"])
 
     def test_modal_eval_vllm_cmd_profiles(self) -> None:
+        expected_jinja = str(_HALO_ROOT / "jinja-templates" / "qwen3" / "qwen3.5-native.jinja")
         qwen_off = build_vllm_cmd("Qwen/Qwen3.5-4B", profile="qwen3_5", enable_thinking=False)
         self.assertEqual(
             qwen_off,
@@ -850,7 +851,7 @@ class PersonalAssistantTests(unittest.TestCase):
                 "--tool-call-parser",
                 "qwen3_xml",
                 "--chat-template",
-                "/app/qwen3.5-native.jinja",
+                expected_jinja,
                 "--max-model-len",
                 "16384",
                 "--gpu-memory-utilization",
@@ -858,6 +859,11 @@ class PersonalAssistantTests(unittest.TestCase):
                 "--enable-prefix-caching",
             ],
         )
+        self.assertTrue(Path(qwen_off[qwen_off.index("--chat-template") + 1]).is_file())
+        with tempfile.TemporaryDirectory() as td:
+            local_tpl = Path(td) / "custom.jinja"
+            local_tpl.write_text("{{ bos_token }}", encoding="utf-8")
+            self.assertEqual(_resolve_chat_template(str(local_tpl)), str(local_tpl))
 
         gemma_off = build_vllm_cmd("google/gemma-4-26B-A4B-it", profile="gemma4", enable_thinking=False)
         self.assertIn("gemma4", gemma_off)
