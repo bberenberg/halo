@@ -41,6 +41,7 @@ from competition.personal_assistant.firecrawl_corpus import (
     parse_search_items,
     search_firecrawl,
 )
+from competition.personal_assistant.lora_merge import parse_lora_ids
 from competition.personal_assistant.modal_eval import (
     build_vllm_cmd,
     compute_lora_scaling,
@@ -889,17 +890,43 @@ class PersonalAssistantTests(unittest.TestCase):
         self.assertEqual(served_custom[2], "/tmp/merged-model")
         self.assertEqual(served_custom[served_custom.index("--served-model-name") + 1], "org/lora-id")
 
+        min_cmd = build_vllm_cmd("mistralai/Ministral-3-14B-Instruct-2512-BF16", profile="ministral3")
+        self.assertEqual(min_cmd[min_cmd.index("--tool-call-parser") + 1], "mistral")
+        self.assertEqual(min_cmd[min_cmd.index("--config-format") + 1], "hf")
+        self.assertEqual(min_cmd[min_cmd.index("--tokenizer-mode") + 1], "hf")
+        self.assertNotIn("--chat-template", min_cmd)
+        self.assertNotIn("--reasoning-parser", min_cmd)
+
     def test_modal_eval_lora_merge_key_and_scaling_helpers(self) -> None:
+        self.assertEqual(parse_lora_ids(" a/b , c/d ,, "), ["a/b", "c/d"])
+        self.assertEqual(parse_lora_ids(""), [])
+        lora_merge_src = (_PA_DIR / "lora_merge.py").read_text(encoding="utf-8")
+        self.assertNotIn("import modal", lora_merge_src)
+
         wmap = {
             "model.language_model.layers.0.self_attn.k_proj.weight": "model-00001-of-00002.safetensors",
             "backbone.layers.0.mixer.in_proj.weight": "model-00001-of-00004.safetensors",
             "backbone.layers.1.mixer.gate.e_score_correction_bias": "model-00002-of-00004.safetensors",
+            "language_model.model.layers.0.self_attn.q_proj.weight": "model-00001-of-00006.safetensors",
+            "language_model.model.layers.0.mlp.gate_proj.weight": "model-00001-of-00006.safetensors",
         }
         self.assertEqual(
             resolve_lora_target_key(
                 "base_model.model.model.language_model.layers.0.self_attn.k_proj.lora_A.weight", wmap
             ),
             "model.language_model.layers.0.self_attn.k_proj.weight",
+        )
+        self.assertEqual(
+            resolve_lora_target_key(
+                "base_model.model.model.language_model.layers.0.self_attn.q_proj.lora_A.weight", wmap
+            ),
+            "language_model.model.layers.0.self_attn.q_proj.weight",
+        )
+        self.assertEqual(
+            resolve_lora_target_key(
+                "base_model.model.language_model.layers.0.mlp.gate_proj.lora_B.weight", wmap
+            ),
+            "language_model.model.layers.0.mlp.gate_proj.weight",
         )
         self.assertEqual(
             resolve_lora_target_key("base_model.model.model.layers.0.mixer.in_proj.lora_B.weight", wmap),

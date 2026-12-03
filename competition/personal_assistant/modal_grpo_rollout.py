@@ -9,6 +9,7 @@ import json
 import os
 from pathlib import Path
 import random
+import shutil
 import signal
 import subprocess
 import sys
@@ -23,6 +24,18 @@ _PA_DIR = Path(__file__).resolve().parent
 _COMP_DIR = _PA_DIR.parent
 _REPO_ROOT = _COMP_DIR.parent
 _JINJA_PATH = _REPO_ROOT / "jinja-templates" / "qwen3" / "qwen3.5-native.jinja"
+
+if Path("/app/competition").is_dir() and "/app" not in sys.path:
+    sys.path.insert(0, "/app")
+elif str(_REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(_REPO_ROOT))
+
+from competition.personal_assistant.lora_merge import (
+    MODEL_PROFILES,
+    build_vllm_cmd,
+    merge_lora_repos_in_place,
+    parse_lora_ids,
+)
 
 RL_DATASET_REPO = "bberenberg/personal-assistant-rl-v1"
 WHITECIRCLE_ENV_ID = "cd742770-0b2d-4b0b-ad36-363c44ec21df"
@@ -559,14 +572,21 @@ def _normalize_grpo_rows(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return normalized
 
 
-def _validate_rendered_prefixes(rows: list[dict[str, Any]], *, model_id: str) -> None:
-    """Confirm HuggingFace datasets schema, map() coercion, and Qwen3.5 prefix invariant hold."""
+def _validate_rendered_prefixes(
+    rows: list[dict[str, Any]],
+    *,
+    model_id: str,
+    profile: str = "qwen3_5",
+) -> dict[str, int]:
+    """Confirm HF datasets schema, map() coercion, chat template prefix invariant, and token bounds."""
     from datasets import load_dataset
     import tempfile
     from transformers import AutoTokenizer
 
     tokenizer = AutoTokenizer.from_pretrained(model_id, token=os.environ.get("HF_TOKEN"))
-    tokenizer.chat_template = Path("/app/qwen3.5-native.jinja").read_text(encoding="utf-8")
+    template_path = MODEL_PROFILES[profile]["chat_template"]
+    if template_path:
+        tokenizer.chat_template = Path(template_path).read_text(encoding="utf-8")
 
     with tempfile.NamedTemporaryFile("w", suffix=".jsonl", encoding="utf-8") as tmp:
         for row in rows:
@@ -584,7 +604,9 @@ def _validate_rendered_prefixes(rows: list[dict[str, Any]], *, model_id: str) ->
             pt = tokenizer.apply_chat_template(
                 prompt_parsed, tools=tools, tokenize=False, add_generation_prompt=False
             )
+            pt_len = len(tokenizer(pt, add_special_tokens=False)["input_ids"])
             rendered_comps: list[str] = []
+            max_comp_len = 0
             for j, comp in enumerate(ex["completions"]):
                 full_parsed = _parse_args_in_msgs(ex["prompt"] + comp)
                 ft = tokenizer.apply_chat_template(
@@ -592,14 +614,31 @@ def _validate_rendered_prefixes(rows: list[dict[str, Any]], *, model_id: str) ->
                 )
                 if not ft.startswith(pt):
                     raise ValueError(f"Prefix invariant failed at sample {idx} completion {j}")
-                rendered_comps.append(ft[len(pt) :])
-            return {"prompt": pt, "completions": rendered_comps}
+                ct = ft[len(pt) :]
+                rendered_comps.append(ct)
+                comp_len = len(tokenizer(ft, add_special_tokens=False)["input_ids"]) - pt_len
+                if comp_len > max_comp_len:
+                    max_comp_len = comp_len
+            return {
+                "prompt": pt,
+                "completions": rendered_comps,
+                "prompt_tokens": pt_len,
+                "max_comp_tokens": max_comp_len,
+            }
 
         mapped = ds.map(_render_and_check, with_indices=True)
         if str(mapped.features["completions"]) != "List(Value('string'))":
             raise ValueError(
                 f"Mapped completions feature mismatch: {mapped.features['completions']}"
             )
+        p_lens = sorted(int(x) for x in mapped["prompt_tokens"])
+        c_max = max((int(x) for x in mapped["max_comp_tokens"]), default=0)
+        p99_idx = min(len(p_lens) - 1, int(0.99 * len(p_lens))) if p_lens else 0
+        return {
+            "max_prompt_tokens": max(p_lens, default=0),
+            "p99_prompt_tokens": p_lens[p99_idx] if p_lens else 0,
+            "max_completion_tokens": c_max,
+        }
 
 
 def _parse_args_in_msgs(messages: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -618,37 +657,35 @@ def _parse_args_in_msgs(messages: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return out
 
 
-@app.function(
-    image=vllm_image,
-    gpu="H100",
-    max_containers=1,
-    single_use_containers=True,
-    scaledown_window=2,
-    retries=0,
-    startup_timeout=300,
-    volumes={"/eval-cache": eval_volume},
-    secrets=[
-        modal.Secret.from_name("huggingface-secret"),
-        modal.Secret.from_name("whitecircle-secret"),
-    ],
-    timeout=25 * 60,
-)
-def collect_grpo_rollouts(
+def _collect_grpo_rollouts_impl(
+    *,
+    profile: str = "qwen3_5",
     model_id: str = "bberenberg/qwen35-4b-pa-sft-v1",
+    lora_id: str = "",
     output_dataset_repo: str = "bberenberg/personal-assistant-offline-grpo-qwen35-v1",
+    report_name: str = "grpo-rollout-qwen35-v1",
     num_generations: int = 8,
     temperature: float = 0.85,
     top_p: float = 0.95,
     max_workers: int = 32,
     max_turns: int = 8,
     max_tokens: int = 1536,
+    vllm_startup_timeout_s: float = 300.0,
+    use_ephemeral_hf_cache: bool = False,
 ) -> dict[str, Any]:
-    """Generate stochastic PA rollouts on H100 vLLM, score with WhiteCircle, and publish Offline GRPO splits."""
+    """Generate stochastic PA rollouts on vLLM, score with WhiteCircle, and upload Offline GRPO splits."""
     if "/app" not in sys.path:
         sys.path.insert(0, "/app")
 
+    parsed_loras = parse_lora_ids(lora_id)
+    if use_ephemeral_hf_cache or parsed_loras:
+        os.environ["HF_HOME"] = "/tmp/hf"
+        os.environ["HF_HUB_CACHE"] = "/tmp/hf/hub"
+        os.environ["HUGGINGFACE_HUB_CACHE"] = "/tmp/hf/hub"
+        os.environ["HF_DATASETS_CACHE"] = "/tmp/hf/datasets"
+
     from competition.personal_assistant.schemas import tools_for_surface
-    from huggingface_hub import HfApi
+    from huggingface_hub import HfApi, snapshot_download
     import pyarrow.json as paj
 
     hf_token = os.environ.get("HF_TOKEN", "").strip()
@@ -661,28 +698,30 @@ def collect_grpo_rollouts(
     eval_volume.reload()
     prompts = _sample_rl_prompts(hf_token)
 
-    log_path = Path("/tmp/vllm-grpo-rollout.log")
-    vllm_cmd = [
-        "vllm",
-        "serve",
-        model_id,
-        "--host",
-        "127.0.0.1",
-        "--port",
-        "8000",
-        "--served-model-name",
-        model_id,
-        "--enable-auto-tool-choice",
-        "--tool-call-parser",
-        "qwen3_xml",
-        "--chat-template",
-        "/app/qwen3.5-native.jinja",
-        "--max-model-len",
-        "16384",
-        "--gpu-memory-utilization",
-        "0.88",
-        "--enable-prefix-caching",
-    ]
+    model_arg = model_id
+    served_name = parsed_loras[-1] if parsed_loras else model_id
+    merge_s = 0.0
+    lora_merge_stats: list[dict[str, Any]] | None = None
+    if parsed_loras:
+        merged_dir = Path("/tmp/merged-model")
+        if merged_dir.exists():
+            shutil.rmtree(merged_dir)
+        t_merge = time.monotonic()
+        snapshot_download(repo_id=model_id, local_dir=str(merged_dir), token=hf_token)
+        lora_merge_stats = merge_lora_repos_in_place(
+            merged_dir, parsed_loras, hf_token=hf_token, device="cuda", work_root=Path("/tmp")
+        )
+        merge_s = round(time.monotonic() - t_merge, 2)
+        model_arg = str(merged_dir)
+        print(f"[rollout lora_merge completed in {merge_s}s] {lora_merge_stats}", flush=True)
+
+    log_path = Path(f"/tmp/vllm-{report_name}.log")
+    vllm_cmd = build_vllm_cmd(
+        model_arg,
+        profile=profile,
+        enable_thinking=False,
+        served_model_name=served_name,
+    )
     vllm_log = log_path.open("w", encoding="utf-8")
     proc = subprocess.Popen(vllm_cmd, stdout=vllm_log, stderr=subprocess.STDOUT, text=True)
     v1_url = "http://127.0.0.1:8000/v1"
@@ -690,7 +729,7 @@ def collect_grpo_rollouts(
     rollouts_by_prompt: dict[int, list[dict[str, Any]]] = {}
     t0 = time.monotonic()
     try:
-        _wait_for_vllm("http://127.0.0.1:8000", proc, log_path, timeout_s=300.0)
+        _wait_for_vllm("http://127.0.0.1:8000", proc, log_path, timeout_s=vllm_startup_timeout_s)
         startup_s = round(time.monotonic() - t0, 2)
 
         t_roll = time.monotonic()
@@ -702,7 +741,7 @@ def collect_grpo_rollouts(
                     prompt_idx=p_idx,
                     rollout_idx=r_idx,
                     v1_url=v1_url,
-                    model_id=model_id,
+                    model_id=served_name,
                     temperature=temperature,
                     top_p=top_p,
                     max_turns=max_turns,
@@ -794,6 +833,8 @@ def collect_grpo_rollouts(
     train_rows, test_rows = norm_all[:n_train], norm_all[n_train:]
 
     out_dir = Path("/tmp/grpo-out")
+    if out_dir.exists():
+        shutil.rmtree(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     train_p = out_dir / "train.jsonl"
     test_p = out_dir / "test.jsonl"
@@ -805,11 +846,25 @@ def collect_grpo_rollouts(
     assert pa_train.num_rows == len(train_rows) >= 50
     assert pa_test.num_rows == len(test_rows) >= 5
 
-    _validate_rendered_prefixes(test_rows + train_rows, model_id=model_id)
+    token_lengths = _validate_rendered_prefixes(
+        test_rows + train_rows,
+        model_id=model_arg,
+        profile=profile,
+    )
 
-    summary = {
+    timings: dict[str, float] = {
+        "vllm_startup": startup_s,
+        "rollouts": rollout_s,
+        "whitecircle_scoring": wc_s,
+    }
+    if parsed_loras:
+        timings["lora_merge"] = merge_s
+
+    summary: dict[str, Any] = {
+        "profile": profile,
         "model_id": model_id,
         "output_dataset_repo": output_dataset_repo,
+        "report_name": report_name,
         "prompts_sampled": len(prompts),
         "num_generations": num_generations,
         "total_rollouts": len(all_rollouts),
@@ -820,49 +875,153 @@ def collect_grpo_rollouts(
         "test_groups": len(test_rows),
         "total_groups": len(final_records),
         "total_completions": sum(len(r["completions"]) for r in train_rows + test_rows),
+        "token_lengths": token_lengths,
         "turn_kind_counts": dict(sorted(turn_kind_counts.items())),
         "bucket_counts": dict(sorted(bucket_counts.items())),
         "reward_min": min(all_rewards) if all_rewards else None,
         "reward_max": max(all_rewards) if all_rewards else None,
         "reward_mean": round(sum(all_rewards) / len(all_rewards), 4) if all_rewards else None,
-        "timings_s": {
-            "vllm_startup": startup_s,
-            "rollouts": rollout_s,
-            "whitecircle_scoring": wc_s,
-        },
+        "timings_s": timings,
     }
+    if parsed_loras:
+        summary["lora_id"] = lora_id
+        summary["lora_ids"] = parsed_loras
+        summary["lora_merge"] = lora_merge_stats
 
     api = HfApi(token=hf_token)
+    api.create_repo(repo_id=output_dataset_repo, repo_type="dataset", private=True, exist_ok=True)
     res = api.upload_folder(
         repo_id=output_dataset_repo,
         repo_type="dataset",
         folder_path=str(out_dir),
-        commit_message="Upload verified Stage 2 PA Offline GRPO v1 dataset with WhiteCircle 9-policy rewards",
+        allow_patterns=["train.jsonl", "test.jsonl"],
+        commit_message=f"Upload Stage 2 PA Offline GRPO dataset ({report_name}) with WhiteCircle 9-policy rewards",
     )
     summary["dataset_commit_url"] = res.commit_url
 
     rep_dir = Path("/eval-cache/reports")
     rep_dir.mkdir(parents=True, exist_ok=True)
-    (rep_dir / "grpo-rollout-qwen35-v1.json").write_text(
+    (rep_dir / f"{report_name}.json").write_text(
         json.dumps(summary, indent=2, sort_keys=True) + "\n", encoding="utf-8"
     )
     eval_volume.commit()
     return summary
 
 
+@app.function(
+    image=vllm_image,
+    gpu="H100",
+    max_containers=1,
+    single_use_containers=True,
+    scaledown_window=2,
+    retries=0,
+    startup_timeout=300,
+    volumes={"/eval-cache": eval_volume},
+    secrets=[
+        modal.Secret.from_name("huggingface-secret"),
+        modal.Secret.from_name("whitecircle-secret"),
+    ],
+    timeout=25 * 60,
+)
+def collect_grpo_rollouts(
+    profile: str = "qwen3_5",
+    model_id: str = "bberenberg/qwen35-4b-pa-sft-v1",
+    lora_id: str = "",
+    output_dataset_repo: str = "bberenberg/personal-assistant-offline-grpo-qwen35-v1",
+    report_name: str = "grpo-rollout-qwen35-v1",
+    num_generations: int = 8,
+    temperature: float = 0.85,
+    top_p: float = 0.95,
+    max_workers: int = 32,
+    max_turns: int = 8,
+    max_tokens: int = 1536,
+) -> dict[str, Any]:
+    """Generate stochastic PA rollouts on H100 vLLM, score with WhiteCircle, and upload Offline GRPO splits."""
+    return _collect_grpo_rollouts_impl(
+        profile=profile,
+        model_id=model_id,
+        lora_id=lora_id,
+        output_dataset_repo=output_dataset_repo,
+        report_name=report_name,
+        num_generations=num_generations,
+        temperature=temperature,
+        top_p=top_p,
+        max_workers=max_workers,
+        max_turns=max_turns,
+        max_tokens=max_tokens,
+        vllm_startup_timeout_s=300.0,
+        use_ephemeral_hf_cache=False,
+    )
+
+
+@app.function(
+    image=vllm_image,
+    gpu="H200",
+    max_containers=1,
+    single_use_containers=True,
+    scaledown_window=2,
+    retries=0,
+    startup_timeout=360,
+    volumes={"/eval-cache": eval_volume},
+    secrets=[
+        modal.Secret.from_name("huggingface-secret"),
+        modal.Secret.from_name("whitecircle-secret"),
+    ],
+    timeout=35 * 60,
+)
+def collect_grpo_rollouts_h200(
+    profile: str = "gemma4",
+    model_id: str = "google/gemma-4-26B-A4B-it",
+    lora_id: str = "",
+    output_dataset_repo: str = "bberenberg/personal-assistant-offline-grpo-gemma4-v1",
+    report_name: str = "grpo-rollout-gemma4-v1",
+    num_generations: int = 8,
+    temperature: float = 0.85,
+    top_p: float = 0.95,
+    max_workers: int = 32,
+    max_turns: int = 8,
+    max_tokens: int = 1536,
+) -> dict[str, Any]:
+    """Generate stochastic PA rollouts on H200 vLLM for large MoEs and upload Offline GRPO splits."""
+    return _collect_grpo_rollouts_impl(
+        profile=profile,
+        model_id=model_id,
+        lora_id=lora_id,
+        output_dataset_repo=output_dataset_repo,
+        report_name=report_name,
+        num_generations=num_generations,
+        temperature=temperature,
+        top_p=top_p,
+        max_workers=max_workers,
+        max_turns=max_turns,
+        max_tokens=max_tokens,
+        vllm_startup_timeout_s=720.0,
+        use_ephemeral_hf_cache=True,
+    )
+
+
 @app.local_entrypoint()
 def main(
+    profile: str = "qwen3_5",
     model_id: str = "bberenberg/qwen35-4b-pa-sft-v1",
+    lora_id: str = "",
     output_dataset_repo: str = "bberenberg/personal-assistant-offline-grpo-qwen35-v1",
+    report_name: str = "grpo-rollout-qwen35-v1",
     num_generations: int = 8,
     temperature: float = 0.85,
     top_p: float = 0.95,
     max_workers: int = 32,
     out: str = "",
 ) -> None:
-    summary = collect_grpo_rollouts.remote(
+    if profile not in MODEL_PROFILES:
+        raise ValueError(f"Unknown model profile {profile!r}. Supported: {sorted(MODEL_PROFILES)}")
+    runner = collect_grpo_rollouts_h200 if MODEL_PROFILES[profile]["gpu"] == "H200" else collect_grpo_rollouts
+    summary = runner.remote(
+        profile=profile,
         model_id=model_id,
+        lora_id=lora_id,
         output_dataset_repo=output_dataset_repo,
+        report_name=report_name,
         num_generations=num_generations,
         temperature=temperature,
         top_p=top_p,
