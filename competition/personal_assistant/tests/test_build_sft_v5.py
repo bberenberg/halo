@@ -13,6 +13,7 @@ from competition.personal_assistant.build_sft_dataset import _all_user_prompts_j
 from competition.personal_assistant.build_sft_v5 import (
     KIMI_FALLBACK,
     PRIMARY_TEACHERS,
+    _has_redundant_tool_call,
     assemble_v5_dataset,
     assign_stratified_teachers,
     build_v5_source_work,
@@ -39,7 +40,11 @@ def _make_row(
     msgs: list[dict] = [{"role": "system", "content": "sys"}, {"role": "user", "content": prompt}]
     if tool_calls > 0:
         calls = [
-            {"id": f"c_{i}", "type": "function", "function": {"name": "list_calendar_events", "arguments": "{}"}}
+            {
+                "id": f"c_{i}",
+                "type": "function",
+                "function": {"name": "list_calendar_events", "arguments": json.dumps({"startDate": f"2026-12-{1 + (i % 28):02d}"})},
+            }
             for i in range(tool_calls)
         ]
         msgs.append({"role": "assistant", "content": "", "tool_calls": calls})
@@ -171,6 +176,25 @@ class BuildSftV5Tests(unittest.TestCase):
                 tool_calls=4,
             )
         )
+        raw_rows.append(
+            {
+                **_make_row(
+                    row_id="bad-redundant",
+                    prompt="Repeated lookup with identical arguments.",
+                    teacher_model="mistral-large-4",
+                    tool_calls=0,
+                ),
+                "messages": [
+                    {"role": "system", "content": "sys"},
+                    {"role": "user", "content": "Repeated lookup with identical arguments."},
+                    {"role": "assistant", "content": "", "tool_calls": [{"id": "r1", "type": "function", "function": {"name": "list_tasks", "arguments": "{}"}}]},
+                    {"role": "tool", "tool_call_id": "r1", "name": "list_tasks", "content": '{"tasks":[]}'},
+                    {"role": "assistant", "content": "", "tool_calls": [{"id": "r2", "type": "function", "function": {"name": "list_tasks", "arguments": "{}"}}]},
+                    {"role": "tool", "tool_call_id": "r2", "name": "list_tasks", "content": '{"tasks":[]}'},
+                    {"role": "assistant", "content": "No tasks."},
+                ],
+            }
+        )
 
         with tempfile.TemporaryDirectory() as tmp:
             tmp_dir = Path(tmp)
@@ -189,6 +213,7 @@ class BuildSftV5Tests(unittest.TestCase):
             self.assertEqual(manifest["unique_prompts"], 50)
             self.assertEqual(manifest["filter_stats"]["tool_bloat"], 1)
             self.assertEqual(manifest["filter_stats"]["ungrounded_past_date"], 1)
+            self.assertEqual(manifest["filter_stats"]["redundant_tool_call"], 1)
             self.assertEqual(manifest["filter_stats"]["dedup_dropped"], 1)
             self.assertTrue(manifest["decontamination"]["eval_mock"]["passed"])
 
@@ -241,6 +266,59 @@ class BuildSftV5Tests(unittest.TestCase):
                 elif mid == "grok/grok-4.7":
                     self.assertIn("max_tokens", pl)
                     self.assertEqual(pl.get("reasoning_effort"), "low")
+
+    def test_has_redundant_tool_call_semantics(self) -> None:
+        # (a) Exact duplicate non-error call within the same turn -> rejected
+        dup_exact = [
+            {"role": "system", "content": "sys"},
+            {"role": "user", "content": "Check events."},
+            {"role": "assistant", "content": "", "tool_calls": [{"id": "c1", "type": "function", "function": {"name": "list_calendar_events", "arguments": '{"startDate":"2026-12-04"}'}}]},
+            {"role": "tool", "tool_call_id": "c1", "name": "list_calendar_events", "content": '{"events": []}'},
+            {"role": "assistant", "content": "", "tool_calls": [{"id": "c2", "type": "function", "function": {"name": "list_calendar_events", "arguments": '{"startDate":"2026-12-04"}'}}]},
+            {"role": "tool", "tool_call_id": "c2", "name": "list_calendar_events", "content": '{"events": []}'},
+            {"role": "assistant", "content": "None found."},
+        ]
+        self.assertTrue(_has_redundant_tool_call(dup_exact))
+
+        # (b) Repeated read_mail_attachments on same selectionKey after status=too_large -> rejected
+        dup_att = [
+            {"role": "system", "content": "sys"},
+            {"role": "user", "content": "Check zip."},
+            {"role": "assistant", "content": "", "tool_calls": [{"id": "c1", "type": "function", "function": {"name": "read_mail_attachments", "arguments": '{"selectionKey":"sel_1","download":true}'}}]},
+            {"role": "tool", "tool_call_id": "c1", "name": "read_mail_attachments", "content": '{"attachments":[{"status":"too_large","sizeMB":64}]}'},
+            {"role": "assistant", "content": "", "tool_calls": [{"id": "c2", "type": "function", "function": {"name": "read_mail_attachments", "arguments": '{"selectionKey":"sel_1","filename":"raw.zip","download":true}'}}]},
+            {"role": "tool", "tool_call_id": "c2", "name": "read_mail_attachments", "content": '{"attachments":[{"status":"too_large","sizeMB":64}]}'},
+            {"role": "assistant", "content": "Too large."},
+        ]
+        self.assertTrue(_has_redundant_tool_call(dup_att))
+
+        # (c) Retry after transient HTTP 503 error -> allowed
+        retry_err = [
+            {"role": "system", "content": "sys"},
+            {"role": "user", "content": "Check mail."},
+            {"role": "assistant", "content": "", "tool_calls": [{"id": "c1", "type": "function", "function": {"name": "search_mail", "arguments": '{"query":"deck"}'}}]},
+            {"role": "tool", "tool_call_id": "c1", "name": "search_mail", "content": '{"error":"Temporary outage HTTP 503"}'},
+            {"role": "assistant", "content": "", "tool_calls": [{"id": "c2", "type": "function", "function": {"name": "search_mail", "arguments": '{"query":"deck"}'}}]},
+            {"role": "tool", "tool_call_id": "c2", "name": "search_mail", "content": '{"threads":[]}'},
+            {"role": "assistant", "content": "No mail found."},
+        ]
+        self.assertFalse(_has_redundant_tool_call(retry_err))
+
+        # (d) Pagination / new user turn -> allowed
+        pag_and_multiturn = [
+            {"role": "system", "content": "sys"},
+            {"role": "user", "content": "Turn 1"},
+            {"role": "assistant", "content": "", "tool_calls": [{"id": "c1", "type": "function", "function": {"name": "read_mail_thread", "arguments": '{"selectionKey":"sel_1"}'}}]},
+            {"role": "tool", "tool_call_id": "c1", "name": "read_mail_thread", "content": '{"threads":[{}],"hasMoreMessages":true}'},
+            {"role": "assistant", "content": "", "tool_calls": [{"id": "c2", "type": "function", "function": {"name": "read_mail_thread", "arguments": '{"selectionKey":"sel_1","cursor":"p2"}'}}]},
+            {"role": "tool", "tool_call_id": "c2", "name": "read_mail_thread", "content": '{"threads":[{}],"hasMoreMessages":false}'},
+            {"role": "assistant", "content": "Done turn 1."},
+            {"role": "user", "content": "Turn 2"},
+            {"role": "assistant", "content": "", "tool_calls": [{"id": "c3", "type": "function", "function": {"name": "read_mail_thread", "arguments": '{"selectionKey":"sel_1"}'}}]},
+            {"role": "tool", "tool_call_id": "c3", "name": "read_mail_thread", "content": '{"threads":[{}]}'},
+            {"role": "assistant", "content": "Done turn 2."},
+        ]
+        self.assertFalse(_has_redundant_tool_call(pag_and_multiturn))
 
 
 if __name__ == "__main__":

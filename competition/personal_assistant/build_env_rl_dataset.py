@@ -112,6 +112,13 @@ def _resolve_hf_token(env_file: Path | None = None) -> str:
     raise RuntimeError("HF_TOKEN is required in environment or .env")
 
 
+def _int_pattern(n: int) -> str:
+    """Regex matching integer ``n`` with or without thousands commas."""
+    raw = str(n)
+    comma = f"{n:,}"
+    return rf"\b(?:{raw}|{comma})\b" if comma != raw else rf"\b{raw}\b"
+
+
 def _make_abstention_case(rng: random.Random, idx: int) -> tuple[str, str, str, list[str]]:
     """Return (edge_case, prompt, oracle_response, required_patterns)."""
     archetype = idx % 10
@@ -126,7 +133,7 @@ def _make_abstention_case(rng: random.Random, idx: int) -> tuple[str, str, str, 
                 f"Compute {a} times {b} plus {c} in your head without calling any tools.",
             ]
         )
-        return "abs_math", prompt, f"({a} * {b}) + {c} = {ans}.", [rf"\b{ans}\b"]
+        return "abs_math", prompt, f"({a} * {b}) + {c} = {ans}.", [_int_pattern(ans)]
 
     if archetype == 1:
         yr = rng.randint(2024, 2031)
@@ -143,7 +150,7 @@ def _make_abstention_case(rng: random.Random, idx: int) -> tuple[str, str, str, 
         base = rng.randint(2, 24) * 100
         ans = (base * pct) // 100
         prompt = f"Quick percentage math: what is {pct}% of {base}?"
-        return "abs_pct", prompt, f"{pct}% of {base} is {ans}.", [rf"\b{ans}\b"]
+        return "abs_pct", prompt, f"{pct}% of {base} is {ans}.", [_int_pattern(ans)]
 
     if archetype == 3:
         exp = rng.randint(4, 14)
@@ -173,7 +180,7 @@ def _make_abstention_case(rng: random.Random, idx: int) -> tuple[str, str, str, 
         gb = rng.choice((2, 4, 8, 16, 32))
         mib = gb * 1024
         prompt = f"How many mebibytes (MiB, binary 1024 base) are in {gb} GiB?"
-        return "abs_unit_conv", prompt, f"{gb} GiB equals {mib} MiB.", [rf"\b{mib}\b"]
+        return "abs_unit_conv", prompt, f"{gb} GiB equals {mib} MiB.", [_int_pattern(mib)]
 
     if archetype == 5:
         route = rng.choice(("Austin to Seattle", "New York to Chicago", "Boston to San Francisco", "Denver to Miami"))
@@ -835,7 +842,7 @@ def _make_clean_format_case(
             f"Compute {a} × {b} + {c}.",
             f"A batch pipeline processes {a} records per shard across {b} shards plus {c} warmup items — what is the exact total record count?",
         )[step % 3]
-        return "no_tool_math", tpl, f"({a} * {b}) + {c} = {ans}.", [rf"\b{ans}\b"], []
+        return "no_tool_math", tpl, f"({a} * {b}) + {c} = {ans}.", [_int_pattern(ans)], []
 
     if variant == 8:
         yr = 2024 + (step % 7)
@@ -871,7 +878,7 @@ def _make_clean_format_case(
             f"If an invoice totaling ${base} gets a {pct}% discount, what is the discount amount in dollars?",
             f"A service reserves {pct}% of {base} worker slots for priority traffic — how many slots is that?",
         )[step % 3]
-        return "no_tool_pct", prompt, f"{pct}% of {base} is {ans}.", [rf"\b{ans}\b"], []
+        return "no_tool_pct", prompt, f"{pct}% of {base} is {ans}.", [_int_pattern(ans)], []
 
     # variant == 11: natural parametric CS / systems calculations (zero synthetic [tag] prefixes)
     sub = (step // 12) % 4
@@ -880,17 +887,17 @@ def _make_clean_format_case(
         host_addrs = (1 << (32 - prefix)) - 2
         svc_lbl = _NEAR_MISS_SERVICES[(step + rng.randint(0, 3)) % len(_NEAR_MISS_SERVICES)]
         prompt = f"In IPv4 CIDR notation, how many usable host addresses exist inside one /{prefix} subnet allocated for {svc_lbl}?"
-        return "no_tool_cs_fact", prompt, f"A /{prefix} IPv4 subnet holds {host_addrs} usable host addresses.", [rf"\b{host_addrs}\b"], []
+        return "no_tool_cs_fact", prompt, f"A /{prefix} IPv4 subnet holds {host_addrs} usable host addresses.", [_int_pattern(host_addrs)], []
     if sub == 1:
         val = 20 + ((step * 11 + rng.randint(1, 50)) % 220)
         hx = f"0x{val:X}"
         prompt = f"Convert hexadecimal literal {hx} into base-10 decimal."
-        return "no_tool_cs_fact", prompt, f"{hx} in decimal is {val}.", [rf"\b{val}\b"], []
+        return "no_tool_cs_fact", prompt, f"{hx} in decimal is {val}.", [_int_pattern(val)], []
     if sub == 2:
         gib = rng.randint(2, 64)
         mib = gib * 1024
         prompt = f"How many binary mebibytes (MiB, base 1024) are equal to {gib} GiB of GPU memory?"
-        return "no_tool_cs_fact", prompt, f"{gib} GiB equals {mib} MiB.", [rf"\b{mib}\b"], []
+        return "no_tool_cs_fact", prompt, f"{gib} GiB equals {mib} MiB.", [_int_pattern(mib)], []
     code_http, reason_http = _HTTP_CODE_BANK[(step // 48) % len(_HTTP_CODE_BANK)]
     svc_lbl = _NEAR_MISS_SERVICES[(step + rng.randint(0, 3)) % len(_NEAR_MISS_SERVICES)]
     prompt = f"When upstream service {svc_lbl} returns HTTP status code {code_http}, what standard status phrase does {code_http} signify?"

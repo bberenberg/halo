@@ -254,6 +254,29 @@ class HaloEnvGrpoTests(unittest.TestCase):
         self.assertEqual(m_bad["reward/objective"], 0.0)
         self.assertEqual(m_bad[SOLVE_RATE_KEY], 0.0)
 
+    def test_int_pattern_and_mib_comma_grading(self) -> None:
+        import random as _rand
+        import re as _re
+        from competition.personal_assistant.build_env_rl_dataset import (
+            _int_pattern,
+            _make_clean_format_case,
+            _zero_tool_answer,
+        )
+        from competition.personal_assistant.grader import grade_episode
+
+        pat = _re.compile(_int_pattern(58368))
+        self.assertIsNotNone(pat.search("57 GiB equals 58368 MiB."))
+        self.assertIsNotNone(pat.search("57 GiB equals 58,368 MiB."))
+        self.assertIsNone(pat.search("Value is 583680."))
+
+        # Variant 11 with step=24 -> (step // 12) % 4 == 2 triggers MiB sub-case cleanly
+        edge, _prompt, _oracle, req, forb = _make_clean_format_case(_rand.Random(7), 24, variant_override=11)
+        self.assertEqual(edge, "no_tool_cs_fact")
+        ans = _zero_tool_answer(required_patterns=req, forbidden_patterns=forb)
+        digits = int(_re.findall(r"\d+", req[0])[0])
+        grade = grade_episode(ans, [], f"That equals {digits:,} MiB.", observed_keys=set())
+        self.assertTrue(grade.passed, grade.failures)
+
 
 if __name__ == "__main__":
     unittest.main()

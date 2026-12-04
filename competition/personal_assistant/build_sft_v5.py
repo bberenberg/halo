@@ -415,12 +415,72 @@ def _trace_called_tool(messages: list[dict[str, Any]], tool_name: str) -> bool:
     return False
 
 
+_RESOURCE_KEYS: tuple[str, ...] = ("selectionKey", "eventKey", "noteId", "taskId")
+
+
 def _has_ungrounded_past_date_claim(messages: list[dict[str, Any]]) -> bool:
     if _trace_called_tool(messages, "get_current_time"):
         return False
     for msg in messages:
         if msg.get("role") == "assistant" and _UNGROUNDED_PAST_DATE_RE.search(_coerce_message_content(msg.get("content"))):
             return True
+    return False
+
+
+def _tool_response_allows_repeat(raw_content: Any) -> bool:
+    txt = _coerce_message_content(raw_content).strip()
+    if not txt:
+        return False
+    try:
+        obj = json.loads(txt)
+    except Exception:
+        return False
+    if not isinstance(obj, dict):
+        return False
+    return bool(obj.get("error") or obj.get("hasMore") is True or obj.get("hasMoreMessages") is True)
+
+
+def _has_redundant_tool_call(messages: list[dict[str, Any]]) -> bool:
+    """Detect redundant repeated calls within a user turn when the prior response had no error or pagination."""
+    tool_outputs: dict[str, Any] = {
+        str(m.get("tool_call_id") or ""): m.get("content")
+        for m in messages
+        if m.get("role") == "tool" and m.get("tool_call_id")
+    }
+    prior_ok_exact: set[tuple[str, str]] = set()
+    prior_ok_keys: set[tuple[str, str, str]] = set()
+
+    for m in messages:
+        role = m.get("role")
+        if role == "user":
+            prior_ok_exact.clear()
+            prior_ok_keys.clear()
+            continue
+        if role != "assistant":
+            continue
+        for tc in m.get("tool_calls") or ():
+            fn = tc.get("function") or {}
+            fn_name = str(fn.get("name") or "").strip()
+            raw_args = fn.get("arguments")
+            try:
+                parsed = json.loads(raw_args) if isinstance(raw_args, str) else dict(raw_args or {})
+                if not isinstance(parsed, dict):
+                    parsed = {}
+            except Exception:
+                parsed = {}
+            canon_args = json.dumps(parsed, sort_keys=True, ensure_ascii=False)
+            if (fn_name, canon_args) in prior_ok_exact:
+                return True
+            for rk in _RESOURCE_KEYS:
+                if parsed.get(rk):
+                    if (fn_name, rk, str(parsed[rk])) in prior_ok_keys:
+                        return True
+            tc_id = str(tc.get("id") or "")
+            if not _tool_response_allows_repeat(tool_outputs.get(tc_id)):
+                prior_ok_exact.add((fn_name, canon_args))
+                for rk in _RESOURCE_KEYS:
+                    if parsed.get(rk):
+                        prior_ok_keys.add((fn_name, rk, str(parsed[rk])))
     return False
 
 
@@ -442,7 +502,7 @@ def _execute_item(
             api_key=api_key,
             model=spec.model_id,
             temperature=temperature,
-            max_tokens=min(max_tokens, 2048),
+            max_tokens=max_tokens,
             pacer=None if client_fn is not None else pacer,
             client_fn=client_fn,
         )
@@ -485,6 +545,26 @@ def _execute_item(
         tools=str(row.get("tools") or "[]"),
     )
     norm_row["slice_name"] = item["slice_name"]
+    if item["kind"] == "pa":
+        extra_calls = float((res.get("grade") or {}).get("extra_calls") or 0.0)
+        if extra_calls > 2.0:
+            return {
+                "accepted": False,
+                "id": item["id"],
+                "slice_name": item["slice_name"],
+                "teacher_name": spec.name,
+                "failures": ["excessive_extra_tool_calls"],
+                "usage": res.get("usage") or {},
+            }
+        if _has_redundant_tool_call(norm_row["messages"]):
+            return {
+                "accepted": False,
+                "id": item["id"],
+                "slice_name": item["slice_name"],
+                "teacher_name": spec.name,
+                "failures": ["redundant_tool_call"],
+                "usage": res.get("usage") or {},
+            }
     if _has_ungrounded_past_date_claim(norm_row["messages"]):
         return {
             "accepted": False,
@@ -724,6 +804,9 @@ def assemble_v5_dataset(
             continue
         if _has_ungrounded_past_date_claim(row["messages"]):
             filter_stats["ungrounded_past_date"] += 1
+            continue
+        if _has_redundant_tool_call(row["messages"]):
+            filter_stats["redundant_tool_call"] += 1
             continue
         user_parts = [str(m.get("content") or "") for m in row["messages"] if m.get("role") == "user"]
         if find_leaky_hints(user_parts):
@@ -1088,7 +1171,7 @@ def run_build_sft_v5(
     skip_cf_audit: bool = False,
     baseten_rpm: float = 90.0,
     temperature: float = 0.2,
-    max_tokens: int = 3072,
+    max_tokens: int = 4096,
     env_rl_v2_test_path: Path | None = None,
 ) -> dict[str, Any]:
     """End-to-end collection, Best-of-N fallback, balancing, decontamination, CF audit, and optional HF push."""
@@ -1232,7 +1315,7 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--skip-cf-audit", action="store_true")
     p.add_argument("--baseten-rpm", type=float, default=90.0)
     p.add_argument("--temperature", type=float, default=0.2)
-    p.add_argument("--max-tokens", type=int, default=3072)
+    p.add_argument("--max-tokens", type=int, default=4096)
     return p.parse_args()
 
 
