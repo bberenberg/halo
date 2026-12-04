@@ -23,6 +23,7 @@ from competition.personal_assistant.eval_api_model import (
 )
 from competition.personal_assistant.lora_merge import (
     MODEL_PROFILES,
+    build_chat_request_overrides,
     build_vllm_cmd,
     merge_lora_repos_in_place,
     parse_lora_ids,
@@ -130,6 +131,7 @@ def main() -> None:
         max_episodes=args.max_episodes,
     )
 
+    request_overrides = build_chat_request_overrides(args.profile, args.enable_thinking)
     if args.base_url:
         report = evaluate_episodes(
             episodes,
@@ -140,6 +142,7 @@ def main() -> None:
             concurrency=args.concurrency,
             max_turns=args.max_turns,
             max_tokens=args.max_tokens,
+            request_overrides=request_overrides,
             wc_audit_count=args.wc_audit_count,
             wc_api_key=wc_api_key,
         )
@@ -187,6 +190,7 @@ def main() -> None:
                 concurrency=args.concurrency,
                 max_turns=args.max_turns,
                 max_tokens=args.max_tokens,
+                request_overrides=request_overrides,
                 wc_audit_count=args.wc_audit_count,
                 wc_api_key=wc_api_key,
             )

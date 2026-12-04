@@ -27,6 +27,8 @@ _PA_DIR = Path(__file__).resolve().parent
 _COMP_DIR = _PA_DIR.parent
 _REPO_ROOT = _COMP_DIR.parent
 _JINJA_PATH = _REPO_ROOT / "jinja-templates" / "qwen3" / "qwen3.5-native.jinja"
+_MUSE_JINJA_PATH = _REPO_ROOT / "jinja-templates" / "muse-glimmer" / "muse-glimmer-reasoning-effort.jinja"
+_GPTOSS_JINJA_PATH = _REPO_ROOT / "jinja-templates" / "gpt-oss" / "gpt-oss-harmony.jinja"
 
 if Path("/app/competition").is_dir() and "/app" not in sys.path:
     sys.path.insert(0, "/app")
@@ -35,6 +37,7 @@ elif str(_REPO_ROOT) not in sys.path:
 
 from competition.personal_assistant.lora_merge import (
     MODEL_PROFILES,
+    build_chat_request_overrides,
     build_vllm_cmd,
     compute_lora_scaling,
     merge_lora_directory_in_place,
@@ -78,6 +81,8 @@ vllm_image = (
     )
     .add_local_dir(str(_COMP_DIR), "/app/competition", ignore=["__pycache__", "*.pyc"])
     .add_local_file(str(_JINJA_PATH), "/app/qwen3.5-native.jinja")
+    .add_local_file(str(_MUSE_JINJA_PATH), "/app/muse-glimmer-reasoning-effort.jinja")
+    .add_local_file(str(_GPTOSS_JINJA_PATH), "/app/gpt-oss-harmony.jinja")
 )
 
 
@@ -154,7 +159,8 @@ def _run_raw_episode(
     *,
     v1_url: str,
     model_id: str,
-    enable_thinking: bool,
+    profile: str = "qwen3_5",
+    enable_thinking: bool = False,
     max_turns: int = 8,
     max_tokens: int = 2048,
 ) -> dict[str, Any]:
@@ -173,6 +179,7 @@ def _run_raw_episode(
     sys_prompt = COMPOSER_SYSTEM_PROMPT if surface == "mail-composer" else CHAT_SYSTEM_PROMPT
     tools = tools_for_surface(surface)
     sim = PersonalAssistantSimulator(episode["world"], surface=surface)
+    req_overrides = build_chat_request_overrides(profile, enable_thinking)
 
     messages: list[dict[str, Any]] = [
         {"role": "system", "content": sys_prompt},
@@ -188,7 +195,7 @@ def _run_raw_episode(
             "tools": tools,
             "temperature": 0.0,
             "max_tokens": max_tokens,
-            "chat_template_kwargs": {"enable_thinking": enable_thinking},
+            **req_overrides,
         }
         try:
             resp = _http_json(f"{v1_url}/chat/completions", payload, timeout=120.0)
@@ -278,7 +285,15 @@ def _run_raw_episode(
     }
 
 
-def _evaluate_mmlu_200(*, v1_url: str, model_id: str, mmlu_count: int, max_workers: int) -> dict[str, Any]:
+def _evaluate_mmlu_200(
+    *,
+    v1_url: str,
+    model_id: str,
+    mmlu_count: int,
+    max_workers: int,
+    profile: str = "qwen3_5",
+    enable_thinking: bool = False,
+) -> dict[str, Any]:
     """Run deterministic 200-question MMLU check against the live vLLM server."""
     if mmlu_count <= 0:
         return {"total": 0, "correct": 0, "accuracy": None}
@@ -288,6 +303,9 @@ def _evaluate_mmlu_200(*, v1_url: str, model_id: str, mmlu_count: int, max_worke
     rng = random.Random(2026)
     indices = rng.sample(range(len(ds)), min(mmlu_count, len(ds)))
     letters = ("A", "B", "C", "D")
+    req_overrides = build_chat_request_overrides(profile, enable_thinking)
+    uses_reasoning = bool(enable_thinking or MODEL_PROFILES[profile].get("always_reasoning_parser"))
+    mmlu_max_tokens = 256 if uses_reasoning else 16
 
     def _one(idx: int) -> bool:
         ex = ds[idx]
@@ -303,8 +321,8 @@ def _evaluate_mmlu_200(*, v1_url: str, model_id: str, mmlu_count: int, max_worke
             "model": model_id,
             "messages": [{"role": "user", "content": body}],
             "temperature": 0.0,
-            "max_tokens": 16,
-            "chat_template_kwargs": {"enable_thinking": False},
+            "max_tokens": mmlu_max_tokens,
+            **req_overrides,
         }
         try:
             resp = _http_json(f"{v1_url}/chat/completions", payload, timeout=60.0)
@@ -538,6 +556,7 @@ def _evaluate_model_impl(
     wc_audit_count: int = 80,
     dataset_repo: str = RL_DATASET_REPO,
     dataset_files: str = "",
+    max_episodes: int = 0,
     save_trajectories: bool = False,
     vllm_startup_timeout_s: float = 300.0,
     use_ephemeral_hf_cache: bool = False,
@@ -573,6 +592,8 @@ def _evaluate_model_impl(
                 ep = json.loads(line)
                 ep["_split_tag"] = split_tag
                 episodes.append(ep)
+    if max_episodes > 0:
+        episodes = episodes[:max_episodes]
 
     parsed_loras = parse_lora_ids(lora_id)
     model_arg = model_id
@@ -634,6 +655,7 @@ def _evaluate_model_impl(
                     ep,
                     v1_url=v1_url,
                     model_id=served_name,
+                    profile=profile,
                     enable_thinking=enable_thinking,
                 )
                 for ep in episodes
@@ -648,6 +670,8 @@ def _evaluate_model_impl(
             model_id=served_name,
             mmlu_count=mmlu_count,
             max_workers=max_workers,
+            profile=profile,
+            enable_thinking=enable_thinking,
         )
         mmlu_wall_s = round(time.monotonic() - t_mmlu, 2)
     finally:
@@ -717,7 +741,7 @@ def _evaluate_model_impl(
 @app.function(
     image=vllm_image,
     gpu="H100",
-    max_containers=1,
+    max_containers=4,
     single_use_containers=True,
     scaledown_window=2,
     retries=0,
@@ -740,6 +764,7 @@ def evaluate_model(
     wc_audit_count: int = 80,
     dataset_repo: str = RL_DATASET_REPO,
     dataset_files: str = "",
+    max_episodes: int = 0,
     save_trajectories: bool = False,
 ) -> dict[str, Any]:
     """Serve ``model_id`` on H100 vLLM and benchmark held-out PA episodes + MMLU + WhiteCircle."""
@@ -754,6 +779,7 @@ def evaluate_model(
         wc_audit_count=wc_audit_count,
         dataset_repo=dataset_repo,
         dataset_files=dataset_files,
+        max_episodes=max_episodes,
         save_trajectories=save_trajectories,
         vllm_startup_timeout_s=300.0,
         use_ephemeral_hf_cache=False,
@@ -763,7 +789,7 @@ def evaluate_model(
 @app.function(
     image=vllm_image,
     gpu="H200",
-    max_containers=1,
+    max_containers=4,
     single_use_containers=True,
     scaledown_window=2,
     retries=0,
@@ -786,6 +812,7 @@ def evaluate_model_h200(
     wc_audit_count: int = 80,
     dataset_repo: str = RL_DATASET_REPO,
     dataset_files: str = "",
+    max_episodes: int = 0,
     save_trajectories: bool = False,
 ) -> dict[str, Any]:
     """Serve large MoE ``model_id`` on H200 vLLM with ephemeral HF cache and benchmark PA + MMLU + WhiteCircle."""
@@ -800,6 +827,7 @@ def evaluate_model_h200(
         wc_audit_count=wc_audit_count,
         dataset_repo=dataset_repo,
         dataset_files=dataset_files,
+        max_episodes=max_episodes,
         save_trajectories=save_trajectories,
         vllm_startup_timeout_s=720.0,
         use_ephemeral_hf_cache=True,
@@ -818,6 +846,7 @@ def main(
     wc_audit_count: int = 80,
     dataset_repo: str = RL_DATASET_REPO,
     dataset_files: str = "",
+    max_episodes: int = 0,
     save_trajectories: bool = False,
     trajectories_out: str = "",
     out: str = "",
@@ -843,6 +872,7 @@ def main(
         wc_audit_count=wc_audit_count,
         dataset_repo=dataset_repo,
         dataset_files=dataset_files,
+        max_episodes=max_episodes,
         save_trajectories=want_trajectories,
     )
     trajectories = report.pop("trajectories", None)

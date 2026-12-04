@@ -167,6 +167,7 @@ def run_raw_api_episode(
     max_turns: int = 8,
     max_tokens: int = 2048,
     reasoning_effort: str | None = None,
+    request_overrides: dict[str, Any] | None = None,
     pacer: _RequestPacer | None = None,
     client_fn: Callable[[dict[str, Any]], dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
@@ -194,6 +195,8 @@ def run_raw_api_episode(
             "temperature": temperature,
             "max_tokens": max_tokens,
         }
+        if request_overrides:
+            payload.update(json.loads(json.dumps(request_overrides)))
         if reasoning_effort:
             payload["reasoning_effort"] = reasoning_effort
 
@@ -503,6 +506,7 @@ def evaluate_episodes(
     max_turns: int = 8,
     max_tokens: int = 2048,
     reasoning_effort: str | None = None,
+    request_overrides: dict[str, Any] | None = None,
     input_cost_per_m: float = 0.0,
     cached_input_cost_per_m: float | None = None,
     output_cost_per_m: float = 0.0,
@@ -617,6 +621,7 @@ def evaluate_episodes(
                                 max_turns=max_turns,
                                 max_tokens=max_tokens,
                                 reasoning_effort=reasoning_effort,
+                                request_overrides=request_overrides,
                                 pacer=pacer,
                                 client_fn=client_fn,
                             )

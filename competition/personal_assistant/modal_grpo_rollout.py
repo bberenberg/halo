@@ -25,6 +25,8 @@ _PA_DIR = Path(__file__).resolve().parent
 _COMP_DIR = _PA_DIR.parent
 _REPO_ROOT = _COMP_DIR.parent
 _JINJA_PATH = _REPO_ROOT / "jinja-templates" / "qwen3" / "qwen3.5-native.jinja"
+_MUSE_JINJA_PATH = _REPO_ROOT / "jinja-templates" / "muse-glimmer" / "muse-glimmer-reasoning-effort.jinja"
+_GPTOSS_JINJA_PATH = _REPO_ROOT / "jinja-templates" / "gpt-oss" / "gpt-oss-harmony.jinja"
 
 if Path("/app/competition").is_dir() and "/app" not in sys.path:
     sys.path.insert(0, "/app")
@@ -33,6 +35,7 @@ elif str(_REPO_ROOT) not in sys.path:
 
 from competition.personal_assistant.lora_merge import (
     MODEL_PROFILES,
+    build_chat_request_overrides,
     build_vllm_cmd,
     merge_lora_repos_in_place,
     parse_lora_ids,
@@ -109,6 +112,8 @@ vllm_image = (
     )
     .add_local_dir(str(_COMP_DIR), "/app/competition", ignore=["__pycache__", "*.pyc"])
     .add_local_file(str(_JINJA_PATH), "/app/qwen3.5-native.jinja")
+    .add_local_file(str(_MUSE_JINJA_PATH), "/app/muse-glimmer-reasoning-effort.jinja")
+    .add_local_file(str(_GPTOSS_JINJA_PATH), "/app/gpt-oss-harmony.jinja")
 )
 
 
@@ -233,6 +238,7 @@ def _run_stochastic_episode(
     rollout_idx: int,
     v1_url: str,
     model_id: str,
+    profile: str = "qwen3_5",
     temperature: float,
     top_p: float,
     max_turns: int,
@@ -279,6 +285,9 @@ def _run_stochastic_episode(
     turn_outcomes = []
     turn_opt_calls = 0
 
+    obs_before: set[str] = set()
+    req_overrides = build_chat_request_overrides(profile, enable_thinking=False)
+
     for u_idx in range(start_u, len(turn_specs)):
         tspec = turn_specs[u_idx]
         turn_answer = tspec["answer"]
@@ -302,7 +311,7 @@ def _run_stochastic_episode(
                 "top_p": top_p,
                 "seed": prompt_idx * 10000 + rollout_idx * 64 + u_idx * 12 + turn_i,
                 "max_tokens": max_tokens,
-                "chat_template_kwargs": {"enable_thinking": False},
+                **req_overrides,
             }
             if tools:
                 payload["tools"] = tools
@@ -906,6 +915,7 @@ def _collect_grpo_rollouts_impl(
                     rollout_idx=r_idx,
                     v1_url=v1_url,
                     model_id=served_name,
+                    profile=profile,
                     temperature=temperature,
                     top_p=top_p,
                     max_turns=max_turns,
@@ -949,6 +959,7 @@ def _collect_grpo_rollouts_impl(
                             rollout_idx=1000 + b_idx,
                             v1_url=v1_url,
                             model_id=served_name,
+                            profile=profile,
                             temperature=temperature,
                             top_p=top_p,
                             max_turns=max_turns,
@@ -1142,7 +1153,7 @@ def _collect_grpo_rollouts_impl(
 @app.function(
     image=vllm_image,
     gpu="H100",
-    max_containers=1,
+    max_containers=4,
     single_use_containers=True,
     scaledown_window=2,
     retries=0,
@@ -1194,7 +1205,7 @@ def collect_grpo_rollouts(
 @app.function(
     image=vllm_image,
     gpu="H200",
-    max_containers=1,
+    max_containers=4,
     single_use_containers=True,
     scaledown_window=2,
     retries=0,

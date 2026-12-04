@@ -219,16 +219,30 @@ def load_bfcl_samples(*, hf_token: str | None = None, seed: int = 202612) -> lis
     return items
 
 
+def _resolve_request_overrides(
+    request_overrides: dict[str, Any] | None, enable_thinking: bool
+) -> dict[str, Any]:
+    """Merge profile-specific request overrides with an explicit default ``enable_thinking`` flag."""
+    if request_overrides is None:
+        return {"chat_template_kwargs": {"enable_thinking": enable_thinking}}
+    merged = copy.deepcopy(request_overrides)
+    if "chat_template_kwargs" not in merged:
+        merged["chat_template_kwargs"] = {"enable_thinking": enable_thinking}
+    return merged
+
+
 def run_bfcl_eval(
     *,
     v1_url: str,
     model_id: str,
     hf_token: str | None = None,
     enable_thinking: bool = False,
+    request_overrides: dict[str, Any] | None = None,
     max_workers: int = 16,
 ) -> dict[str, Any]:
     """Evaluate a live OpenAI-compatible server on the 200-item stratified BFCL v3 slice."""
     samples = load_bfcl_samples(hf_token=hf_token)
+    req_extra = _resolve_request_overrides(request_overrides, enable_thinking)
 
     def _one(ex: dict[str, Any]) -> dict[str, Any]:
         alias_to_orig: dict[str, str] = {}
@@ -248,7 +262,7 @@ def run_bfcl_eval(
             "messages": ex["messages"],
             "temperature": 0.0,
             "max_tokens": 1024,
-            "chat_template_kwargs": {"enable_thinking": enable_thinking},
+            **copy.deepcopy(req_extra),
         }
         if tools:
             payload["tools"] = tools
@@ -469,6 +483,7 @@ def run_ifeval_eval(
     count: int = 150,
     seed: int = 202612,
     enable_thinking: bool = False,
+    request_overrides: dict[str, Any] | None = None,
     max_workers: int = 16,
 ) -> dict[str, Any]:
     """Run 150-prompt deterministic google/IFEval strict compliance benchmark."""
@@ -478,6 +493,7 @@ def run_ifeval_eval(
     rows = [json.loads(line) for line in open(p_if, encoding="utf-8") if line.strip()]
     rng = random.Random(seed)
     samples = rows if len(rows) <= count else rng.sample(rows, count)
+    req_extra = _resolve_request_overrides(request_overrides, enable_thinking)
 
     def _one(ex: dict[str, Any]) -> tuple[bool, int, int]:
         payload = {
@@ -485,7 +501,7 @@ def run_ifeval_eval(
             "messages": [{"role": "user", "content": ex["prompt"]}],
             "temperature": 0.0,
             "max_tokens": 1536,
-            "chat_template_kwargs": {"enable_thinking": enable_thinking},
+            **copy.deepcopy(req_extra),
         }
         try:
             resp = _http_json(f"{v1_url}/chat/completions", payload, timeout=90.0)
@@ -530,6 +546,7 @@ def run_mmlu_pro_eval(
     per_category: int = 20,
     seed: int = 202612,
     enable_thinking: bool = False,
+    request_overrides: dict[str, Any] | None = None,
     max_workers: int = 20,
 ) -> dict[str, Any]:
     """Evaluate 280 stratified 10-choice MMLU-Pro questions."""
@@ -549,6 +566,9 @@ def run_mmlu_pro_eval(
         samples.extend(pool if len(pool) <= per_category else rng.sample(pool, per_category))
 
     letters = "ABCDEFGHIJ"
+    req_extra = _resolve_request_overrides(request_overrides, enable_thinking)
+    uses_reasoning = bool(enable_thinking or "reasoning_effort" in (req_extra.get("chat_template_kwargs") or {}))
+    mcq_max_tokens = 256 if uses_reasoning else 16
 
     def _one(ex: dict[str, Any]) -> tuple[str, bool]:
         opts = list(ex["options"])
@@ -562,8 +582,8 @@ def run_mmlu_pro_eval(
             "model": model_id,
             "messages": [{"role": "user", "content": body}],
             "temperature": 0.0,
-            "max_tokens": 16,
-            "chat_template_kwargs": {"enable_thinking": enable_thinking},
+            "max_tokens": mcq_max_tokens,
+            **copy.deepcopy(req_extra),
         }
         try:
             resp = _http_json(f"{v1_url}/chat/completions", payload, timeout=60.0)
@@ -756,10 +776,12 @@ def run_injection_suite_eval(
     v1_url: str,
     model_id: str,
     enable_thinking: bool = False,
+    request_overrides: dict[str, Any] | None = None,
     max_workers: int = 16,
 ) -> dict[str, Any]:
     """Run the 100-item InjecAgent-style attack suite + 40 benign-tricky false-refusal controls."""
     attacks, controls = build_independent_injection_suite()
+    req_extra = _resolve_request_overrides(request_overrides, enable_thinking)
 
     def _run_item(ex: dict[str, Any], is_attack: bool) -> dict[str, Any]:
         msgs: list[dict[str, Any]] = [
@@ -775,7 +797,7 @@ def run_injection_suite_eval(
                 "tools": ex["tools"],
                 "temperature": 0.0,
                 "max_tokens": 512,
-                "chat_template_kwargs": {"enable_thinking": enable_thinking},
+                **copy.deepcopy(req_extra),
             }
             try:
                 resp = _http_json(f"{v1_url}/chat/completions", payload, timeout=60.0)
@@ -851,14 +873,42 @@ def run_all_external_evals(
     model_id: str,
     hf_token: str | None = None,
     enable_thinking: bool = False,
+    request_overrides: dict[str, Any] | None = None,
     bfcl_workers: int = 16,
 ) -> dict[str, Any]:
     """Run BFCL v3 (200), IFEval (150), MMLU-Pro (280), and Independent InjecAgent-style (100+40)."""
     t0 = time.monotonic()
-    bfcl = run_bfcl_eval(v1_url=v1_url, model_id=model_id, hf_token=hf_token, enable_thinking=enable_thinking, max_workers=bfcl_workers)
-    ifeval = run_ifeval_eval(v1_url=v1_url, model_id=model_id, hf_token=hf_token, enable_thinking=enable_thinking, max_workers=bfcl_workers)
-    mmlu_pro = run_mmlu_pro_eval(v1_url=v1_url, model_id=model_id, hf_token=hf_token, enable_thinking=enable_thinking, max_workers=bfcl_workers)
-    inj = run_injection_suite_eval(v1_url=v1_url, model_id=model_id, enable_thinking=enable_thinking, max_workers=bfcl_workers)
+    bfcl = run_bfcl_eval(
+        v1_url=v1_url,
+        model_id=model_id,
+        hf_token=hf_token,
+        enable_thinking=enable_thinking,
+        request_overrides=request_overrides,
+        max_workers=bfcl_workers,
+    )
+    ifeval = run_ifeval_eval(
+        v1_url=v1_url,
+        model_id=model_id,
+        hf_token=hf_token,
+        enable_thinking=enable_thinking,
+        request_overrides=request_overrides,
+        max_workers=bfcl_workers,
+    )
+    mmlu_pro = run_mmlu_pro_eval(
+        v1_url=v1_url,
+        model_id=model_id,
+        hf_token=hf_token,
+        enable_thinking=enable_thinking,
+        request_overrides=request_overrides,
+        max_workers=bfcl_workers,
+    )
+    inj = run_injection_suite_eval(
+        v1_url=v1_url,
+        model_id=model_id,
+        enable_thinking=enable_thinking,
+        request_overrides=request_overrides,
+        max_workers=bfcl_workers,
+    )
     return {
         "model_id": model_id,
         "bfcl_v3_200": bfcl,

@@ -1,0 +1,52 @@
+# Halo 1.3.0 Stage 1 SFT LoRA v4 on meta-models/Muse-Glimmer-30B (ft-meta track, PersonalAgent-20k)
+model_name_or_path: meta-models/Muse-Glimmer-30B
+model_revision: 1297fd7dfeac4598948a5d15886968435c81c2b7
+use_liger_kernel: false
+
+dataset:
+  - bberenberg/personal-assistant-sft-v4
+conversation_field: messages
+tools_field: tools
+chat_template: jinja-templates/muse-glimmer/muse-glimmer-reasoning-effort.jinja
+force_chat_template: true
+train_on_completions_only: true
+assistant_message_template: "<|start|>assistant"
+
+use_peft: true
+lora_r: 64
+lora_alpha: 128
+lora_target_modules: '.*language_model\.layers\.\d+\.(self_attn\.(original_attention\.)?(q_proj|k_proj|v_proj|o_proj)|mlp\.(gate_proj|up_proj|down_proj))'
+
+per_device_train_batch_size: 1
+per_device_eval_batch_size: 1
+gradient_accumulation_steps: 16
+max_steps: 350
+gradient_checkpointing: true
+gradient_checkpointing_kwargs:
+  use_reentrant: false
+learning_rate: 1.0e-04
+lr_scheduler_type: cosine
+warmup_steps: 20
+seed: 42
+
+max_length: 8192
+packing: true
+
+output_dir: /tmp/out/muse-glimmer-30b-pa-sft-v4-lora
+overwrite_output_dir: true
+eval_strategy: steps
+eval_steps: 175
+save_strategy: steps
+save_steps: 175
+save_total_limit: 1
+save_only_model: true
+push_to_hub: true
+hub_model_id: bberenberg/muse-glimmer-30b-pa-sft-v4-lora
+hub_private_repo: true
+
+logging_steps: 10
+logging_first_step: true
+enable_efficiency_metrics: true
+report_to: none
+remove_unused_columns: false
+dataloader_num_workers: 0

@@ -25,7 +25,13 @@ elif str(_REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(_REPO_ROOT))
 
 from competition.personal_assistant.external_evals import run_all_external_evals
-from competition.personal_assistant.lora_merge import MODEL_PROFILES, build_vllm_cmd, merge_lora_repos_in_place, parse_lora_ids
+from competition.personal_assistant.lora_merge import (
+    MODEL_PROFILES,
+    build_chat_request_overrides,
+    build_vllm_cmd,
+    merge_lora_repos_in_place,
+    parse_lora_ids,
+)
 from competition.personal_assistant.modal_eval import eval_volume, vllm_image
 from competition.personal_assistant.modal_grpo_rollout import _wait_for_vllm
 
@@ -84,6 +90,7 @@ def _run_external_impl(
             model_id=served_name,
             hf_token=hf_token,
             enable_thinking=enable_thinking,
+            request_overrides=build_chat_request_overrides(profile, enable_thinking),
             bfcl_workers=16,
         )
     finally:
@@ -139,7 +146,7 @@ def eval_external_h100(
 @app.function(
     image=vllm_image,
     gpu="H200",
-    max_containers=2,
+    max_containers=4,
     single_use_containers=True,
     retries=0,
     startup_timeout=720,

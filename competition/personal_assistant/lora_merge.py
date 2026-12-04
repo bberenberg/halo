@@ -19,6 +19,7 @@ MODEL_PROFILES: dict[str, dict[str, Any]] = {
         "tool_call_parser": "qwen3_xml",
         "chat_template": "/app/qwen3.5-native.jinja",
         "reasoning_parser": None,
+        "always_reasoning_parser": False,
         "extra_args": (),
     },
     "gemma4": {
@@ -26,13 +27,23 @@ MODEL_PROFILES: dict[str, dict[str, Any]] = {
         "tool_call_parser": "gemma4",
         "chat_template": None,
         "reasoning_parser": "gemma4",
+        "always_reasoning_parser": False,
         "extra_args": ("--moe-backend", "triton"),
+    },
+    "gemma4_dense": {
+        "gpu": "H100",
+        "tool_call_parser": "gemma4",
+        "chat_template": None,
+        "reasoning_parser": "gemma4",
+        "always_reasoning_parser": False,
+        "extra_args": (),
     },
     "nemotron_h": {
         "gpu": "H200",
         "tool_call_parser": "qwen3_coder",
         "chat_template": None,
         "reasoning_parser": "nemotron_v3",
+        "always_reasoning_parser": False,
         "extra_args": ("--mamba-ssm-cache-dtype", "float32"),
     },
     "ministral3": {
@@ -40,7 +51,34 @@ MODEL_PROFILES: dict[str, dict[str, Any]] = {
         "tool_call_parser": "mistral",
         "chat_template": None,
         "reasoning_parser": None,
+        "always_reasoning_parser": False,
         "extra_args": ("--config-format", "hf", "--load-format", "safetensors", "--tokenizer-mode", "hf"),
+    },
+    "muse_glimmer": {
+        "gpu": "H200",
+        "tool_call_parser": "muse_glimmer",
+        "chat_template": "/app/muse-glimmer-reasoning-effort.jinja",
+        "reasoning_parser": "muse_glimmer",
+        "always_reasoning_parser": True,
+        "chat_template_kwargs_off": {"reasoning_effort": "low"},
+        "chat_template_kwargs_on": {"reasoning_effort": "high"},
+        "extra_args": (),
+    },
+    "gpt_oss": {
+        "gpu": "H200",
+        "tool_call_parser": "gpt_oss_text",
+        "chat_template": "/app/gpt-oss-harmony.jinja",
+        "reasoning_parser": "openai_gptoss",
+        "always_reasoning_parser": True,
+        "chat_template_kwargs_off": {"reasoning_effort": "low"},
+        "chat_template_kwargs_on": {"reasoning_effort": "high"},
+        "stop_tokens": ("<|call|>",),
+        "extra_args": (
+            "--tool-parser-plugin",
+            "/opt/gpt_oss_text_tool_parser.py",
+            "--reasoning-parser-plugin",
+            "/opt/gpt_oss_reasoning_parser.py",
+        ),
     },
 }
 
@@ -272,10 +310,32 @@ def _resolve_chat_template(path_spec: str) -> str:
     """Resolve container chat-template paths to the repository copy when running outside Modal."""
     if Path(path_spec).is_file():
         return path_spec
-    repo_candidate = Path(__file__).resolve().parents[2] / "jinja-templates" / "qwen3" / Path(path_spec).name
-    if repo_candidate.is_file():
-        return str(repo_candidate)
+    templates_root = Path(__file__).resolve().parents[2] / "jinja-templates"
+    fname = Path(path_spec).name
+    for subdir in ("qwen3", "muse-glimmer", "gpt-oss"):
+        repo_candidate = templates_root / subdir / fname
+        if repo_candidate.is_file():
+            return str(repo_candidate)
     return path_spec
+
+
+def build_chat_request_overrides(profile: str = "qwen3_5", enable_thinking: bool = False) -> dict[str, Any]:
+    """Return OpenAI ``/chat/completions`` request overrides (reasoning kwargs and stops) for a profile."""
+    if profile not in MODEL_PROFILES:
+        raise ValueError(
+            f"Unknown model profile {profile!r}. Supported: {sorted(MODEL_PROFILES)}"
+        )
+    spec = MODEL_PROFILES[profile]
+    overrides: dict[str, Any] = {}
+    if "chat_template_kwargs_off" in spec or "chat_template_kwargs_on" in spec:
+        key = "chat_template_kwargs_on" if enable_thinking else "chat_template_kwargs_off"
+        overrides["chat_template_kwargs"] = dict(spec.get(key) or {})
+    else:
+        overrides["chat_template_kwargs"] = {"enable_thinking": bool(enable_thinking)}
+    stop_tokens = spec.get("stop_tokens")
+    if stop_tokens:
+        overrides["stop"] = list(stop_tokens)
+    return overrides
 
 
 def build_vllm_cmd(
@@ -307,7 +367,7 @@ def build_vllm_cmd(
     ]
     if spec["chat_template"]:
         cmd.extend(["--chat-template", _resolve_chat_template(str(spec["chat_template"]))])
-    if enable_thinking and spec["reasoning_parser"]:
+    if spec["reasoning_parser"] and (enable_thinking or spec.get("always_reasoning_parser")):
         cmd.extend(["--reasoning-parser", str(spec["reasoning_parser"])])
     cmd.extend(str(arg) for arg in spec["extra_args"])
     cmd.extend(

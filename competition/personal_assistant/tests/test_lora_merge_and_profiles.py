@@ -1,0 +1,257 @@
+#!/usr/bin/env python3
+"""Unit tests for generalized MODEL_PROFILES, Inkling output parser, and Stage 1 SFT v4 configs."""
+
+from __future__ import annotations
+
+import io
+import json
+from pathlib import Path
+import re
+import tarfile
+import tempfile
+import unittest
+import urllib.error
+import urllib.request
+
+import yaml
+
+from competition.personal_assistant import hf_eval_all, hf_eval_inkling, hf_jobs_launch
+from competition.personal_assistant.lora_merge import (
+    MODEL_PROFILES,
+    build_chat_request_overrides,
+    build_vllm_cmd,
+)
+from competition.personal_assistant.modal_eval_inkling import parse_inkling_generation
+
+_REPO_ROOT = Path(__file__).resolve().parents[3]
+_CONFIGS_DIR = _REPO_ROOT / "competition" / "configs"
+
+_EXPECTED_SFT_V4_CONFIGS: tuple[str, ...] = (
+    "qwen3.5-4b-pa-sft-v4-lora.yaml",
+    "ministral3-14b-pa-sft-v4-lora.yaml",
+    "gemma4-26b-a4b-pa-sft-v4-lora.yaml",
+    "nemotron-3.5-lightning-pa-sft-v4-lora.yaml",
+    "muse-glimmer-30b-pa-sft-v4-lora.yaml",
+    "gpt-oss-20b-pa-sft-v4-lora.yaml",
+    "inkling2-mini-pa-sft-v4-lora.yaml",
+    "qwen3.5-2b-pa-sft-v4-lora.yaml",
+    "ministral3-3b-pa-sft-v4-lora.yaml",
+    "gemma4-e4b-pa-sft-v4-lora.yaml",
+)
+
+
+class ProfileAndConfigTests(unittest.TestCase):
+    def test_all_seven_profiles_build_valid_vllm_cmds_and_overrides(self) -> None:
+        expected = {"qwen3_5", "gemma4", "gemma4_dense", "nemotron_h", "ministral3", "muse_glimmer", "gpt_oss"}
+        self.assertEqual(set(MODEL_PROFILES), expected)
+
+        for profile in sorted(expected):
+            cmd_off = build_vllm_cmd("org/model", profile=profile, enable_thinking=False)
+            self.assertIn("--enable-auto-tool-choice", cmd_off)
+            self.assertIn("--tool-call-parser", cmd_off)
+
+            overrides_off = build_chat_request_overrides(profile, enable_thinking=False)
+            overrides_on = build_chat_request_overrides(profile, enable_thinking=True)
+
+            if profile == "muse_glimmer":
+                self.assertIn("--reasoning-parser", cmd_off)
+                self.assertIn("muse_glimmer", cmd_off)
+                self.assertEqual(overrides_off["chat_template_kwargs"], {"reasoning_effort": "low"})
+                self.assertEqual(overrides_on["chat_template_kwargs"], {"reasoning_effort": "high"})
+                tpl_idx = cmd_off.index("--chat-template") + 1
+                self.assertTrue(Path(cmd_off[tpl_idx]).is_file(), f"Missing resolved template: {cmd_off[tpl_idx]}")
+            elif profile == "gpt_oss":
+                self.assertIn("--reasoning-parser", cmd_off)
+                self.assertIn("openai_gptoss", cmd_off)
+                self.assertIn("/opt/gpt_oss_text_tool_parser.py", cmd_off)
+                self.assertIn("/opt/gpt_oss_reasoning_parser.py", cmd_off)
+                self.assertEqual(overrides_off["chat_template_kwargs"], {"reasoning_effort": "low"})
+                self.assertEqual(overrides_off["stop"], ["<|call|>"])
+                tpl_idx = cmd_off.index("--chat-template") + 1
+                self.assertTrue(Path(cmd_off[tpl_idx]).is_file(), f"Missing resolved template: {cmd_off[tpl_idx]}")
+            elif profile == "gemma4_dense":
+                self.assertEqual(MODEL_PROFILES[profile]["gpu"], "H100")
+                self.assertNotIn("--moe-backend", cmd_off)
+                self.assertNotIn("--reasoning-parser", cmd_off)
+                self.assertEqual(overrides_off["chat_template_kwargs"], {"enable_thinking": False})
+                cmd_on = build_vllm_cmd("org/model", profile=profile, enable_thinking=True)
+                self.assertIn("--reasoning-parser", cmd_on)
+            else:
+                self.assertEqual(overrides_off["chat_template_kwargs"], {"enable_thinking": False})
+                self.assertEqual(overrides_on["chat_template_kwargs"], {"enable_thinking": True})
+
+    def test_parse_inkling_generation_variants(self) -> None:
+        raw_single = (
+            '<|message_model|>calendar_list_events<|content_invoke_tool_json|>'
+            '{"name":"calendar_list_events","args":{"date":"2026-12-03"}}<|end_message|>'
+            '<|content_model_end_sampling|>'
+        )
+        content, tcs = parse_inkling_generation(raw_single)
+        self.assertEqual(content, "")
+        self.assertEqual(len(tcs), 1)
+        self.assertEqual(tcs[0]["function"]["name"], "calendar_list_events")
+        self.assertEqual(tcs[0]["function"]["arguments"], '{"date": "2026-12-03"}')
+
+        raw_multi = (
+            '<|message_model|>mail_search<|content_invoke_tool_json|>'
+            '{"name":"mail_search","args":{"query":"budget"}}<|end_message|>'
+            '<|message_model|>contacts_lookup<|content_invoke_tool_json|>'
+            '{"name":"contacts_lookup","args":{"name":"Noor"}}<|end_message|>'
+        )
+        content_m, tcs_m = parse_inkling_generation(raw_multi)
+        self.assertEqual(content_m, "")
+        self.assertEqual([t["function"]["name"] for t in tcs_m], ["mail_search", "contacts_lookup"])
+
+        raw_think_text = (
+            '<|message_model|><|content_thinking|>checking the date cleanly<|end_message|>'
+            '<|message_model|><|content_text|>Your meeting is at 2:00 PM.<|end_message|>'
+            '<|content_model_end_sampling|>trailing ignored tokens'
+        )
+        content_t, tcs_t = parse_inkling_generation(raw_think_text)
+        self.assertEqual(tcs_t, [])
+        self.assertEqual(content_t, "Your meeting is at 2:00 PM.")
+
+        raw_plain = "<|message_model|>Plain answer without content block tag"
+        content_p, tcs_p = parse_inkling_generation(raw_plain)
+        self.assertEqual(tcs_p, [])
+        self.assertEqual(content_p, "Plain answer without content block tag")
+
+    def test_all_ten_sft_v4_configs_are_valid_and_private(self) -> None:
+        for fname in _EXPECTED_SFT_V4_CONFIGS:
+            cfg_path = _CONFIGS_DIR / fname
+            self.assertTrue(cfg_path.is_file(), f"Missing config: {cfg_path}")
+            cfg = yaml.safe_load(cfg_path.read_text(encoding="utf-8"))
+            self.assertEqual(cfg["dataset"], ["bberenberg/personal-assistant-sft-v4"], fname)
+            self.assertEqual(cfg["conversation_field"], "messages", fname)
+            self.assertEqual(cfg["tools_field"], "tools", fname)
+            self.assertTrue(cfg["train_on_completions_only"], fname)
+            if fname == "gpt-oss-20b-pa-sft-v4-lora.yaml":
+                self.assertFalse(cfg["packing"], fname)
+                self.assertEqual(cfg["max_length"], 4096, fname)
+                self.assertEqual(cfg["attn_implementation"], "flex_attention", fname)
+                self.assertFalse(cfg["reset_sinks"], fname)
+                self.assertEqual(cfg["chat_template"], "jinja-templates/gpt-oss/gpt-oss-harmony-sft.jinja", fname)
+                tmpl_txt = (_REPO_ROOT / cfg["chat_template"]).read_text(encoding="utf-8")
+                self.assertIn('<|start|>assistant<|channel|>final<|message|>" + message.content + "<|return|>', tmpl_txt)
+                self.assertIn('<|start|>assistant<|channel|>final<|message|>" + message.content + "<|end|>', tmpl_txt)
+                try:
+                    import jinja2
+                except ImportError:
+                    jinja2 = None
+                if jinja2 is not None:
+                    env = jinja2.Environment()
+                    env.filters["tojson"] = json.dumps
+                    env.globals["strftime_now"] = lambda _fmt: "2026-12-03"
+                    rendered = env.from_string(tmpl_txt).render(
+                        messages=[
+                            {"role": "system", "content": "sys"},
+                            {"role": "user", "content": "hello"},
+                            {"role": "assistant", "content": "first"},
+                            {"role": "user", "content": "18*12?"},
+                            {"role": "assistant", "content": "216"},
+                        ],
+                        add_generation_prompt=False,
+                    )
+                    self.assertIn("<|start|>assistant<|channel|>final<|message|>first<|end|>", rendered)
+                    self.assertIn("<|start|>assistant<|channel|>final<|message|>216<|return|>", rendered)
+            else:
+                self.assertTrue(cfg["packing"], fname)
+                self.assertEqual(cfg["max_length"], 8192, fname)
+            if "max_steps" in cfg:
+                self.assertEqual(cfg["save_strategy"], "steps", fname)
+                self.assertEqual(int(cfg["max_steps"]) % int(cfg["save_steps"]), 0, fname)
+            self.assertTrue(cfg["push_to_hub"], fname)
+            self.assertTrue(cfg["hub_private_repo"], fname)
+            self.assertTrue(str(cfg["hub_model_id"]).startswith("bberenberg/"), fname)
+            if "chat_template" in cfg:
+                self.assertTrue((_REPO_ROOT / cfg["chat_template"]).is_file(), f"Missing template in {fname}")
+            if isinstance(cfg.get("lora_target_modules"), str):
+                re.compile(cfg["lora_target_modules"])
+
+    def test_hf_jobs_credit_guard_and_redaction(self) -> None:
+        ok_payload = json.dumps(
+            {
+                "billingMode": "prepaid",
+                "balanceUsd": 42.5,
+                "balances": [{"grantId": "secret-coupon-123", "amountUsd": 42.5}],
+            }
+        ).encode("utf-8")
+        info = hf_jobs_launch.check_hf_credits("hf_test", min_usd=8.0, fetcher=lambda _req, _t: ok_payload)
+        self.assertEqual(info["billing_mode"], "prepaid")
+        self.assertEqual(info["balance_usd"], 42.5)
+        self.assertEqual(info["grant_count"], 1)
+        self.assertNotIn("secret-coupon", json.dumps(info))
+
+        low_payload = json.dumps({"billingMode": "prepaid", "balanceUsd": 7.99, "balances": []}).encode("utf-8")
+        with self.assertRaises(RuntimeError):
+            hf_jobs_launch.check_hf_credits("hf_test", min_usd=8.0, fetcher=lambda _req, _t: low_payload)
+
+        wrong_mode = json.dumps({"billingMode": "postpaid", "balanceUsd": 100.0}).encode("utf-8")
+        with self.assertRaises(RuntimeError):
+            hf_jobs_launch.check_hf_credits("hf_test", min_usd=8.0, fetcher=lambda _req, _t: wrong_mode)
+
+        def _http_err(_req: urllib.request.Request, _t: float) -> bytes:
+            raise urllib.error.HTTPError(hf_jobs_launch.HF_CREDITS_URL, 401, "Unauthorized", {}, io.BytesIO(b""))
+
+        with self.assertRaises(RuntimeError):
+            hf_jobs_launch.check_hf_credits("hf_test", min_usd=8.0, fetcher=_http_err)
+
+    def test_hf_jobs_image_cmd_and_bundle_helpers(self) -> None:
+        self.assertEqual(hf_jobs_launch.resolve_sft_image("rtx-pro-6000"), hf_jobs_launch.BLACKWELL_IMAGE)
+        self.assertEqual(hf_jobs_launch.resolve_sft_image("h200"), hf_jobs_launch.HOPPER_IMAGE)
+
+        sft_no_out = hf_jobs_launch._sft_inner_script("competition/configs/qwen3.5-4b-pa-sft-v4-lora.yaml", "", [])
+        self.assertNotIn("--output_dir", sft_no_out)
+        self.assertIn("exec python3 -u scripts/training/sft.py", sft_no_out)
+
+        sft_with_out = hf_jobs_launch._sft_inner_script(
+            "competition/configs/qwen3.5-4b-pa-sft-v4-lora.yaml", "run1", ["--max_steps=10"]
+        )
+        self.assertIn("--output_dir=/outputs/run1", sft_with_out)
+        self.assertIn("--max_steps=10", sft_with_out)
+
+        cmd = hf_jobs_launch.build_hf_job_cli_cmd(
+            name="job-1",
+            flavor="h200",
+            timeout="4h",
+            image=hf_jobs_launch.HOPPER_IMAGE,
+            inner_script="echo ok",
+            env={"PYTHONUNBUFFERED": "1"},
+            secret_names=("HF_TOKEN", "WHITECIRCLE_API_KEY"),
+        )
+        self.assertIn("hf://buckets/bberenberg/halo-runs:/outputs", cmd)
+        self.assertIn("hf://buckets/bberenberg/jobs-artifacts:/job-bundle:ro", cmd)
+        self.assertNotIn("hf_secret_value", " ".join(cmd))
+
+        with tempfile.TemporaryDirectory() as tmp:
+            fake_root = Path(tmp) / "repo"
+            (fake_root / "competition" / "sub").mkdir(parents=True)
+            (fake_root / "halo").mkdir()
+            (fake_root / "halo" / "mod.py").write_text("x = 1\n", encoding="utf-8")
+            (fake_root / "competition" / ".env").write_text("HF_TOKEN=secret\n", encoding="utf-8")
+            (fake_root / "competition" / "sub" / "ok.pyc").write_bytes(b"pyc")
+            tar_p = Path(tmp) / "out.tar.gz"
+            stats = hf_jobs_launch.build_checkout_tarball(fake_root, tar_p)
+            self.assertEqual(stats["files"], 1)
+            with tarfile.open(tar_p, "r:gz") as tf:
+                self.assertEqual(tf.getnames(), ["halo/mod.py"])
+
+    def test_modal_free_evaluators_parse_args_and_inkling(self) -> None:
+        args_vllm = hf_eval_all.parse_args(
+            ["--model-id", "Qwen/Qwen3.5-2B", "--run-prefix", "q2b", "--run-pa720", "--run-ood160", "--run-external"]
+        )
+        self.assertTrue(args_vllm.run_pa720)
+        self.assertTrue(args_vllm.run_ood160)
+        self.assertTrue(args_vllm.run_external)
+        self.assertEqual(args_vllm.ood_dataset_repo, "bberenberg/personal-assistant-ood-v1")
+
+        args_ink = hf_eval_inkling.parse_args(["--run-prefix", "ink", "--run-pa720", "--run-ood160"])
+        self.assertTrue(args_ink.run_pa720)
+        self.assertTrue(args_ink.run_ood160)
+        self.assertEqual(args_ink.ood_dataset_repo, "bberenberg/personal-assistant-ood-v1")
+        content, tcs = hf_eval_inkling.parse_inkling_generation("<|message_model|><|content_text|>OK<|end_message|>")
+        self.assertEqual((content, tcs), ("OK", []))
+
+
+if __name__ == "__main__":
+    unittest.main()
