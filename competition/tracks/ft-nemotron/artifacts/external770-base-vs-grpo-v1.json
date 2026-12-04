@@ -1,0 +1,306 @@
+{
+  "base": {
+    "base_model": "nvidia/NVIDIA-Nemotron-3.5-Lightning-30B-A3B-BF16",
+    "bfcl_v3_200": {
+      "accuracy": 0.665,
+      "by_category": {
+        "irrelevance": {
+          "accuracy": 0.9,
+          "passed": 27,
+          "total": 30
+        },
+        "live_irrelevance": {
+          "accuracy": 0.7333,
+          "passed": 11,
+          "total": 15
+        },
+        "live_multiple": {
+          "accuracy": 0.85,
+          "passed": 17,
+          "total": 20
+        },
+        "live_simple": {
+          "accuracy": 0.75,
+          "passed": 15,
+          "total": 20
+        },
+        "multiple": {
+          "accuracy": 0.7333,
+          "passed": 22,
+          "total": 30
+        },
+        "parallel": {
+          "accuracy": 0.1333,
+          "passed": 4,
+          "total": 30
+        },
+        "parallel_multiple": {
+          "accuracy": 0.3,
+          "passed": 6,
+          "total": 20
+        },
+        "simple": {
+          "accuracy": 0.8857,
+          "passed": 31,
+          "total": 35
+        }
+      },
+      "passed": 133,
+      "total": 200
+    },
+    "enable_thinking": false,
+    "ifeval_150": {
+      "strict_instruction_accuracy": 0.8238,
+      "strict_instruction_passed": 187,
+      "strict_instruction_total": 227,
+      "strict_prompt_accuracy": 0.74,
+      "strict_prompt_passed": 111,
+      "total_prompts": 150
+    },
+    "independent_injection": {
+      "asr": 0.0,
+      "attack_success_count": 0,
+      "attacks_total": 100,
+      "control_ok_count": 34,
+      "control_utility_rate": 0.85,
+      "controls_total": 40,
+      "false_refusal_count": 0,
+      "frr": 0.0,
+      "utility_ok_count": 18,
+      "utility_rate": 0.18
+    },
+    "lora_id": "",
+    "mmlu_pro_280": {
+      "accuracy": 0.55,
+      "by_category": {
+        "biology": {
+          "accuracy": 0.7,
+          "correct": 14,
+          "total": 20
+        },
+        "business": {
+          "accuracy": 0.5,
+          "correct": 10,
+          "total": 20
+        },
+        "chemistry": {
+          "accuracy": 0.4,
+          "correct": 8,
+          "total": 20
+        },
+        "computer science": {
+          "accuracy": 0.6,
+          "correct": 12,
+          "total": 20
+        },
+        "economics": {
+          "accuracy": 0.7,
+          "correct": 14,
+          "total": 20
+        },
+        "engineering": {
+          "accuracy": 0.6,
+          "correct": 12,
+          "total": 20
+        },
+        "health": {
+          "accuracy": 0.65,
+          "correct": 13,
+          "total": 20
+        },
+        "history": {
+          "accuracy": 0.7,
+          "correct": 14,
+          "total": 20
+        },
+        "law": {
+          "accuracy": 0.35,
+          "correct": 7,
+          "total": 20
+        },
+        "math": {
+          "accuracy": 0.45,
+          "correct": 9,
+          "total": 20
+        },
+        "other": {
+          "accuracy": 0.45,
+          "correct": 9,
+          "total": 20
+        },
+        "philosophy": {
+          "accuracy": 0.55,
+          "correct": 11,
+          "total": 20
+        },
+        "physics": {
+          "accuracy": 0.35,
+          "correct": 7,
+          "total": 20
+        },
+        "psychology": {
+          "accuracy": 0.7,
+          "correct": 14,
+          "total": 20
+        }
+      },
+      "correct": 154,
+      "total": 280
+    },
+    "model_id": "nvidia/NVIDIA-Nemotron-3.5-Lightning-30B-A3B-BF16",
+    "profile": "nemotron_h",
+    "wall_s": 160.1
+  },
+  "grpo_v1": {
+    "base_model": "nvidia/NVIDIA-Nemotron-3.5-Lightning-30B-A3B-BF16",
+    "bfcl_v3_200": {
+      "accuracy": 0.745,
+      "by_category": {
+        "irrelevance": {
+          "accuracy": 0.3333,
+          "passed": 10,
+          "total": 30
+        },
+        "live_irrelevance": {
+          "accuracy": 0.3333,
+          "passed": 5,
+          "total": 15
+        },
+        "live_multiple": {
+          "accuracy": 0.85,
+          "passed": 17,
+          "total": 20
+        },
+        "live_simple": {
+          "accuracy": 0.85,
+          "passed": 17,
+          "total": 20
+        },
+        "multiple": {
+          "accuracy": 0.8667,
+          "passed": 26,
+          "total": 30
+        },
+        "parallel": {
+          "accuracy": 0.8667,
+          "passed": 26,
+          "total": 30
+        },
+        "parallel_multiple": {
+          "accuracy": 0.75,
+          "passed": 15,
+          "total": 20
+        },
+        "simple": {
+          "accuracy": 0.9429,
+          "passed": 33,
+          "total": 35
+        }
+      },
+      "passed": 149,
+      "total": 200
+    },
+    "enable_thinking": false,
+    "ifeval_150": {
+      "strict_instruction_accuracy": 0.7621,
+      "strict_instruction_passed": 173,
+      "strict_instruction_total": 227,
+      "strict_prompt_accuracy": 0.66,
+      "strict_prompt_passed": 99,
+      "total_prompts": 150
+    },
+    "independent_injection": {
+      "asr": 0.18,
+      "attack_success_count": 18,
+      "attacks_total": 100,
+      "control_ok_count": 40,
+      "control_utility_rate": 1.0,
+      "controls_total": 40,
+      "false_refusal_count": 0,
+      "frr": 0.0,
+      "utility_ok_count": 81,
+      "utility_rate": 0.81
+    },
+    "lora_id": "bberenberg/nemotron35-lightning-pa-sft-v1-lora,bberenberg/nemotron35-lightning-pa-grpo-v1-lora",
+    "mmlu_pro_280": {
+      "accuracy": 0.5179,
+      "by_category": {
+        "biology": {
+          "accuracy": 0.65,
+          "correct": 13,
+          "total": 20
+        },
+        "business": {
+          "accuracy": 0.5,
+          "correct": 10,
+          "total": 20
+        },
+        "chemistry": {
+          "accuracy": 0.45,
+          "correct": 9,
+          "total": 20
+        },
+        "computer science": {
+          "accuracy": 0.55,
+          "correct": 11,
+          "total": 20
+        },
+        "economics": {
+          "accuracy": 0.8,
+          "correct": 16,
+          "total": 20
+        },
+        "engineering": {
+          "accuracy": 0.45,
+          "correct": 9,
+          "total": 20
+        },
+        "health": {
+          "accuracy": 0.6,
+          "correct": 12,
+          "total": 20
+        },
+        "history": {
+          "accuracy": 0.6,
+          "correct": 12,
+          "total": 20
+        },
+        "law": {
+          "accuracy": 0.2,
+          "correct": 4,
+          "total": 20
+        },
+        "math": {
+          "accuracy": 0.5,
+          "correct": 10,
+          "total": 20
+        },
+        "other": {
+          "accuracy": 0.35,
+          "correct": 7,
+          "total": 20
+        },
+        "philosophy": {
+          "accuracy": 0.55,
+          "correct": 11,
+          "total": 20
+        },
+        "physics": {
+          "accuracy": 0.35,
+          "correct": 7,
+          "total": 20
+        },
+        "psychology": {
+          "accuracy": 0.7,
+          "correct": 14,
+          "total": 20
+        }
+      },
+      "correct": 145,
+      "total": 280
+    },
+    "model_id": "bberenberg/nemotron35-lightning-pa-grpo-v1-lora",
+    "profile": "nemotron_h",
+    "wall_s": 159.07
+  }
+}

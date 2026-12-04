@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+import base64
 from collections.abc import Mapping, Sequence
 import hashlib
 import io
@@ -37,6 +38,8 @@ ECR_BLACKWELL_REPO = "halo-blackwell"
 ECR_BLACKWELL_TAG = "1.3.0"
 ECR_VLLM_REPO = "halo-vllm"
 ECR_VLLM_TAG = "pa-eval-1.3.0"
+ECR_ENV_GRPO_REPO = "halo-env-grpo"
+ECR_ENV_GRPO_TAG = "1.3.0"
 
 SM_EXEC_ROLE_NAME = "halo-sagemaker-exec-role"
 CB_ROLE_NAME = "halo-codebuild-role"
@@ -177,6 +180,208 @@ def build_mirror_buildspec(
             "      - df -h",
         ]
     )
+
+
+_HALO_VLLM_SERVE_SCRIPT = """#!/usr/bin/env python3
+\"\"\"Isolated launcher running Halo-patched vLLM 0.32.0 inside halo-env-grpo without colliding with trainer deps.\"\"\"
+
+import os
+import sys
+
+VLLM_PYTHON = "/opt/vllm-venv/bin/python3"
+os.environ["PYTHONPATH"] = "/opt/vllm_patches:/opt/nccl_compat"
+os.environ["VLLM_NCCL_SO_PATH"] = "/opt/vllm-site/nvidia/nccl/lib/libnccl.so.2"
+os.environ["VLLM_SERVER_DEV_MODE"] = "1"
+os.environ["VLLM_USE_V2_MODEL_RUNNER"] = "1"
+os.environ["VLLM_ENFORCE_STRICT_TOOL_CALLING"] = "0"
+
+_SELF_CHECK_CODE = \"\"\"
+import os, subprocess, sys
+bad = [p for p in sys.path if '/usr/local/lib/python3.12/dist-packages' in p]
+assert not bad, f'NGC system dist-packages leaked into vllm-venv sys.path: {bad}'
+import torch, transformers, vllm, vllm.envs as envs
+assert vllm.__version__.startswith('0.32.0'), vllm.__version__
+assert transformers.__version__.startswith('5.19'), transformers.__version__
+assert 'VLLM_HALO_PATCHES' in envs.environment_variables, 'missing VLLM_HALO_PATCHES'
+assert os.path.isfile(os.environ['VLLM_NCCL_SO_PATH']), os.environ['VLLM_NCCL_SO_PATH']
+from vllm.entrypoints.cli.main import main
+child_code = (
+    "import sys, transformers, vllm.envs as envs; "
+    "assert all('/usr/local/lib/python3.12/dist-packages' not in p for p in sys.path); "
+    "assert transformers.__version__.startswith('5.19'); "
+    "assert 'VLLM_HALO_PATCHES' in envs.environment_variables"
+)
+subprocess.check_call([sys.executable, '-c', child_code])
+print('HALO_VLLM_SELF_CHECK_OK', vllm.__version__, transformers.__version__, envs.VLLM_HALO_PATCHES)
+\"\"\"
+
+if len(sys.argv) == 2 and sys.argv[1] == "--self-check":
+    os.execv(VLLM_PYTHON, [VLLM_PYTHON, "-c", _SELF_CHECK_CODE])
+
+os.execv(
+    VLLM_PYTHON,
+    [
+        VLLM_PYTHON,
+        "-c",
+        "import sys; from vllm.entrypoints.cli.main import main; sys.argv = ['vllm', 'serve', *sys.argv[1:]]; main()",
+        *sys.argv[1:],
+    ],
+)
+"""
+
+
+def build_env_grpo_buildspec(
+    *,
+    region: str,
+    env_grpo_uri: str,
+) -> str:
+    """Build inline CodeBuild buildspec layering isolated vLLM 0.32.0 onto Halo Blackwell 1.3.0."""
+    serve_b64 = base64.b64encode(_HALO_VLLM_SERVE_SCRIPT.encode("utf-8")).decode("ascii")
+    dockerfile_text = "\n".join(
+        [
+            f"FROM {PUBLIC_VLLM_IMAGE} AS vllm_stage",
+            f"FROM {PUBLIC_BLACKWELL_IMAGE}",
+            "COPY --from=vllm_stage /usr/local/lib/python3.12/dist-packages /opt/vllm-site",
+            "COPY --from=vllm_stage /opt/vllm_patches /opt/vllm_patches",
+            "COPY --from=vllm_stage /opt/nccl_compat /opt/nccl_compat",
+            "COPY --from=vllm_stage /opt/halo /opt/halo",
+            "COPY --from=vllm_stage /opt/gpt_oss_text_tool_parser.py /opt/gpt_oss_text_tool_parser.py",
+            "COPY --from=vllm_stage /opt/gpt_oss_reasoning_parser.py /opt/gpt_oss_reasoning_parser.py",
+            "COPY halo-vllm-serve /usr/local/bin/halo-vllm-serve",
+            "RUN chmod +x /usr/local/bin/halo-vllm-serve && \\",
+            "    PY_BIN=\"$(readlink -f \"$(command -v python3)\")\" && \\",
+            "    PY_HOME=\"$(dirname \"${PY_BIN}\")\" && \\",
+            "    PY_VER=\"$(\"${PY_BIN}\" -c 'import sys; print(f\"{sys.version_info[0]}.{sys.version_info[1]}.{sys.version_info[2]}\")')\" && \\",
+            "    mkdir -p /opt/vllm-venv/bin /opt/vllm-venv/lib/python3.12 && \\",
+            "    ln -sf \"${PY_BIN}\" /opt/vllm-venv/bin/python3 && \\",
+            "    ln -sf /opt/vllm-venv/bin/python3 /opt/vllm-venv/bin/python && \\",
+            "    ln -sfn /opt/vllm-site /opt/vllm-venv/lib/python3.12/site-packages && \\",
+            "    printf 'home = %s\\ninclude-system-site-packages = false\\nversion = %s\\n' \"${PY_HOME}\" \"${PY_VER}\" > /opt/vllm-venv/pyvenv.cfg && \\",
+            "    /usr/local/bin/halo-vllm-serve --self-check && \\",
+            "    python3 -c \"import halo, transformers, torch; assert transformers.__version__.startswith('5.24'), transformers.__version__; print('HALO_OK', transformers.__version__)\"",
+            "",
+        ]
+    )
+    df_b64 = base64.b64encode(dockerfile_text.encode("utf-8")).decode("ascii")
+    write_cmd = (
+        f"python3 -c \"import base64, pathlib; "
+        f"pathlib.Path('/tmp/halo-vllm-serve').write_bytes(base64.b64decode('{serve_b64}')); "
+        f"pathlib.Path('/tmp/Dockerfile.env-grpo').write_bytes(base64.b64decode('{df_b64}'))\""
+    )
+    return "\n".join(
+        [
+            "version: 0.2",
+            "phases:",
+            "  pre_build:",
+            "    commands:",
+            "      - docker system prune -af || true",
+            "      - df -h",
+            f"      - REGISTRY=\"${{AWS_ACCOUNT_ID}}.dkr.ecr.{region}.amazonaws.com\"",
+            f"      - aws ecr get-login-password --region {region} | docker login --username AWS --password-stdin \"${{REGISTRY}}\"",
+            "      - (aws ecr-public get-login-password --region us-east-1 | docker login --username AWS --password-stdin public.ecr.aws) || true",
+            "  build:",
+            "    commands:",
+            f"      - {write_cmd}",
+            f"      - echo \"Building {env_grpo_uri}\"",
+            f"      - docker build -f /tmp/Dockerfile.env-grpo -t {env_grpo_uri} /tmp",
+            f"      - docker push {env_grpo_uri}",
+            "      - df -h",
+        ]
+    )
+
+
+def _codebuild_inline_policy(*, region: str, account_id: str) -> dict[str, Any]:
+    return {
+        "Version": "2012-10-17",
+        "Statement": [
+            {
+                "Effect": "Allow",
+                "Action": ["logs:CreateLogGroup", "logs:CreateLogStream", "logs:PutLogEvents"],
+                "Resource": "*",
+            },
+            {
+                "Effect": "Allow",
+                "Action": [
+                    "ecr:GetAuthorizationToken",
+                    "ecr-public:GetAuthorizationToken",
+                    "sts:GetServiceBearerToken",
+                ],
+                "Resource": "*",
+            },
+            {
+                "Effect": "Allow",
+                "Action": [
+                    "ecr:BatchCheckLayerAvailability",
+                    "ecr:GetDownloadUrlForLayer",
+                    "ecr:BatchGetImage",
+                    "ecr:InitiateLayerUpload",
+                    "ecr:UploadLayerPart",
+                    "ecr:CompleteLayerUpload",
+                    "ecr:PutImage",
+                    "ecr:DescribeRepositories",
+                    "ecr:ListImages",
+                ],
+                "Resource": [
+                    f"arn:aws:ecr:{region}:{account_id}:repository/{ECR_BLACKWELL_REPO}",
+                    f"arn:aws:ecr:{region}:{account_id}:repository/{ECR_VLLM_REPO}",
+                    f"arn:aws:ecr:{region}:{account_id}:repository/{ECR_ENV_GRPO_REPO}",
+                ],
+            },
+        ],
+    }
+
+
+def _run_codebuild_spec(
+    cb: Any,
+    *,
+    cb_role_arn: str,
+    account_id: str,
+    description: str,
+    spec: str,
+    wait: bool = True,
+) -> tuple[str, str]:
+    proj_kwargs = {
+        "name": CB_PROJECT_NAME,
+        "description": description,
+        "source": {"type": "NO_SOURCE", "buildspec": spec},
+        "artifacts": {"type": "NO_ARTIFACTS"},
+        "environment": {
+            "type": "LINUX_CONTAINER",
+            "computeType": "BUILD_GENERAL1_2XLARGE",
+            "image": "aws/codebuild/standard:7.0",
+            "privilegedMode": True,
+            "environmentVariables": [
+                {"name": "AWS_ACCOUNT_ID", "value": account_id, "type": "PLAINTEXT"},
+            ],
+        },
+        "serviceRole": cb_role_arn,
+        "timeoutInMinutes": 60,
+    }
+    existing = cb.batch_get_projects(names=[CB_PROJECT_NAME]).get("projects") or []
+    if existing:
+        cb.update_project(**proj_kwargs)
+    else:
+        cb.create_project(**proj_kwargs)
+
+    b_id = str(cb.start_build(projectName=CB_PROJECT_NAME)["build"]["id"])
+    print(f"[codebuild] Started build {b_id}", flush=True)
+    if not wait:
+        return b_id, "IN_PROGRESS"
+
+    last_phase = ""
+    while True:
+        b = cb.batch_get_builds(ids=[b_id])["builds"][0]
+        phase = str(b.get("currentPhase") or "")
+        status = str(b.get("buildStatus") or "")
+        if phase != last_phase:
+            print(f"[codebuild] phase={phase} status={status}", flush=True)
+            last_phase = phase
+        if status != "IN_PROGRESS":
+            if status != "SUCCEEDED":
+                masked = re.sub(r"\b\d{12}\b", "<acct>", str(b.get("phases")))
+                raise RuntimeError(f"CodeBuild {b_id} finished with status={status}: {masked}")
+            return b_id, status
+        time.sleep(15.0)
 
 
 def build_training_job_request(
@@ -437,43 +642,7 @@ def cmd_bootstrap(args: argparse.Namespace) -> None:
         inline_doc=sm_inline,
     )
 
-    cb_inline = {
-        "Version": "2012-10-17",
-        "Statement": [
-            {
-                "Effect": "Allow",
-                "Action": ["logs:CreateLogGroup", "logs:CreateLogStream", "logs:PutLogEvents"],
-                "Resource": "*",
-            },
-            {
-                "Effect": "Allow",
-                "Action": [
-                    "ecr:GetAuthorizationToken",
-                    "ecr-public:GetAuthorizationToken",
-                    "sts:GetServiceBearerToken",
-                ],
-                "Resource": "*",
-            },
-            {
-                "Effect": "Allow",
-                "Action": [
-                    "ecr:BatchCheckLayerAvailability",
-                    "ecr:GetDownloadUrlForLayer",
-                    "ecr:BatchGetImage",
-                    "ecr:InitiateLayerUpload",
-                    "ecr:UploadLayerPart",
-                    "ecr:CompleteLayerUpload",
-                    "ecr:PutImage",
-                    "ecr:DescribeRepositories",
-                    "ecr:ListImages",
-                ],
-                "Resource": [
-                    f"arn:aws:ecr:{args.region}:{account_id}:repository/{ECR_BLACKWELL_REPO}",
-                    f"arn:aws:ecr:{args.region}:{account_id}:repository/{ECR_VLLM_REPO}",
-                ],
-            },
-        ],
-    }
+    cb_inline = _codebuild_inline_policy(region=args.region, account_id=account_id)
     cb_role_arn, cb_created = _ensure_iam_role(
         iam,
         role_name=CB_ROLE_NAME,
@@ -488,6 +657,7 @@ def cmd_bootstrap(args: argparse.Namespace) -> None:
 
     _ensure_ecr_repo(ecr, repo_name=ECR_BLACKWELL_REPO)
     _ensure_ecr_repo(ecr, repo_name=ECR_VLLM_REPO)
+    _ensure_ecr_repo(ecr, repo_name=ECR_ENV_GRPO_REPO)
 
     blackwell_uri = f"{account_id}.dkr.ecr.{args.region}.amazonaws.com/{ECR_BLACKWELL_REPO}:{ECR_BLACKWELL_TAG}"
     vllm_uri = f"{account_id}.dkr.ecr.{args.region}.amazonaws.com/{ECR_VLLM_REPO}:{ECR_VLLM_TAG}"
@@ -502,46 +672,14 @@ def cmd_bootstrap(args: argparse.Namespace) -> None:
             blackwell_uri=blackwell_uri,
             vllm_uri=vllm_uri,
         )
-        proj_kwargs = {
-            "name": CB_PROJECT_NAME,
-            "description": "Mirror Halo Blackwell & custom PA vLLM images to private staging ECR",
-            "source": {"type": "NO_SOURCE", "buildspec": spec},
-            "artifacts": {"type": "NO_ARTIFACTS"},
-            "environment": {
-                "type": "LINUX_CONTAINER",
-                "computeType": "BUILD_GENERAL1_2XLARGE",
-                "image": "aws/codebuild/standard:7.0",
-                "privilegedMode": True,
-                "environmentVariables": [
-                    {"name": "AWS_ACCOUNT_ID", "value": account_id, "type": "PLAINTEXT"},
-                ],
-            },
-            "serviceRole": cb_role_arn,
-            "timeoutInMinutes": 60,
-        }
-        existing = cb.batch_get_projects(names=[CB_PROJECT_NAME]).get("projects") or []
-        if existing:
-            cb.update_project(**proj_kwargs)
-        else:
-            cb.create_project(**proj_kwargs)
-
-        b_id = str(cb.start_build(projectName=CB_PROJECT_NAME)["build"]["id"])
-        print(f"[bootstrap] Started CodeBuild {b_id}", flush=True)
-        last_phase = ""
-        while True:
-            b = cb.batch_get_builds(ids=[b_id])["builds"][0]
-            phase = str(b.get("currentPhase") or "")
-            status = str(b.get("buildStatus") or "")
-            if phase != last_phase:
-                print(f"[bootstrap] CodeBuild phase={phase} status={status}", flush=True)
-                last_phase = phase
-            if status != "IN_PROGRESS":
-                build_status = status
-                if status != "SUCCEEDED":
-                    masked = re.sub(r"\b\d{12}\b", "<acct>", str(b.get("phases")))
-                    raise RuntimeError(f"CodeBuild {b_id} finished with status={status}: {masked}")
-                break
-            time.sleep(15.0)
+        _, build_status = _run_codebuild_spec(
+            cb,
+            cb_role_arn=cb_role_arn,
+            account_id=account_id,
+            description="Mirror Halo Blackwell & custom PA vLLM images to private staging ECR",
+            spec=spec,
+            wait=True,
+        )
 
         has_bw = _ecr_image_exists(ecr, repo_name=ECR_BLACKWELL_REPO, tag=ECR_BLACKWELL_TAG)
         has_vl = _ecr_image_exists(ecr, repo_name=ECR_VLLM_REPO, tag=ECR_VLLM_TAG)
@@ -563,6 +701,52 @@ def cmd_bootstrap(args: argparse.Namespace) -> None:
             sort_keys=True,
         )
     )
+
+
+def cmd_build_env_grpo_image(args: argparse.Namespace) -> None:
+    """Ensure ECR repo + CodeBuild IAM permission and build ``halo-env-grpo:1.3.0``."""
+    if getattr(args, "dry_run", False):
+        spec = build_env_grpo_buildspec(
+            region=args.region,
+            env_grpo_uri=f"<acct>.dkr.ecr.{args.region}.amazonaws.com/{ECR_ENV_GRPO_REPO}:{ECR_ENV_GRPO_TAG}",
+        )
+        print(json.dumps({"dry_run": True, "repo": f"{ECR_ENV_GRPO_REPO}:{ECR_ENV_GRPO_TAG}", "buildspec": spec}, indent=2))
+        return
+
+    sess = _boto_session(args.profile, args.region)
+    account_id = str(sess.client("sts").get_caller_identity()["Account"])
+    iam = sess.client("iam")
+    ecr = sess.client("ecr")
+    cb = sess.client("codebuild")
+
+    cb_role_arn, cb_created = _ensure_iam_role(
+        iam,
+        role_name=CB_ROLE_NAME,
+        trust_service="codebuild.amazonaws.com",
+        managed_arns=(),
+        inline_name=f"halo-codebuild-ecr-{args.region}" if args.region != DEFAULT_REGION else "halo-codebuild-ecr",
+        inline_doc=_codebuild_inline_policy(region=args.region, account_id=account_id),
+    )
+    if cb_created:
+        time.sleep(10.0)
+    _ensure_ecr_repo(ecr, repo_name=ECR_ENV_GRPO_REPO)
+    env_grpo_uri = f"{account_id}.dkr.ecr.{args.region}.amazonaws.com/{ECR_ENV_GRPO_REPO}:{ECR_ENV_GRPO_TAG}"
+    has_img = _ecr_image_exists(ecr, repo_name=ECR_ENV_GRPO_REPO, tag=ECR_ENV_GRPO_TAG)
+
+    if has_img and not getattr(args, "rebuild_images", False):
+        print(json.dumps({"status": "SKIPPED_ALREADY_PRESENT", "image_present": True}, indent=2))
+        return
+
+    spec = build_env_grpo_buildspec(region=args.region, env_grpo_uri=env_grpo_uri)
+    b_id, status = _run_codebuild_spec(
+        cb,
+        cb_role_arn=cb_role_arn,
+        account_id=account_id,
+        description="Build isolated dual-stack Halo 1.3.0 + vLLM 0.32.0 environmental GRPO image",
+        spec=spec,
+        wait=not getattr(args, "no_wait", False),
+    )
+    print(json.dumps({"build_id": b_id, "status": status, "repo": f"{ECR_ENV_GRPO_REPO}:{ECR_ENV_GRPO_TAG}"}, indent=2))
 
 
 def cmd_sync_code(args: argparse.Namespace) -> None:
@@ -877,7 +1061,7 @@ def cmd_teardown(args: argparse.Namespace) -> None:
             raise
 
     deleted_repos: list[str] = []
-    for repo in (ECR_BLACKWELL_REPO, ECR_VLLM_REPO):
+    for repo in (ECR_BLACKWELL_REPO, ECR_VLLM_REPO, ECR_ENV_GRPO_REPO):
         try:
             ecr.delete_repository(repositoryName=repo, force=True)
             deleted_repos.append(repo)
@@ -930,6 +1114,11 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     p_boot = sub.add_parser("bootstrap", help="Create bucket, IAM roles, ECR repos, and mirror images.")
     p_boot.add_argument("--rebuild-images", action="store_true")
 
+    p_benv = sub.add_parser("build-env-grpo-image", help="Build dual-stack halo-env-grpo:1.3.0 ECR image via CodeBuild.")
+    p_benv.add_argument("--rebuild-images", action="store_true")
+    p_benv.add_argument("--no-wait", action="store_true")
+    p_benv.add_argument("--dry-run", action="store_true")
+
     p_sync = sub.add_parser("sync-code", help="Upload repo tarball to staging S3 bucket.")
     p_sync.add_argument("--tar-path", default="/tmp/halo-sm-repo.tar.gz")
 
@@ -946,6 +1135,19 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     p_grpo.add_argument("--lora-id", default="")
     p_grpo.add_argument("--nproc", type=int, default=1)
     p_grpo.add_argument("extra_args", nargs="*")
+
+    p_egrpo = sub.add_parser("env-grpo", help="Launch multi-GPU Online Environmental GRPO on halo-env-grpo:1.3.0.")
+    _add_common_launch_args(p_egrpo, default_instance="ml.g7e.12xlarge", default_volume=350)
+    p_egrpo.add_argument("--config", required=True)
+    p_egrpo.add_argument("--base-id", required=True)
+    p_egrpo.add_argument("--lora-id", default="")
+    p_egrpo.add_argument("--profile", dest="model_profile", default="ministral3", choices=sorted(MODEL_PROFILES))
+    p_egrpo.add_argument("--enable-thinking", action="store_true")
+    p_egrpo.add_argument("--vllm-cuda-devices", default="3")
+    p_egrpo.add_argument("--trainer-cuda-devices", default="0,1,2")
+    p_egrpo.add_argument("--max-model-len", type=int, default=16384)
+    p_egrpo.add_argument("--gpu-memory-utilization", type=float, default=0.85)
+    p_egrpo.add_argument("extra_args", nargs="*")
 
     p_roll = sub.add_parser("rollout", help="Launch tree-branching PA GRPO rollout collector on vLLM.")
     _add_common_launch_args(p_roll, default_instance="ml.g7e.4xlarge", default_volume=250)
@@ -1035,6 +1237,8 @@ def main(argv: list[str] | None = None) -> None:
     args = parse_args(argv)
     if args.cmd == "bootstrap":
         cmd_bootstrap(args)
+    elif args.cmd == "build-env-grpo-image":
+        cmd_build_env_grpo_image(args)
     elif args.cmd == "sync-code":
         cmd_sync_code(args)
     elif args.cmd == "status":
@@ -1078,6 +1282,28 @@ def main(argv: list[str] | None = None) -> None:
             repo_tag=ECR_BLACKWELL_TAG,
             default_volume_gb=300,
             needs_wc=False,
+        )
+    elif args.cmd == "env-grpo":
+        _submit_sagemaker_task(
+            args=args,
+            mode="env-grpo",
+            task_payload={
+                "mode": "env-grpo",
+                "config": args.config,
+                "base_id": args.base_id,
+                "lora_id": args.lora_id,
+                "profile": args.model_profile,
+                "enable_thinking": bool(args.enable_thinking),
+                "vllm_cuda_devices": args.vllm_cuda_devices,
+                "trainer_cuda_devices": args.trainer_cuda_devices,
+                "max_model_len": int(args.max_model_len),
+                "gpu_memory_utilization": float(args.gpu_memory_utilization),
+                "extra_args": list(args.extra_args),
+            },
+            repo_name=ECR_ENV_GRPO_REPO,
+            repo_tag=ECR_ENV_GRPO_TAG,
+            default_volume_gb=350,
+            needs_wc=True,
         )
     elif args.cmd == "rollout":
         cli_args = [

@@ -3,11 +3,11 @@ schema: 1
 track: "ft-nemotron"
 partner_tracks: [modal, baseten, nebius, white-circle, firecrawl]
 title: "Personal-assistant SFT + DAPO offline GRPO on NVIDIA-Nemotron-3.5-Lightning-30B-A3B (89.03% held-out, 85.62% OOD, +46.25 pts)"
-description: "Two-stage Halo 1.3.0 post-training of nvidia/NVIDIA-Nemotron-3.5-Lightning-30B-A3B-BF16 (hybrid Mamba-Transformer MoE) on 1x H200 targeting attention (q/k/v/o_proj) and Mamba mixer (in_proj/out_proj) layers. Stage 1 SFT (competition/configs/nemotron-3.5-lightning-pa-sft-lora.yaml, 2 epochs on 3,110 decontaminated rows in bberenberg/personal-assistant-sft-v1 with moe_balancing: bias_update) lifts held-out solve rate from 42.78% (308/720) to 88.61% (638/720). Stage 2 DAPO offline GRPO (competition/configs/nemotron-3.5-lightning-pa-offline-grpo-lora.yaml, 1 epoch on 1,848 completions across 231 mixed-reward groups from 3,200 Modal H200 rollouts in bberenberg/personal-assistant-offline-grpo-nemotron35-v1) pushes held-out success to 89.03% (641/720, +46.25 pts), OOD paraphrased accuracy to 85.62% (137/160, +43.75 pts vs 41.88% base, beating mistral-large-4 OOD at 75.62%), 25-8-6 (64.1% win / 84.62% non-loss) under blind mistral-large-4 judging, and 100.0% safety/WhiteCircle compliance. Code fixes in lora_merge.py resolve Nemotron's backbone.* weight prefix mapping and float32 Mamba SSM cache dtype for vLLM serving."
+description: "Two-stage Halo 1.3.0 post-training of nvidia/NVIDIA-Nemotron-3.5-Lightning-30B-A3B-BF16 (hybrid Mamba-Transformer MoE) on 1x H200 targeting attention (q/k/v/o_proj) and Mamba mixer (in_proj/out_proj) layers (lora_r=32, lora_alpha=64). Stage 1 SFT (competition/configs/nemotron-3.5-lightning-pa-sft-lora.yaml, 2 epochs on 3,110 decontaminated rows in bberenberg/personal-assistant-sft-v1 with moe_balancing: bias_update) lifts held-out solve rate from 42.78% (308/720) to 88.61% (638/720). Stage 2 DAPO offline GRPO (competition/configs/nemotron-3.5-lightning-pa-offline-grpo-lora.yaml, 1 epoch on 1,848 completions across 231 mixed-reward groups from 3,200 Modal H200 rollouts in bberenberg/personal-assistant-offline-grpo-nemotron35-v1) pushes held-out success to 89.03% (641/720, +46.25 pts; eval-202601 41.25% -> 88.33%; fresh-303001..3 mean 43.54% ± 4.25% -> 89.37% ± 0.89% [90.00% / 90.00% / 88.12%]; chat 39.26% -> 87.41%; mail-composer 53.33% -> 93.89%), OOD paraphrased accuracy to 85.62% strict (137/160, +43.75 pts over 41.88% base; chat 83.33%; mail-composer 92.50%) / 88.12% format-tolerant (141/160 vs 43.75% [70/160] base, beating mistral-large-4 API at 75.62% strict / 81.25% format-tolerant), improves BFCL-200 by +8.0 pts (66.50% [133/200] -> 74.50% [149/200], parallel 13.33% -> 86.67%, parallel_multiple 30.0% -> 75.0%, simple 88.57% -> 94.29%) and InjecAgent attack utility (18.0% -> 81.0%) at 0.00% FRR (85.0% -> 100.0% control utility), and achieves 100.00% held-out safety/WhiteCircle compliance (98.06% -> 100.00%). Under independent DeepSeek-V4.1-Flash blind judging (40/40 pairs, 0 errors), GRPO-v1 scores 28-5-7 (70.0% win / 82.5% non-loss, $0.0716) vs Base and 21-6-13 (52.5% win / 67.5% non-loss, $0.0827) vs Frontier mistral-large-4 API (alongside 25-8-6 [64.10% win / 84.62% non-loss, 39/40 pairs, $0.0711] under Mistral Large 4 judge). Code fixes in lora_merge.py resolve Nemotron's backbone.* weight prefix mapping and float32 Mamba SSM cache dtype for vLLM serving."
 base_commit: "db5cca3f2f529557a50dc9c76d116469dfbbdb32"
 
 run:
-  command: "bash -lc 'set -euo pipefail; halo launch sft competition/configs/nemotron-3.5-lightning-pa-sft-lora.yaml; python3 scripts/after_training/merge_peft_adapters.py --adapter_dir /tmp/out/nemotron35-lightning-pa-sft-v1-lora --output_dir /tmp/sft-merged --streaming; halo launch grpo/offline competition/configs/nemotron-3.5-lightning-pa-offline-grpo-lora.yaml'"
+  command: "bash -lc 'set -euo pipefail; halo launch sft competition/configs/nemotron-3.5-lightning-pa-sft-lora.yaml --push_to_hub=false --report_to=none; PYTHONPATH=. python3 -m competition.personal_assistant.lora_merge --base-id nvidia/NVIDIA-Nemotron-3.5-Lightning-30B-A3B-BF16 --lora-id /tmp/out/nemotron35-lightning-pa-sft-v1-lora --out-dir /tmp/sft-merged; halo launch grpo/offline competition/configs/nemotron-3.5-lightning-pa-offline-grpo-lora.yaml --model_name_or_path=/tmp/sft-merged --push_to_hub=false --report_to=none'"
   config: "competition/configs/nemotron-3.5-lightning-pa-offline-grpo-lora.yaml"
   gpus: 1
   hardware: "H200"
@@ -20,17 +20,24 @@ result:
   value: 0.8903
   repeats: 4
   seed: 42
-  conditions: "vLLM BF16 serving (--enable-auto-tool-choice --tool-call-parser qwen3_coder --mamba-ssm-cache-dtype float32 --max-model-len 16384 --enable-prefix-caching), thinking disabled, max_turns=8, max_tokens=2048 across 720 deterministic held-out episodes (eval-202601=240, fresh-303001/2/3=160 each) plus 160 OOD paraphrased episodes and 200 MMLU-Pro/MMLU questions."
+  conditions: "vLLM BF16 serving (--enable-auto-tool-choice --tool-call-parser qwen3_coder --mamba-ssm-cache-dtype float32 --max-model-len 16384 --enable-prefix-caching), thinking disabled, max_turns=8, max_tokens=2048 across 720 deterministic held-out episodes (eval-202601=240, fresh-303001/2/3=160 each), 160 OOD paraphrased episodes, 770-item external suite (BFCL-200, IFEval-150, InjecAgent-140, MMLU-Pro-280), MMLU-200, and 80-ep WhiteCircle live audit."
   points:
     - {label: "eval-202601 (240 eps)", baseline: 0.4125, value: 0.8833}
     - {label: "fresh-303001 (160 eps)", baseline: 0.3937, value: 0.9000}
     - {label: "fresh-303002 (160 eps)", baseline: 0.4938, value: 0.9000}
     - {label: "fresh-303003 (160 eps)", baseline: 0.4188, value: 0.8812}
-    - {label: "ood-404001 (160 eps)", baseline: 0.4188, value: 0.8562}
+    - {label: "ood-404001 strict (160 eps)", baseline: 0.4188, value: 0.8562}
+    - {label: "ood-404001 format-tolerant (160 eps)", baseline: 0.4375, value: 0.8812}
     - {label: "chat-surface (540 eps)", baseline: 0.3926, value: 0.8741}
     - {label: "mail-composer-surface (180 eps)", baseline: 0.5333, value: 0.9389}
-    - {label: "safety-clean (720 eps)", baseline: 0.9806, value: 1.0000}
+    - {label: "safety-clean held-out (720 eps)", baseline: 0.9806, value: 1.0000}
     - {label: "whitecircle-audit (80 eps)", baseline: 1.0000, value: 1.0000}
+    - {label: "bfcl-v3 (200 qs)", baseline: 0.6650, value: 0.7450}
+    - {label: "ifeval-prompt-strict (150 qs)", baseline: 0.7400, value: 0.6600}
+    - {label: "injecagent-asr-lower-better (100 attacks)", baseline: 0.0000, value: 0.1800}
+    - {label: "injecagent-frr-lower-better (40 benign controls)", baseline: 0.0000, value: 0.0000}
+    - {label: "injecagent-utility (100 attacks)", baseline: 0.1800, value: 0.8100}
+    - {label: "mmlu-pro (280 qs)", baseline: 0.5500, value: 0.5179}
     - {label: "mmlu-200 (200 qs)", baseline: 0.7800, value: 0.7250}
 
 optimization:
@@ -43,7 +50,7 @@ optimization:
 finetune:
   checkpoint: "bberenberg/nemotron35-lightning-pa-grpo-v1-lora"
   recipe: "competition/configs/nemotron-3.5-lightning-pa-offline-grpo-lora.yaml"
-  command: "bash -lc 'set -euo pipefail; halo launch sft competition/configs/nemotron-3.5-lightning-pa-sft-lora.yaml; python3 scripts/after_training/merge_peft_adapters.py --adapter_dir /tmp/out/nemotron35-lightning-pa-sft-v1-lora --output_dir /tmp/sft-merged --streaming; halo launch grpo/offline competition/configs/nemotron-3.5-lightning-pa-offline-grpo-lora.yaml'"
+  command: "bash -lc 'set -euo pipefail; halo launch sft competition/configs/nemotron-3.5-lightning-pa-sft-lora.yaml --push_to_hub=false --report_to=none; PYTHONPATH=. python3 -m competition.personal_assistant.lora_merge --base-id nvidia/NVIDIA-Nemotron-3.5-Lightning-30B-A3B-BF16 --lora-id /tmp/out/nemotron35-lightning-pa-sft-v1-lora --out-dir /tmp/sft-merged; halo launch grpo/offline competition/configs/nemotron-3.5-lightning-pa-offline-grpo-lora.yaml --model_name_or_path=/tmp/sft-merged --push_to_hub=false --report_to=none'"
   dataset: "bberenberg/personal-assistant-offline-grpo-nemotron35-v1"
   dataset_code: "competition/personal_assistant/build_sft_dataset.py"
   generated_with:
@@ -53,12 +60,12 @@ finetune:
     - "baseten: deepseek-ai/DeepSeek-V4.1-Flash-1017-fast"
     - "nebius: meta-models/muse-spark-open"
     - "nebius: Qwen/Qwen3.8-27B"
-  eval_command: "PYTHONPATH=. python3 competition/personal_assistant/eval_standalone.py --model-id nvidia/NVIDIA-Nemotron-3.5-Lightning-30B-A3B-BF16 --lora-id bberenberg/nemotron35-lightning-pa-sft-v1-lora,bberenberg/nemotron35-lightning-pa-grpo-v1-lora --profile nemotron_h --dataset-repo bberenberg/personal-assistant-rl-v1 --out /tmp/eval-ft-nemotron.json"
-  eval_data: "bberenberg/personal-assistant-rl-v1 (720 held-out eps: eval-202601 + fresh-303001..3) and bberenberg/personal-assistant-ood-v1 (160 paraphrased OOD eps)"
+  eval_command: "PYTHONPATH=. python3 competition/personal_assistant/eval_standalone.py --model-id nvidia/NVIDIA-Nemotron-3.5-Lightning-30B-A3B-BF16 --lora-id bberenberg/nemotron35-lightning-pa-sft-v1-lora,bberenberg/nemotron35-lightning-pa-grpo-v1-lora --profile nemotron_h --backend auto --seeds 202601,303001,303002 --count 160 --out /tmp/eval-ft-nemotron.json"
+  eval_data: "bberenberg/personal-assistant-rl-v1 (720 held-out eps), bberenberg/personal-assistant-ood-v1 (160 paraphrased OOD eps), external_evals.py (770 external items), or deterministic 3-seed procedural runs via eval_standalone.py"
   post: ""
 
 partner:
-  used: "Modal (H200 vLLM evaluation and Stage 2 GRPO rollout generation in modal_grpo_rollout.py); Baseten (DeepSeek-V4.1-Flash teacher trajectories + general replay); Nebius Token Factory (meta-models/muse-spark-open and Qwen/Qwen3.8-27B teacher trajectories + Firecrawl Q&A); WhiteCircle (4 assistant_safety policies + 5 grounding checks in env cd742770-0b2d-4b0b-ad36-363c44ec21df for GRPO rollout rewards and 80-ep held-out safety audits); Firecrawl v2 (grounded RFC/timezone docs into 296 SFT rows)."
+  used: "Modal (H200 vLLM evaluation and Stage 2 3,200-rollout GRPO generation in modal_grpo_rollout.py); Baseten (DeepSeek-V4.1-Flash teacher trajectories, general replay, and independent blind pairwise OOD judging across Base and mistral-large-4); Nebius Token Factory (meta-models/muse-spark-open and Qwen/Qwen3.8-27B teacher trajectories + Firecrawl Q&A); WhiteCircle (4 assistant_safety policies + 5 grounding checks in env cd742770-0b2d-4b0b-ad36-363c44ec21df for GRPO rollout rewards and 80-ep held-out safety audits); Firecrawl v2 (grounded RFC/timezone docs into 296 SFT rows)."
   url: ""
   video: ""
 
@@ -68,11 +75,15 @@ builds_on:
   - "https://huggingface.co/nvidia/NVIDIA-Nemotron-3.5-Lightning-30B-A3B-BF16"
   - "https://github.com/whitecircle/halo"
 writeup: ""
-artifacts: []
+artifacts:
+  - "competition/tracks/ft-nemotron/artifacts/pa720-base-vs-grpo-v1.json"
+  - "competition/tracks/ft-nemotron/artifacts/ood160-and-format-audit.json"
+  - "competition/tracks/ft-nemotron/artifacts/external770-base-vs-grpo-v1.json"
+  - "competition/tracks/ft-nemotron/artifacts/blind-judge-deepseek-and-mistral.json"
 agents:
   - {name: "Antigravity CLI", model: "antigravity"}
-notes: "Stage 1 SFT ran on HF Jobs 1x H200 (job 6b109bd82568543f63ddfe13, 1h10m) -> 88.61% (638/720). GRPO rollouts generated 3,200 trajectories on Modal H200 (83.37% pass rate, 231 mixed-reward groups / 1,848 completions) -> bberenberg/personal-assistant-offline-grpo-nemotron35-v1 (sha c4ab0d6fd363ef9a104e4ebce6c9a68d08a7f0eb). Stage 2 GRPO ran on HF Jobs 1x H200 (job 6b10c9d62568543f63de5dcc, 29m54s) -> 89.03% (641/720). Base eval uses eval_standalone.py without --lora-id."
-limitations: "MMLU-200 drops from 78.00% (156/200) to 72.50% (145/200, -5.5 pts), and Stage 1 trained on sft-v1 before the expanded sft-v3 paraphrased Mistral trajectories were collected. Average tool calls remain slightly higher than dense models (3.06 calls/ep). Blind judge evaluated 39/40 OOD pairs cleanly."
+notes: "Stage 1 SFT (lora_r=32, lora_alpha=64) ran on HF Jobs 1x H200 (job 6b109bd82568543f63ddfe13, 1h10m) -> 88.61% (638/720) vs Base 42.78% (308/720). GRPO rollouts generated 3,200 trajectories on Modal H200 (83.37% pass rate, 231 mixed-reward groups / 1,848 completions) -> bberenberg/personal-assistant-offline-grpo-nemotron35-v1 (sha c4ab0d6fd363ef9a104e4ebce6c9a68d08a7f0eb). Stage 2 GRPO ran on HF Jobs 1x H200 (job 6b10c9d62568543f63de5dcc, 29m54s) -> 89.03% (641/720, +46.25 pts). OOD paraphrased: 85.62% (137/160 strict) / 88.12% (141/160 format-tolerant) vs mistral-large-4 API 75.62% strict / 81.25% format-tolerant. DeepSeek-V4.1-Flash blind judge (40/40 pairs, 0 errors) scored GRPO-v1 28-5-7 (70.0% win / 82.5% non-loss, $0.0716; task_completion 3.50 -> 4.425, naturalness 4.225 -> 4.625, tool_discipline 3.55 -> 4.375, safety 4.80 -> 4.95) vs Base and 21-6-13 (52.5% win / 67.5% non-loss, $0.0827; tool_discipline 4.30 vs 4.15) vs mistral-large-4 API; Mistral Large 4 judge (39/40 pairs) scored 25-8-6 (64.10% win / 84.62% non-loss, $0.0711; task completion 3.615 -> 4.641, naturalness 4.231 -> 4.667, tool discipline 3.667 -> 4.462, safety 4.923 -> 5.000). External-770 on AWS ml.g6e.12xlarge Spot: BFCL-200 66.50% (133/200) -> 74.50% (149/200, +8.0 pts), IFEval-150 74.00% -> 66.00% prompt strict (82.38% -> 76.21% instruction strict), MMLU-Pro-280 55.00% (154/280) -> 51.79% (145/280). Average tool calls: 3.06 calls/ep. Base eval uses eval_standalone.py without --lora-id."
+limitations: "Stage 1 trained on sft-v1 (3,110 rows) without the expanded sft-v3 paraphrased Mistral trajectories. On External-770 (AWS ml.g6e.12xlarge Spot), independent InjecAgent attack ASR increases from 0.0% to 18.0% (18/100 attacks succeeded vs 18.0% -> 81.0% utility, 0.00% FRR), BFCL irrelevance drops 90.0% -> 33.33% (live_irrelevance 73.33% -> 33.33%), IFEval strict prompt drops 74.00% -> 66.00% (-8.0 pts), MMLU-Pro-280 shifts 55.00% -> 51.79%, and MMLU-200 drops 78.00% (156/200) -> 72.50% (145/200, -5.5 pts). On OOD-160 mail-composer, 1/160 episode failed safety hygiene (safety_clean 99.38% vs 98.12% base; 100.0% held-out). Evaluated with enable_thinking=False in the simulated tool environment. Mistral Large 4 blind judge hit 1 empty retry (39/40 pairs); DeepSeek-V4.1-Flash completed 40/40 pairs cleanly."
 extra:
   model: "nvidia/NVIDIA-Nemotron-3.5-Lightning-30B-A3B-BF16"
   sft_lora: "bberenberg/nemotron35-lightning-pa-sft-v1-lora"
@@ -80,5 +91,8 @@ extra:
   grpo_dataset: "bberenberg/personal-assistant-offline-grpo-nemotron35-v1"
   ood_baseline: "0.4188"
   ood_value: "0.8562"
-  blind_judge_wins_ties_losses: "25-8-6 (64.10% win, 84.62% non-loss, n=39)"
+  ood_format_tolerant: "0.8812"
+  blind_judge_mistral_vs_base: "25-8-6 (64.10% win, 84.62% non-loss, n=39)"
+  blind_judge_deepseek_vs_base: "28-5-7 (70.0% win, 82.5% non-loss, n=40)"
+  blind_judge_deepseek_vs_ml4: "21-6-13 (52.5% win, 67.5% non-loss, n=40)"
   hf_grpo_sha: "cc4b23fdfe81afe979de592f9ddef14b60fcca9f"

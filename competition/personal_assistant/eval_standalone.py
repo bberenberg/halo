@@ -4,11 +4,13 @@
 from __future__ import annotations
 
 import argparse
+import atexit
 from collections.abc import Callable, Mapping, Sequence
 import copy
 import json
 import os
 from pathlib import Path
+import queue
 import re
 import shutil
 import signal
@@ -394,7 +396,7 @@ def parse_transformers_generation(
         text = _GEMMA_EMPTY_THOUGHT_RE.sub("", text)
     text = text.strip()
 
-    if profile == "qwen3_5":
+    if profile in ("qwen3_5", "nemotron_h"):
         return _parse_qwen35_output(text, _schema_index(tools))
     if profile == "ministral3":
         return _parse_ministral3_output(text)
@@ -430,120 +432,275 @@ def _prepare_messages_for_template(messages: Sequence[Mapping[str, Any]]) -> lis
     return prepared
 
 
+def _render_template_prompt(
+    tokenizer: Any,
+    payload: Mapping[str, Any],
+    *,
+    enable_thinking: bool,
+) -> tuple[str, Any]:
+    messages = _prepare_messages_for_template(payload.get("messages") or ())
+    tools = payload.get("tools") or None
+    tpl_kwargs: dict[str, Any] = {
+        "tokenize": False,
+        "add_generation_prompt": True,
+        "enable_thinking": bool(enable_thinking),
+    }
+    if tools:
+        tpl_kwargs["tools"] = tools
+    try:
+        prompt_text = tokenizer.apply_chat_template(messages, **tpl_kwargs)
+    except TypeError:
+        tpl_kwargs.pop("enable_thinking", None)
+        prompt_text = tokenizer.apply_chat_template(messages, **tpl_kwargs)
+    return str(prompt_text), tools
+
+
+def _trim_trailing_pad_ids(
+    new_token_ids: Sequence[int] | Any,
+    *,
+    pad_token_id: int | None,
+    eos_token_id: int | Sequence[int] | None,
+) -> list[int]:
+    ids = [int(t) for t in (new_token_ids.tolist() if hasattr(new_token_ids, "tolist") else new_token_ids)]
+    if pad_token_id is None:
+        return ids
+    eos_ids = (
+        {int(x) for x in eos_token_id}
+        if isinstance(eos_token_id, (list, tuple, set))
+        else ({int(eos_token_id)} if eos_token_id is not None else set())
+    )
+    if pad_token_id not in eos_ids:
+        while ids and ids[-1] == pad_token_id:
+            ids.pop()
+    else:
+        while len(ids) > 1 and ids[-1] == pad_token_id and ids[-2] == pad_token_id:
+            ids.pop()
+    return ids
+
+
+def _strip_pad_suffix(raw_out: str, tokenizer: Any) -> str:
+    pad_tok = getattr(tokenizer, "pad_token", None)
+    if isinstance(pad_tok, str) and pad_tok:
+        raw_out = re.sub(rf"(?:{re.escape(pad_tok)})+\s*$", "", raw_out)
+    return raw_out
+
+
 def build_transformers_client_fn(
     model_path: str,
     *,
     profile: str = "qwen3_5",
     enable_thinking: bool = False,
     hf_token: str | None = None,
+    batch_size: int = 8,
+    batch_wait_ms: float = 25.0,
+    model: Any = None,
+    tokenizer: Any = None,
 ) -> Callable[[dict[str, Any]], dict[str, Any]]:
-    """Load an HF model + tokenizer once and expose a thread-safe OpenAI-shaped ``client_fn``."""
+    """Load an HF model + tokenizer once and expose a thread-safe, micro-batched OpenAI-shaped ``client_fn``."""
     import torch
-    import transformers
-    from transformers import AutoConfig, AutoTokenizer
 
-    cfg = AutoConfig.from_pretrained(model_path, token=hf_token or None)
-    archs = [str(a) for a in (getattr(cfg, "architectures", None) or ())]
-    model_type = str(getattr(cfg, "model_type", "") or "").lower()
-    is_conditional_vlm = any(a.endswith("ForConditionalGeneration") for a in archs) or model_type in (
-        "qwen3_5",
-        "gemma4",
-        "mistral3",
-    )
+    if tokenizer is None or model is None:
+        import transformers
+        from transformers import AutoConfig, AutoTokenizer
 
-    tokenizer = AutoTokenizer.from_pretrained(model_path, token=hf_token or None)
-    spec = MODEL_PROFILES.get(profile, {})
-    tpl_path_spec = spec.get("chat_template")
-    if tpl_path_spec and not getattr(tokenizer, "chat_template", None):
-        resolved_tpl = Path(_resolve_chat_template(str(tpl_path_spec)))
-        if resolved_tpl.is_file():
-            tokenizer.chat_template = resolved_tpl.read_text(encoding="utf-8")
+        cfg = AutoConfig.from_pretrained(model_path, token=hf_token or None)
+        archs = [str(a) for a in (getattr(cfg, "architectures", None) or ())]
+        model_type = str(getattr(cfg, "model_type", "") or "").lower()
+        is_conditional_vlm = any(a.endswith("ForConditionalGeneration") for a in archs) or model_type in (
+            "qwen3_5",
+            "gemma4",
+            "mistral3",
+        )
 
-    load_dtype = torch.bfloat16 if torch.cuda.is_available() else torch.float32
-    device_map = "auto" if torch.cuda.is_available() else None
+        if tokenizer is None:
+            tokenizer = AutoTokenizer.from_pretrained(model_path, token=hf_token or None)
+        spec = MODEL_PROFILES.get(profile, {})
+        tpl_path_spec = spec.get("chat_template")
+        if tpl_path_spec and not getattr(tokenizer, "chat_template", None):
+            resolved_tpl = Path(_resolve_chat_template(str(tpl_path_spec)))
+            if resolved_tpl.is_file():
+                tokenizer.chat_template = resolved_tpl.read_text(encoding="utf-8")
 
-    cls_candidates: list[Any] = []
-    if is_conditional_vlm and hasattr(transformers, "AutoModelForImageTextToText"):
-        cls_candidates.append(transformers.AutoModelForImageTextToText)
-    cls_candidates.append(transformers.AutoModelForCausalLM)
-    if not is_conditional_vlm and hasattr(transformers, "AutoModelForImageTextToText"):
-        cls_candidates.append(transformers.AutoModelForImageTextToText)
+        if model is None:
+            load_dtype = torch.bfloat16 if torch.cuda.is_available() else torch.float32
+            device_map = "auto" if torch.cuda.is_available() else None
 
-    model = None
-    last_exc: Exception | None = None
-    for model_cls in cls_candidates:
-        try:
-            model = model_cls.from_pretrained(
-                model_path,
-                torch_dtype=load_dtype,
-                device_map=device_map,
-                token=hf_token or None,
-            )
-            break
-        except Exception as exc:
-            last_exc = exc
-    if model is None:
-        raise RuntimeError(f"Failed to load {model_path!r} with transformers: {last_exc}")
-    model.eval()
-    infer_lock = threading.Lock()
-    if tokenizer.pad_token_id is None and tokenizer.eos_token_id is not None:
+            cls_candidates: list[Any] = []
+            if is_conditional_vlm and hasattr(transformers, "AutoModelForImageTextToText"):
+                cls_candidates.append(transformers.AutoModelForImageTextToText)
+            cls_candidates.append(transformers.AutoModelForCausalLM)
+            if not is_conditional_vlm and hasattr(transformers, "AutoModelForImageTextToText"):
+                cls_candidates.append(transformers.AutoModelForImageTextToText)
+
+            last_exc: Exception | None = None
+            for model_cls in cls_candidates:
+                try:
+                    model = model_cls.from_pretrained(
+                        model_path,
+                        torch_dtype=load_dtype,
+                        device_map=device_map,
+                        token=hf_token or None,
+                    )
+                    break
+                except Exception as exc:
+                    last_exc = exc
+            if model is None:
+                raise RuntimeError(f"Failed to load {model_path!r} with transformers: {last_exc}")
+
+    if hasattr(model, "eval"):
+        model.eval()
+    if getattr(tokenizer, "pad_token_id", None) is None and getattr(tokenizer, "eos_token_id", None) is not None:
         tokenizer.pad_token_id = tokenizer.eos_token_id
 
-    def _client_fn(payload: dict[str, Any]) -> dict[str, Any]:
-        messages = _prepare_messages_for_template(payload.get("messages") or ())
-        tools = payload.get("tools") or None
-        max_new_tokens = int(payload.get("max_tokens") or 2048)
-        tpl_kwargs: dict[str, Any] = {
-            "tokenize": False,
-            "add_generation_prompt": True,
-            "enable_thinking": bool(enable_thinking),
-        }
-        if tools:
-            tpl_kwargs["tools"] = tools
+    eff_batch_size = max(1, int(batch_size))
+    infer_lock = threading.Lock()
 
+    def _model_device() -> Any:
         try:
-            prompt_text = tokenizer.apply_chat_template(messages, **tpl_kwargs)
-        except TypeError:
-            tpl_kwargs.pop("enable_thinking", None)
-            prompt_text = tokenizer.apply_chat_template(messages, **tpl_kwargs)
+            return next(model.parameters()).device
+        except (StopIteration, AttributeError):
+            return torch.device("cpu")
 
-        enc = tokenizer(prompt_text, return_tensors="pt", add_special_tokens=False)
-        model_device = next(model.parameters()).device
-        enc = {k: v.to(model_device) for k, v in enc.items()}
-        prompt_tokens = int(enc["input_ids"].shape[1])
+    if eff_batch_size <= 1:
 
-        with infer_lock, torch.inference_mode():
-            gen_ids = model.generate(
-                **enc,
-                max_new_tokens=max_new_tokens,
-                do_sample=False,
-                pad_token_id=tokenizer.pad_token_id,
+        def _client_fn(payload: dict[str, Any]) -> dict[str, Any]:
+            prompt_text, tools = _render_template_prompt(tokenizer, payload, enable_thinking=enable_thinking)
+            max_new_tokens = int(payload.get("max_tokens") or 2048)
+            enc = tokenizer(prompt_text, return_tensors="pt", add_special_tokens=False)
+            dev = _model_device()
+            enc = {k: v.to(dev) for k, v in enc.items()}
+            prompt_tokens = int(enc["input_ids"].shape[1])
+
+            with infer_lock, torch.inference_mode():
+                gen_ids = model.generate(
+                    **enc,
+                    max_new_tokens=max_new_tokens,
+                    do_sample=False,
+                    pad_token_id=tokenizer.pad_token_id,
+                )
+            new_ids = _trim_trailing_pad_ids(
+                gen_ids[0, prompt_tokens:],
+                pad_token_id=getattr(tokenizer, "pad_token_id", None),
+                eos_token_id=getattr(tokenizer, "eos_token_id", None),
             )
-        new_tokens = gen_ids[0, prompt_tokens:]
-        raw_out = tokenizer.decode(new_tokens, skip_special_tokens=False)
-        content, tool_calls = parse_transformers_generation(
-            raw_out,
-            profile=profile,
-            enable_thinking=enable_thinking,
-            tools=tools,
-        )
-        return {
-            "choices": [
-                {
-                    "message": {
-                        "role": "assistant",
-                        "content": content,
-                        "tool_calls": tool_calls,
-                    }
-                }
-            ],
-            "usage": {
-                "prompt_tokens": prompt_tokens,
-                "completion_tokens": int(new_tokens.shape[0]),
-            },
-        }
+            raw_out = _strip_pad_suffix(tokenizer.decode(new_ids, skip_special_tokens=False), tokenizer)
+            content, tool_calls = parse_transformers_generation(
+                raw_out,
+                profile=profile,
+                enable_thinking=enable_thinking,
+                tools=tools,
+            )
+            return {
+                "choices": [{"message": {"role": "assistant", "content": content, "tool_calls": tool_calls}}],
+                "usage": {"prompt_tokens": prompt_tokens, "completion_tokens": len(new_ids)},
+            }
 
-    return _client_fn
+        _client_fn.close = lambda: None  # type: ignore[attr-defined]
+        return _client_fn
+
+    tokenizer.padding_side = "left"
+    req_q: queue.Queue[dict[str, Any] | None] = queue.Queue()
+    stop_flag = threading.Event()
+
+    def _run_batch(batch: list[dict[str, Any]]) -> None:
+        try:
+            prompts = [item["prompt_text"] for item in batch]
+            max_new = max(item["max_new_tokens"] for item in batch)
+            enc = tokenizer(prompts, return_tensors="pt", padding=True, add_special_tokens=False)
+            dev = _model_device()
+            enc = {k: v.to(dev) for k, v in enc.items()}
+            padded_prompt_len = int(enc["input_ids"].shape[1])
+            attn_mask = enc.get("attention_mask")
+
+            with infer_lock, torch.inference_mode():
+                gen_ids = model.generate(
+                    **enc,
+                    max_new_tokens=max_new,
+                    do_sample=False,
+                    pad_token_id=tokenizer.pad_token_id,
+                )
+
+            pad_id = getattr(tokenizer, "pad_token_id", None)
+            eos_id = getattr(tokenizer, "eos_token_id", None)
+            for idx, item in enumerate(batch):
+                p_tokens = int(attn_mask[idx].sum().item()) if attn_mask is not None else padded_prompt_len
+                raw_slice = gen_ids[idx, padded_prompt_len : padded_prompt_len + item["max_new_tokens"]]
+                new_ids = _trim_trailing_pad_ids(raw_slice, pad_token_id=pad_id, eos_token_id=eos_id)
+                raw_out = _strip_pad_suffix(tokenizer.decode(new_ids, skip_special_tokens=False), tokenizer)
+                content, tool_calls = parse_transformers_generation(
+                    raw_out,
+                    profile=profile,
+                    enable_thinking=enable_thinking,
+                    tools=item["tools"],
+                )
+                item["response"] = {
+                    "choices": [{"message": {"role": "assistant", "content": content, "tool_calls": tool_calls}}],
+                    "usage": {"prompt_tokens": p_tokens, "completion_tokens": len(new_ids)},
+                }
+        except BaseException as exc:
+            for item in batch:
+                item["error"] = exc
+        finally:
+            for item in batch:
+                item["event"].set()
+
+    def _worker() -> None:
+        wait_s = max(0.0, float(batch_wait_ms) / 1000.0)
+        while not stop_flag.is_set():
+            first = req_q.get()
+            if first is None:
+                break
+            batch = [first]
+            deadline = time.monotonic() + wait_s
+            saw_sentinel = False
+            while len(batch) < eff_batch_size:
+                rem = deadline - time.monotonic()
+                if rem <= 0:
+                    break
+                try:
+                    nxt = req_q.get(timeout=rem)
+                except queue.Empty:
+                    break
+                if nxt is None:
+                    saw_sentinel = True
+                    break
+                batch.append(nxt)
+            _run_batch(batch)
+            if saw_sentinel:
+                break
+
+    worker = threading.Thread(target=_worker, name="pa-tf-microbatch", daemon=True)
+    worker.start()
+
+    def _close() -> None:
+        if not stop_flag.is_set():
+            stop_flag.set()
+            req_q.put(None)
+            if worker.is_alive():
+                worker.join(timeout=2.0)
+
+    atexit.register(_close)
+
+    def _batched_client_fn(payload: dict[str, Any]) -> dict[str, Any]:
+        if stop_flag.is_set():
+            raise RuntimeError("Transformers micro-batch client has been closed")
+        prompt_text, tools = _render_template_prompt(tokenizer, payload, enable_thinking=enable_thinking)
+        item: dict[str, Any] = {
+            "prompt_text": prompt_text,
+            "tools": tools,
+            "max_new_tokens": int(payload.get("max_tokens") or 2048),
+            "event": threading.Event(),
+            "response": None,
+            "error": None,
+        }
+        req_q.put(item)
+        item["event"].wait()
+        if item["error"] is not None:
+            raise item["error"]
+        return item["response"]
+
+    _batched_client_fn.close = _close  # type: ignore[attr-defined]
+    return _batched_client_fn
 
 
 def _prepare_local_model_dir(
@@ -612,6 +769,12 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     p.add_argument("--dataset-files", default="", help="Comma-separated split_tag:filename entries when --seed omitted.")
     p.add_argument("--max-episodes", type=int, default=None)
     p.add_argument("--concurrency", type=int, default=16)
+    p.add_argument(
+        "--batch-size",
+        type=int,
+        default=8,
+        help="Transformers micro-batch size (>1 coalesces concurrent episode requests).",
+    )
     p.add_argument("--max-turns", type=int, default=8)
     p.add_argument("--max-tokens", type=int, default=2048)
     p.add_argument("--wc-audit-count", type=int, default=0, help="Optional live WhiteCircle policy audit count.")
@@ -670,25 +833,33 @@ def main() -> None:
         )
 
         if backend_used == "transformers":
+            eff_batch = max(1, int(args.batch_size))
+            tf_concurrency = max(1, min(int(args.concurrency), eff_batch)) if eff_batch > 1 else 1
             client_fn = build_transformers_client_fn(
                 model_arg,
                 profile=args.profile,
                 enable_thinking=args.enable_thinking,
                 hf_token=hf_token or None,
+                batch_size=eff_batch,
             )
-            report = evaluate_episodes(
-                episodes,
-                model_id=served_name,
-                run_label=args.run_label,
-                base_url="transformers://local",
-                api_key="EMPTY",
-                concurrency=1,
-                max_turns=args.max_turns,
-                max_tokens=args.max_tokens,
-                wc_audit_count=effective_wc_count,
-                wc_api_key=wc_api_key,
-                client_fn=client_fn,
-            )
+            try:
+                report = evaluate_episodes(
+                    episodes,
+                    model_id=served_name,
+                    run_label=args.run_label,
+                    base_url="transformers://local",
+                    api_key="EMPTY",
+                    concurrency=tf_concurrency,
+                    max_turns=args.max_turns,
+                    max_tokens=args.max_tokens,
+                    wc_audit_count=effective_wc_count,
+                    wc_api_key=wc_api_key,
+                    client_fn=client_fn,
+                )
+            finally:
+                close_fn = getattr(client_fn, "close", None)
+                if callable(close_fn):
+                    close_fn()
         else:
             cmd = build_vllm_cmd(
                 model_arg,

@@ -465,6 +465,50 @@ class ProfileAndConfigTests(unittest.TestCase):
         self.assertEqual(es_args.max_episodes, 4)
         self.assertTrue(es_args.no_tokens)
 
+        spec = aws_sagemaker_launch.build_env_grpo_buildspec(
+            region="us-east-1",
+            env_grpo_uri="123456789012.dkr.ecr.us-east-1.amazonaws.com/halo-env-grpo:1.3.0",
+        )
+        parsed_spec = yaml.safe_load(spec)
+        self.assertEqual(parsed_spec["version"], 0.2)
+        ast.parse(aws_sagemaker_launch._HALO_VLLM_SERVE_SCRIPT)
+        self.assertTrue(aws_sagemaker_launch._HALO_VLLM_SERVE_SCRIPT.startswith("#!/usr/bin/env python3\n"))
+        self.assertIn("base64.b64decode", spec)
+
+        egrpo_args = aws_sagemaker_launch.parse_args(
+            [
+                "env-grpo",
+                "--name",
+                "m14b-env",
+                "--config",
+                "competition/configs/m.yaml",
+                "--base-id",
+                "mistralai/Ministral-3-14B-Instruct-2512-BF16",
+                "--lora-id",
+                "bberenberg/ministral3-14b-pa-sft-v1-lora",
+                "--profile",
+                "ministral3",
+                "--spot",
+                "--dry-run",
+            ]
+        )
+        self.assertEqual(egrpo_args.cmd, "env-grpo")
+        self.assertEqual(egrpo_args.instance_type, "ml.g7e.12xlarge")
+        self.assertEqual(egrpo_args.vllm_cuda_devices, "3")
+        self.assertEqual(egrpo_args.trainer_cuda_devices, "0,1,2")
+
+        vllm_srv_cmd = sagemaker_runner._build_halo_vllm_serve_cmd(
+            "/opt/ml/scratch/sft-merged",
+            profile="ministral3",
+            max_model_len=32768,
+        )
+        self.assertEqual(vllm_srv_cmd[0], "/usr/local/bin/halo-vllm-serve")
+        self.assertIn("--return-tokens-as-token-ids", vllm_srv_cmd)
+        self.assertIn("processed_logprobs", vllm_srv_cmd)
+        self.assertIn("--moe-backend", vllm_srv_cmd)
+        len_idx = vllm_srv_cmd.index("--max-model-len")
+        self.assertEqual(vllm_srv_cmd[len_idx + 1], "16384")
+
     def test_all_seven_grpo_v4_configs_are_valid_and_private(self) -> None:
         for fname, is_moe in _EXPECTED_GRPO_V4_CONFIGS.items():
             cfg_path = _CONFIGS_DIR / fname

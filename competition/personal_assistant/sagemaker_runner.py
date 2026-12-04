@@ -7,10 +7,14 @@ import json
 import os
 from pathlib import Path
 import shutil
+import signal
 import subprocess
 import sys
 import time
 from typing import Any
+import urllib.request
+
+from competition.personal_assistant.lora_merge import MODEL_PROFILES, build_vllm_cmd
 
 DEFAULT_TASK_PATH = Path("/opt/ml/input/data/task/task.json")
 DEFAULT_SCRATCH_DIR = Path("/opt/ml/scratch")
@@ -115,6 +119,158 @@ def _launch_halo_cmd(script_path: Path, *, config: str, output_dir: Path, nproc:
     return [*head, str(script_path), config, f"--output_dir={output_dir}", *extra_args]
 
 
+def _maybe_merge_lora_to_scratch(
+    *,
+    root: Path,
+    scratch: Path,
+    env: dict[str, str],
+    base_id: str,
+    lora_id: str,
+    timings: dict[str, float],
+) -> str:
+    """Fold optional comma-separated LoRAs into ``scratch / 'sft-merged'`` on CUDA and return path."""
+    cleaned = str(lora_id or "").strip()
+    if not cleaned:
+        return base_id
+    merged_dir = scratch / "sft-merged"
+    if merged_dir.exists():
+        shutil.rmtree(merged_dir)
+    merge_cmd = [
+        sys.executable,
+        "-u",
+        "-m",
+        "competition.personal_assistant.lora_merge",
+        "--base-id",
+        base_id,
+        "--lora-id",
+        cleaned,
+        "--out-dir",
+        str(merged_dir),
+        "--device",
+        "cuda",
+    ]
+    timings["lora_merge"] = _run_checked(merge_cmd, cwd=root, env=env, label="lora_merge")
+    return str(merged_dir)
+
+
+def _build_halo_vllm_serve_cmd(
+    model_id: str,
+    *,
+    profile: str = "qwen3_5",
+    enable_thinking: bool = False,
+    served_model_name: str | None = None,
+    tensor_parallel_size: int = 1,
+    max_model_len: int = 16384,
+    gpu_memory_utilization: float = 0.85,
+    port: int = 8000,
+    binary: str = "/usr/local/bin/halo-vllm-serve",
+) -> list[str]:
+    """Build ``halo-vllm-serve`` CLI command with NCCL weight sync and Halo preflight flags."""
+    if profile not in MODEL_PROFILES:
+        raise ValueError(f"Unknown model profile {profile!r}. Supported: {sorted(MODEL_PROFILES)}")
+    eff_max_len = int(max_model_len)
+    if profile == "ministral3" and eff_max_len > 16384:
+        eff_max_len = 16384
+
+    base_cmd = build_vllm_cmd(
+        model_id,
+        profile=profile,
+        enable_thinking=enable_thinking,
+        served_model_name=served_model_name or model_id,
+        tensor_parallel_size=tensor_parallel_size,
+    )
+    # Replace leading ['vllm', 'serve'] with isolated launcher binary and tune server flags.
+    args = list(base_cmd[2:])
+    out: list[str] = [binary]
+    i = 0
+    while i < len(args):
+        tok = args[i]
+        if tok == "--port" and i + 1 < len(args):
+            out.extend(["--port", str(int(port))])
+            i += 2
+        elif tok == "--max-model-len" and i + 1 < len(args):
+            out.extend(["--max-model-len", str(eff_max_len)])
+            i += 2
+        elif tok == "--gpu-memory-utilization" and i + 1 < len(args):
+            out.extend(["--gpu-memory-utilization", str(gpu_memory_utilization)])
+            i += 2
+        else:
+            out.append(tok)
+            i += 1
+    out.extend(
+        [
+            "--weight-transfer-config",
+            '{"backend":"nccl"}',
+            "--return-tokens-as-token-ids",
+            "--logprobs-mode",
+            "processed_logprobs",
+        ]
+    )
+    if "--moe-backend" not in out:
+        out.extend(["--moe-backend", "triton"])
+    return out
+
+
+def _wait_for_local_vllm_health(
+    base_url: str,
+    proc: subprocess.Popen[str],
+    log_path: Path,
+    timeout_s: float = 600.0,
+) -> None:
+    deadline = time.monotonic() + timeout_s
+    health_url = f"{base_url.rstrip('/')}/health"
+    while time.monotonic() < deadline:
+        rc = proc.poll()
+        if rc is not None:
+            tail = log_path.read_text(encoding="utf-8", errors="replace")[-8000:] if log_path.exists() else ""
+            raise RuntimeError(f"halo-vllm-serve exited early with code {rc}.\nLog tail:\n{tail}")
+        try:
+            with urllib.request.urlopen(urllib.request.Request(health_url, method="GET"), timeout=3.0) as resp:
+                if resp.status == 200:
+                    return
+        except Exception:
+            pass
+        time.sleep(2.0)
+    tail = log_path.read_text(encoding="utf-8", errors="replace")[-8000:] if log_path.exists() else ""
+    raise TimeoutError(f"halo-vllm-serve failed to become healthy within {timeout_s}s.\nLog tail:\n{tail}")
+
+
+def _terminate_process_group(proc: subprocess.Popen[str]) -> None:
+    if proc.poll() is not None:
+        return
+    try:
+        os.killpg(proc.pid, signal.SIGTERM)
+    except ProcessLookupError:
+        return
+    try:
+        proc.wait(timeout=15)
+    except subprocess.TimeoutExpired:
+        try:
+            os.killpg(proc.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+
+
+def _copy_env_grpo_artifacts(out_dir: Path, vllm_log_path: Path, dest_dir: Path) -> None:
+    dest_dir.mkdir(parents=True, exist_ok=True)
+    if vllm_log_path.is_file():
+        shutil.copy2(vllm_log_path, dest_dir / vllm_log_path.name)
+    for rel in ("trainer_state.json", "adapter_config.json", "README.md"):
+        src = out_dir / rel
+        if src.is_file():
+            shutil.copy2(src, dest_dir / rel)
+    log_dir = out_dir / "log"
+    if log_dir.is_dir():
+        shutil.copytree(log_dir, dest_dir / "log", dirs_exist_ok=True)
+    comp_dir = out_dir / "completions"
+    if comp_dir.is_dir():
+        kept = dest_dir / "completions"
+        kept.mkdir(parents=True, exist_ok=True)
+        for p in sorted(comp_dir.iterdir())[:10]:
+            if p.is_file() and p.stat().st_size <= 2 * 1024 * 1024:
+                shutil.copy2(p, kept / p.name)
+
+
 def execute_task(
     task: dict[str, Any],
     *,
@@ -146,27 +302,14 @@ def execute_task(
             timings["sft"] = _run_checked(cmd, cwd=root, env=env, label="sft")
         elif mode == "grpo":
             script = _resolve_halo_script(root, "scripts/training/grpo/offline.py")
-            base_id = str(task["base_id"])
-            lora_id = str(task.get("lora_id") or "").strip()
-            model_path_arg = base_id
-            if lora_id:
-                merged_dir = scratch / "sft-merged"
-                merge_cmd = [
-                    sys.executable,
-                    "-u",
-                    "-m",
-                    "competition.personal_assistant.lora_merge",
-                    "--base-id",
-                    base_id,
-                    "--lora-id",
-                    lora_id,
-                    "--out-dir",
-                    str(merged_dir),
-                    "--device",
-                    "cuda",
-                ]
-                timings["lora_merge"] = _run_checked(merge_cmd, cwd=root, env=env, label="lora_merge")
-                model_path_arg = str(merged_dir)
+            model_path_arg = _maybe_merge_lora_to_scratch(
+                root=root,
+                scratch=scratch,
+                env=env,
+                base_id=str(task["base_id"]),
+                lora_id=str(task.get("lora_id") or ""),
+                timings=timings,
+            )
 
             nproc = int(task.get("nproc") or 1)
             extra = [f"--model_name_or_path={model_path_arg}", *(str(x) for x in (task.get("extra_args") or ()))]
@@ -178,6 +321,83 @@ def execute_task(
                 extra_args=extra,
             )
             timings["grpo"] = _run_checked(cmd, cwd=root, env=env, label="offline_grpo")
+        elif mode == "env-grpo":
+            base_id = str(task["base_id"])
+            lora_id = str(task.get("lora_id") or "").strip()
+            profile = str(task.get("profile") or "ministral3")
+            enable_thinking = bool(task.get("enable_thinking", False))
+            max_model_len = int(task.get("max_model_len") or 16384)
+            vllm_gpus = str(task.get("vllm_cuda_devices") or "3").strip()
+            trainer_gpus = str(task.get("trainer_cuda_devices") or "0,1,2").strip()
+            vllm_tp = max(1, len([g for g in vllm_gpus.split(",") if g.strip()]))
+            trainer_nproc = max(1, len([g for g in trainer_gpus.split(",") if g.strip()]))
+
+            model_path_arg = _maybe_merge_lora_to_scratch(
+                root=root,
+                scratch=scratch,
+                env=env,
+                base_id=base_id,
+                lora_id=lora_id,
+                timings=timings,
+            )
+            vllm_cmd = _build_halo_vllm_serve_cmd(
+                model_path_arg,
+                profile=profile,
+                enable_thinking=enable_thinking,
+                served_model_name=model_path_arg,
+                tensor_parallel_size=vllm_tp,
+                max_model_len=max_model_len,
+                gpu_memory_utilization=float(task.get("gpu_memory_utilization") or 0.85),
+                port=8000,
+            )
+            vllm_log_path = scratch / "halo-vllm-serve.log"
+            vllm_env = dict(env)
+            vllm_env["CUDA_VISIBLE_DEVICES"] = vllm_gpus
+            vllm_env["PYTHONPATH"] = "/opt/vllm_patches:/opt/nccl_compat"
+            vllm_env["NCCL_IB_DISABLE"] = "1"
+            vllm_env["NCCL_SOCKET_IFNAME"] = "^docker,veth"
+
+            out_dir = scratch / "out"
+            log_file = vllm_log_path.open("w", encoding="utf-8")
+            print(f"[sagemaker-runner] starting halo-vllm-serve (CUDA={vllm_gpus}): {' '.join(vllm_cmd)}", flush=True)
+            t_srv = time.monotonic()
+            proc = subprocess.Popen(
+                vllm_cmd,
+                cwd=str(root),
+                env=vllm_env,
+                stdout=log_file,
+                stderr=subprocess.STDOUT,
+                text=True,
+                start_new_session=True,
+            )
+            try:
+                _wait_for_local_vllm_health("http://127.0.0.1:8000", proc, vllm_log_path, timeout_s=600.0)
+                timings["vllm_startup"] = round(time.monotonic() - t_srv, 2)
+
+                trainer_env = dict(env)
+                trainer_env["CUDA_VISIBLE_DEVICES"] = trainer_gpus
+                trainer_env["DIST_NCCL_TIMEOUT_MINUTES"] = "60"
+                trainer_env["NCCL_IB_DISABLE"] = "1"
+                trainer_env["NCCL_SOCKET_IFNAME"] = "^docker,veth"
+
+                script = _resolve_halo_script(root, "competition/personal_assistant/train_env_grpo.py")
+                extra = [
+                    f"--model_name_or_path={model_path_arg}",
+                    "--rollout_server_url=http://127.0.0.1:8000",
+                    *(str(x) for x in (task.get("extra_args") or ())),
+                ]
+                cmd = _launch_halo_cmd(
+                    script,
+                    config=str(task["config"]),
+                    output_dir=out_dir,
+                    nproc=trainer_nproc,
+                    extra_args=extra,
+                )
+                timings["env_grpo"] = _run_checked(cmd, cwd=root, env=trainer_env, label="env_grpo")
+            finally:
+                _terminate_process_group(proc)
+                log_file.close()
+                _copy_env_grpo_artifacts(out_dir, vllm_log_path, output_data_dir / "env-grpo-logs")
         elif mode == "rollout":
             cli_args = [str(x) for x in (task.get("args") or ())]
             cmd = [

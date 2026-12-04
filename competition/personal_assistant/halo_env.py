@@ -15,6 +15,7 @@ from halo.environments.episodes.episode_scoring import EpisodeGrade
 from halo.environments.episodes.messages import StepOutcome, Trajectory
 from halo.environments.protocols.native_tool_use import AsyncNativeToolUseEnvironment
 from halo.environments.registry import register_environment
+from halo.environments.tools.accounting import initial_tool_counters
 from halo.environments.tools.definitions import NativeTool, NativeToolRegistry, ToolParameter
 
 from competition.personal_assistant.grader import grade_episode
@@ -28,7 +29,8 @@ from competition.personal_assistant.simulator import PersonalAssistantSimulator
 
 _SIMULATOR_KEY = "_pa_simulator"
 _GRADE_SPEC_KEY = "_pa_grade_spec"
-_GRADE_METRICS_KEY = "_pa_grade_metrics"
+# Must not start with '_' because EnvironmentScoringMixin._drop_grading_payload strips '_' keys before rollout_metrics().
+_GRADE_METRICS_KEY = "pa_grade_metrics"
 
 
 def _tool_parameters_from_schema(schema: dict[str, Any]) -> list[ToolParameter]:
@@ -64,7 +66,7 @@ def _make_simulator_handler(tool_name: str):
 
 def build_personal_assistant_registry(surface: str = "chat") -> NativeToolRegistry:
     """Construct a Halo NativeToolRegistry dispatching to each episode's PersonalAssistantSimulator."""
-    norm = normalize_surface(surface)
+    norm = "mixed" if surface in ("all", "mixed") else normalize_surface(surface)
     registry = NativeToolRegistry()
     for schema in tools_for_surface(norm):
         fn = schema["function"]
@@ -110,7 +112,8 @@ class PersonalAssistantEnv(AsyncNativeToolUseEnvironment):
         system_prompt: str | None = None,
         **kwargs,
     ):
-        self.surface = normalize_surface(surface)
+        self.surface = "mixed" if surface in ("all", "mixed") else normalize_surface(surface)
+        self._custom_system_prompt = system_prompt
         require_finite(type(self).__name__, ge=0, efficiency_weight=efficiency_weight)
         self.efficiency_weight = float(efficiency_weight)
         default_prompt = COMPOSER_SYSTEM_PROMPT if self.surface == "mail-composer" else CHAT_SYSTEM_PROMPT
@@ -122,7 +125,6 @@ class PersonalAssistantEnv(AsyncNativeToolUseEnvironment):
         )
 
     def _reset_single(self, prompt: str | list[dict[str, str]], context: dict[str, Any] | None = None) -> Trajectory:
-        trajectory = super()._reset_single(prompt, context)
         ctx = context or {}
         world_raw = ctx.get("world")
         world = _decode_json_field(
@@ -130,8 +132,20 @@ class PersonalAssistantEnv(AsyncNativeToolUseEnvironment):
             {"today": "2026-04-15", "timezone": "UTC", "owner": {"name": "Owner", "email": "owner@site.example"}},
         )
         grade_raw = ctx.get(ANSWER_KEY) if ANSWER_KEY in ctx else ctx.get("grade_spec")
-        grade_spec = _decode_json_field(grade_raw, {"surface": self.surface})
-        ep_surface = normalize_surface(ctx.get("surface") or grade_spec.get("surface") or self.surface)
+        fallback_surface = "chat" if self.surface == "mixed" else self.surface
+        grade_spec = _decode_json_field(grade_raw, {"surface": fallback_surface})
+        ep_surface = normalize_surface(ctx.get("surface") or grade_spec.get("surface") or fallback_surface)
+        sys_prompt = (
+            self._custom_system_prompt
+            if self._custom_system_prompt is not None
+            else (COMPOSER_SYSTEM_PROMPT if ep_surface == "mail-composer" else CHAT_SYSTEM_PROMPT)
+        )
+        trajectory = self._init_trajectory(
+            prompt,
+            context,
+            system_prompt=sys_prompt,
+            extra_info=initial_tool_counters(self.tool_budgets),
+        )
 
         trajectory.info[_SIMULATOR_KEY] = PersonalAssistantSimulator(world, surface=ep_surface)
         trajectory.info[_GRADE_SPEC_KEY] = grade_spec
@@ -207,7 +221,7 @@ class PersonalAssistantEnv(AsyncNativeToolUseEnvironment):
 
 
 def register_personal_assistant_environment(override: bool = True) -> None:
-    """Register chat and mail-composer personal-assistant environments in Halo's registry."""
+    """Register chat, mail-composer, and mixed personal-assistant environments in Halo's registry."""
     register_environment(
         "personal_assistant",
         lambda config: PersonalAssistantEnv(surface="chat", **config),
@@ -216,5 +230,10 @@ def register_personal_assistant_environment(override: bool = True) -> None:
     register_environment(
         "personal_assistant_composer",
         lambda config: PersonalAssistantEnv(surface="mail-composer", **config),
+        override=override,
+    )
+    register_environment(
+        "personal_assistant_mixed",
+        lambda config: PersonalAssistantEnv(surface="mixed", **config),
         override=override,
     )

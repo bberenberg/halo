@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+from concurrent.futures import ThreadPoolExecutor
 import json
 from pathlib import Path
 import tempfile
@@ -18,6 +19,7 @@ from competition.personal_assistant.audit_format_sensitivity import (
 )
 from competition.personal_assistant.eval_standalone import (
     _prepare_messages_for_template,
+    build_transformers_client_fn,
     parse_args,
     parse_seed_list,
     parse_transformers_generation,
@@ -58,9 +60,132 @@ class EvalStandaloneAndComplianceTests(unittest.TestCase):
         self.assertAlmostEqual(ms["seed_mean_solve_rate"], 0.875, places=4)
         self.assertAlmostEqual(ms["seed_std_solve_rate"], 0.125, places=4)
 
-        cli = parse_args(["--model-id", "m", "--backend", "auto", "--seeds", "202601,303001", "--out", "/tmp/o.json"])
+        cli = parse_args(["--model-id", "m", "--backend", "auto", "--seeds", "202601,303001", "--batch-size", "4", "--out", "/tmp/o.json"])
         self.assertEqual(cli.backend, "auto")
         self.assertEqual(cli.seeds, "202601,303001")
+        self.assertEqual(cli.batch_size, 4)
+
+    def test_nemotron_parser_and_micro_batched_transformers_client(self) -> None:
+        tools = [
+            {
+                "type": "function",
+                "function": {
+                    "name": "list_calendar_events",
+                    "parameters": {"type": "object", "properties": {"limit": {"type": "integer"}}},
+                },
+            }
+        ]
+        nem_raw = "<tool_call>\n<function=list_calendar_events>\n<parameter=limit>\n5\n</parameter>\n</function>\n</tool_call>"
+        c_nem, tcs_nem = parse_transformers_generation(nem_raw, profile="nemotron_h", enable_thinking=False, tools=tools)
+        self.assertEqual(c_nem, "")
+        self.assertEqual(len(tcs_nem), 1)
+        self.assertEqual(json.loads(tcs_nem[0]["function"]["arguments"]), {"limit": 5})
+
+        c_nem_leak, _ = parse_transformers_generation(
+            "<think>internal</think>Done", profile="nemotron_h", enable_thinking=False, tools=tools
+        )
+        self.assertIn("<think>", c_nem_leak)
+
+        # Fake left-padding tokenizer and batched generate() model
+        class FakeTokenizer:
+            pad_token_id = 0
+            eos_token_id = 2
+            pad_token = "<pad>"
+            padding_side = "right"
+
+            def apply_chat_template(self, messages, **_kwargs):
+                return messages[-1]["content"]
+
+            def __call__(self, texts, return_tensors="pt", padding=True, add_special_tokens=False):
+                assert self.padding_side == "left"
+                assert return_tensors == "pt"
+                assert padding is True
+                seqs = [[10 + i for i in range(max(1, len(t.split())))] for t in texts]
+                max_len = max(len(s) for s in seqs)
+                input_ids = []
+                attn = []
+                for s in seqs:
+                    pad_n = max_len - len(s)
+                    input_ids.append([self.pad_token_id] * pad_n + s)
+                    attn.append([0] * pad_n + [1] * len(s))
+                return {
+                    "input_ids": torch.tensor(input_ids, dtype=torch.long),
+                    "attention_mask": torch.tensor(attn, dtype=torch.long),
+                }
+
+            def decode(self, ids, skip_special_tokens=False):
+                mapping = {101: "alpha", 102: "beta", 201: "one", 202: "two", 2: "</s>", 0: "<pad>"}
+                return " ".join(mapping.get(int(x), str(int(x))) for x in ids)
+
+        class FakeModel:
+            def __init__(self, fail: bool = False):
+                self.fail = fail
+                self.calls: list[int] = []
+
+            def eval(self):
+                return self
+
+            def parameters(self):
+                yield torch.zeros(1)
+
+            def generate(self, input_ids, attention_mask=None, max_new_tokens=32, **_kwargs):
+                if self.fail:
+                    raise RuntimeError("boom_generate")
+                bsz = int(input_ids.shape[0])
+                self.calls.append(bsz)
+                rows = []
+                for idx in range(bsz):
+                    # First real token in left-padded prompt determines sequence length encoding:
+                    real_len = int(attention_mask[idx].sum().item())
+                    if real_len == 1:
+                        gen = [101, 2, 0]
+                    else:
+                        gen = [201, 202, 2]
+                    rows.append(torch.cat([input_ids[idx], torch.tensor(gen, dtype=torch.long)]))
+                return torch.stack(rows, dim=0)
+
+        tok = FakeTokenizer()
+        mdl = FakeModel()
+        client_fn = build_transformers_client_fn(
+            "mock",
+            profile="nemotron_h",
+            batch_size=4,
+            batch_wait_ms=80.0,
+            model=mdl,
+            tokenizer=tok,
+        )
+        try:
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                f1 = pool.submit(client_fn, {"messages": [{"role": "user", "content": "hi"}], "max_tokens": 16})
+                f2 = pool.submit(client_fn, {"messages": [{"role": "user", "content": "one two three"}], "max_tokens": 16})
+                r1, r2 = f1.result(timeout=5.0), f2.result(timeout=5.0)
+            self.assertEqual(r1["choices"][0]["message"]["content"], "alpha")
+            self.assertEqual(r1["usage"], {"prompt_tokens": 1, "completion_tokens": 2})
+            self.assertEqual(r2["choices"][0]["message"]["content"], "one two")
+            self.assertEqual(r2["usage"], {"prompt_tokens": 3, "completion_tokens": 3})
+            self.assertEqual(sum(mdl.calls), 2)
+        finally:
+            client_fn.close()  # type: ignore[attr-defined]
+
+        # Error propagation test
+        err_client = build_transformers_client_fn(
+            "mock",
+            profile="qwen3_5",
+            batch_size=2,
+            batch_wait_ms=30.0,
+            model=FakeModel(fail=True),
+            tokenizer=FakeTokenizer(),
+        )
+        try:
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                e1 = pool.submit(err_client, {"messages": [{"role": "user", "content": "a"}]})
+                e2 = pool.submit(err_client, {"messages": [{"role": "user", "content": "b"}]})
+                with self.assertRaisesRegex(RuntimeError, "boom_generate"):
+                    e1.result(timeout=5.0)
+                with self.assertRaisesRegex(RuntimeError, "boom_generate"):
+                    e2.result(timeout=5.0)
+        finally:
+            err_client.close()  # type: ignore[attr-defined]
 
     def test_transformers_generation_parsers_for_all_three_tracks(self) -> None:
         tools = [

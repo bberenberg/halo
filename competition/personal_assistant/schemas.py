@@ -507,11 +507,20 @@ TERMINAL_COMPOSER_TOOLS = frozenset({"submit_reply", "ask_owner", "no_reply_need
 
 
 def tools_for_surface(surface: str) -> list[dict[str, Any]]:
-    """Return the OpenAI tool declarations for ``surface`` (``'chat'`` or ``'mail-composer'``)."""
+    """Return the OpenAI tool declarations for ``surface`` (``'chat'``, ``'mail-composer'``, or ``'all'``/``'mixed'``)."""
     if surface == "mail-composer":
         return COMPOSER_TOOLS
     if surface == "chat":
         return CHAT_TOOLS
+    if surface in ("all", "mixed"):
+        seen = {tool["function"]["name"] for tool in CHAT_TOOLS}
+        combined = list(CHAT_TOOLS)
+        for tool in COMPOSER_TOOLS:
+            name = tool["function"]["name"]
+            if name not in seen:
+                combined.append(tool)
+                seen.add(name)
+        return combined
     raise ValueError(f"Unsupported assistant surface: {surface!r}")
 
 
