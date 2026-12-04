@@ -82,6 +82,20 @@ class BuildSftV5Tests(unittest.TestCase):
         for t_name, cnt in counts.items():
             self.assertEqual(cnt, 18, f"Expected exact 18 rows per primary teacher, got {cnt} for {t_name}")
 
+        gr_items = [it for it in items if it["slice_name"] == "general_replay"]
+        self.assertEqual(len(gr_items), 10)
+        self.assertNotIn("Amazon-FMR/Ergo", {it["primary_teacher"] for it in gr_items})
+        for fi in range(6):
+            fb_gr = select_fallback_teacher(
+                gr_items[0],
+                failed_primary=gr_items[0]["primary_teacher"],
+                kimi_used=0,
+                kimi_cap=5,
+                fallback_idx=fi,
+            )
+            self.assertNotEqual(fb_gr, "Amazon-FMR/Ergo")
+            self.assertNotEqual(fb_gr, gr_items[0]["primary_teacher"])
+
         # Verify fallback selection picks a different teacher and uses Kimi on hard/abstention under cap
         nm_item = next(it for it in items if it["slice_name"] == "near_miss_irrelevance")
         fb0 = select_fallback_teacher(

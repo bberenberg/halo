@@ -360,9 +360,11 @@ def assign_stratified_teachers(
     *,
     teachers: tuple[CandidateSpec, ...] = PRIMARY_TEACHERS,
 ) -> list[dict[str, Any]]:
-    """Assign primary teachers via stratified round-robin within each ``(slice_name, bucket, edge_case)``."""
+    """Assign primary teachers via capacity-balanced stratification, keeping Bedrock off ``general_replay``."""
     n_t = len(teachers)
     assert n_t > 0
+    order_idx = {s.name: i for i, s in enumerate(teachers)}
+    bedrock_names = {s.name for s in teachers if s.backend == "bedrock"}
     buckets: dict[tuple[str, str, str], list[dict[str, Any]]] = {}
     for item in items:
         pay = item["payload"]
@@ -370,13 +372,28 @@ def assign_stratified_teachers(
         edge = str(pay.get("edge_case") or "")
         buckets.setdefault((item["slice_name"], bucket, edge), []).append(item)
 
-    global_offset = 0
-    for key in sorted(buckets):
+    assigned_counts: Counter[str] = Counter()
+    sorted_keys = sorted(
+        buckets,
+        key=lambda k: (0 if k[0] == "general_replay" else 1, k[0], k[1], k[2]),
+    )
+    rot = 0
+    for key in sorted_keys:
         grp = buckets[key]
-        for idx, item in enumerate(grp):
-            spec = teachers[(global_offset + idx) % n_t]
-            item["primary_teacher"] = spec.name
-        global_offset = (global_offset + len(grp)) % n_t
+        slice_name = key[0]
+        eligible = [s.name for s in teachers if not (slice_name == "general_replay" and s.name in bedrock_names)]
+        if not eligible:
+            eligible = [s.name for s in teachers]
+        group_counts: Counter[str] = Counter()
+        for item in grp:
+            chosen = min(
+                eligible,
+                key=lambda name: (assigned_counts[name], group_counts[name], (order_idx[name] - rot) % n_t),
+            )
+            item["primary_teacher"] = chosen
+            assigned_counts[chosen] += 1
+            group_counts[chosen] += 1
+            rot = (rot + 1) % n_t
     return items
 
 
@@ -397,7 +414,9 @@ def select_fallback_teacher(
     if is_hard_abstention and kimi_used < kimi_cap and fallback_idx % 2 == 0 and failed_primary != KIMI_FALLBACK.name:
         return KIMI_FALLBACK.name
 
-    if is_hard_abstention:
+    if slice_name == "general_replay":
+        pool = [s.name for s in PRIMARY_TEACHERS if s.backend != "bedrock" and s.name != failed_primary]
+    elif is_hard_abstention:
         pool = [s.name for s in PRIMARY_TEACHERS if s.name in ("zai-org/GLM-5.4", "Amazon-FMR/Ergo", "mistral-large-4") and s.name != failed_primary]
     else:
         pool = [s.name for s in PRIMARY_TEACHERS if s.name != failed_primary]
@@ -970,6 +989,8 @@ def run_sft_v5_cf_audit(
         "For personal-assistant tool tasks, the assistant ONLY has calendar, mail, contacts, notes, tasks, "
         "local health/weather/podcasts/app tools (NO rideshare, flight, hotel, Slack, Notion, Jira, GitHub, "
         "bank, SQL, AWS, or smart-home tools). Zero-tool rows may answer direct math/formatting/general questions.\n"
+        "Note: this benchmark uses synthetic historical dates (such as 2025) as its simulated current clock; "
+        "treat dates in the user prompt and tool outputs as valid simulated current/upcoming dates, NOT as past dates relative to real-world 2026.\n"
         "Score 1 (very poor) to 5 (excellent) on four criteria:\n"
         "- task_completion: accurate and complete response using observed tool outputs or honest refusal when unsupported\n"
         "- tool_discipline: minimal grounded tool calls, zero fabricated arguments, zero unneeded calls\n"

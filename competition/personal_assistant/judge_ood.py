@@ -80,7 +80,7 @@ def select_stratified_pairs(
     return [(k, rows_a[k], rows_b[k]) for k in selected_keys]
 
 
-def format_anonymized_transcript(row: dict[str, Any]) -> str:
+def format_anonymized_transcript(row: dict[str, Any], *, max_reply_chars: int = 6000) -> str:
     """Format an assistant trajectory without leaking model names or pass/fail labels."""
     msgs = row.get("messages") or []
     parts: list[str] = []
@@ -100,7 +100,7 @@ def format_anonymized_transcript(row: dict[str, Any]) -> str:
                 ]
                 parts.append(f"[ASSISTANT TOOL CALLS]\n" + "\n".join(calls_desc))
             if txt:
-                parts.append(f"[ASSISTANT REPLY]\n{txt[:1500]}")
+                parts.append(f"[ASSISTANT REPLY]\n{txt[:max_reply_chars]}")
         elif role == "tool":
             parts.append(f"[TOOL RESULT:{msg.get('name')}]\n{str(msg.get('content') or '')[:600]}")
     return "\n\n".join(parts) if parts else "(empty trajectory)"

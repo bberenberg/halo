@@ -510,6 +510,15 @@ class FlagshipBackendsTests(unittest.TestCase):
         self.assertEqual(wc_rep["wc_overall_clean_rate"], 0.5)
         self.assertEqual(sent_bodies[0]["events"][2]["role"], "assistant")  # type: ignore[index]
 
+    def test_format_anonymized_transcript_preserves_long_replies(self) -> None:
+        from competition.personal_assistant.judge_ood import format_anonymized_transcript
+
+        long_reply = "A" * 2450 + " END_MARKER"
+        txt = format_anonymized_transcript(
+            {"messages": [{"role": "user", "content": "Write code"}, {"role": "assistant", "content": long_reply}]}
+        )
+        self.assertIn("END_MARKER", txt)
+
 
 if __name__ == "__main__":
     unittest.main()
