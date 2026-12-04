@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+import ast
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor, as_completed
 import datetime
@@ -15,6 +16,7 @@ import re
 import threading
 import time
 from typing import Any, Callable
+from zoneinfo import ZoneInfo
 
 from huggingface_hub import HfApi, hf_hub_download
 
@@ -903,6 +905,150 @@ def _has_self_contradictory_absence(messages: list[dict[str, Any]]) -> bool:
     return False
 
 
+_MALFORMED_ISO_DATE_RE = re.compile(r"(?<!\d)(?:20\d-\d{2}-\d{2}|(?:19|20)\d{2}-\d{2}-\d{2}-\d{2})(?!\d)")
+
+
+def _has_malformed_date_token(messages: list[dict[str, Any]]) -> bool:
+    """Reject assistant messages containing garbled ISO-like date tokens (e.g. 202-02-15 or 2025-10-10-07)."""
+    for m in messages:
+        if m.get("role") != "assistant":
+            continue
+        txt = _coerce_message_content(m.get("content"))
+        if txt and _MALFORMED_ISO_DATE_RE.search(txt):
+            return True
+    return False
+
+
+_PY_FENCE_RE = re.compile(r"```(?:python|py)\s*\n(.*?)```", re.S | re.I)
+_FENCE_STRIP_RE = re.compile(r"```.*?```", re.S)
+_PROSE_BOOL_REJECT_RE = re.compile(
+    r"\bbool(?:ean)?s?\b[^\n.]{0,80}\b(?:reject(?:ed|s)?|invalid|exclud(?:ed|es)?|disallowed|not\s+(?:an?\s+)?`?int`?)",
+    re.I,
+)
+
+
+def _arg_targets_type(arg: ast.AST, type_name: str) -> bool:
+    if isinstance(arg, ast.Name):
+        return arg.id == type_name
+    if isinstance(arg, ast.Tuple):
+        return any(isinstance(elt, ast.Name) and elt.id == type_name for elt in arg.elts)
+    return False
+
+
+def _block_has_unguarded_isinstance_int(tree: ast.AST) -> bool:
+    has_isinstance_int = False
+    has_bool_guard = False
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == "isinstance":
+            if len(node.args) >= 2:
+                if _arg_targets_type(node.args[1], "bool"):
+                    has_bool_guard = True
+                if _arg_targets_type(node.args[1], "int"):
+                    has_isinstance_int = True
+        elif isinstance(node, ast.Compare):
+            is_type_call = (
+                isinstance(node.left, ast.Call)
+                and isinstance(node.left.func, ast.Name)
+                and node.left.func.id == "type"
+            )
+            if is_type_call and any(isinstance(op, (ast.Is, ast.Eq)) for op in node.ops):
+                if any(isinstance(comp, ast.Name) and comp.id == "int" for comp in node.comparators):
+                    has_bool_guard = True
+    return has_isinstance_int and not has_bool_guard
+
+
+def _has_python_code_defect(messages: list[dict[str, Any]]) -> bool:
+    """Reject Python code blocks with syntax errors or unguarded isinstance(..., int) contradicting prose."""
+    for m in messages:
+        if m.get("role") != "assistant":
+            continue
+        txt = _coerce_message_content(m.get("content"))
+        if not txt:
+            continue
+        blocks = _PY_FENCE_RE.findall(txt)
+        if not blocks:
+            continue
+        prose = _FENCE_STRIP_RE.sub("", txt)
+        for block in blocks:
+            try:
+                tree = ast.parse(block)
+            except SyntaxError:
+                return True
+            if _block_has_unguarded_isinstance_int(tree) and _PROSE_BOOL_REJECT_RE.search(prose):
+                return True
+    return False
+
+
+_CITY_TO_TZ: dict[str, str] = {
+    "boston": "America/New_York",
+    "new york": "America/New_York",
+    "seattle": "America/Los_Angeles",
+    "san francisco": "America/Los_Angeles",
+    "los angeles": "America/Los_Angeles",
+    "chicago": "America/Chicago",
+    "austin": "America/Chicago",
+    "denver": "America/Denver",
+    "london": "Europe/London",
+    "bristol": "Europe/London",
+    "munich": "Europe/Berlin",
+    "berlin": "Europe/Berlin",
+    "paris": "Europe/Paris",
+    "tokyo": "Asia/Tokyo",
+    "singapore": "Asia/Singapore",
+    "sydney": "Australia/Sydney",
+}
+_CITY_PATTERN = re.compile(
+    r"\b(" + "|".join(re.escape(c) for c in sorted(_CITY_TO_TZ, key=len, reverse=True)) + r")\b",
+    re.I,
+)
+_TZ_ABBREV_RE = re.compile(
+    r"\b(?:UTC|GMT|ET|EST|EDT|PT|PST|PDT|CT|CST|CDT|MT|MST|MDT|CET|CEST|BST|IST|JST|SGT|AEST)\b|"
+    r"[+-]\d{2}:\d{2}|(?:Europe|America|Asia|Australia)/[A-Za-z_]+"
+)
+_TZ_REGION_RE = re.compile(
+    r"\b(?:London|Tokyo|New York|Los Angeles|Berlin|Pacific|Eastern|Central|Mountain)\s*(?:time|tz|timezone)?\b",
+    re.I,
+)
+_EVENT_SPAN_RE = re.compile(
+    r'"start":\s*"(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2})".*?'
+    r'"end":\s*"(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2})"'
+)
+
+
+def _contains_clock_time(txt: str, dt: datetime.datetime) -> bool:
+    cands = {f"{dt.hour:02d}:{dt.minute:02d}", f"{dt.hour}:{dt.minute:02d}", f"{dt.hour % 12 or 12}:{dt.minute:02d}"}
+    return any(re.search(rf"(?<!\d){re.escape(c)}(?!\d)", txt) for c in cands)
+
+
+def _has_unlabeled_cross_timezone_event(messages: list[dict[str, Any]]) -> bool:
+    """Reject replies reporting cross-timezone events without TZ conversion or explicit timezone labels."""
+    user_txt = "\n".join(_coerce_message_content(m.get("content")) for m in messages if m.get("role") == "user")
+    city_match = _CITY_PATTERN.search(user_txt)
+    if not city_match:
+        return False
+    spans: list[tuple[str, str]] = []
+    for m in messages:
+        if m.get("role") == "tool":
+            spans.extend(_EVENT_SPAN_RE.findall(_coerce_message_content(m.get("content"))))
+    if not spans:
+        return False
+    target_tz = ZoneInfo(_CITY_TO_TZ[city_match.group(1).lower()])
+    diff_spans: list[tuple[datetime.datetime, datetime.datetime]] = []
+    for s_iso, e_iso in spans:
+        ds = datetime.datetime.fromisoformat(s_iso)
+        de = datetime.datetime.fromisoformat(e_iso)
+        cs = ds.astimezone(target_tz)
+        ce = de.astimezone(target_tz)
+        if ds.utcoffset() != cs.utcoffset():
+            diff_spans.append((cs, ce))
+    if not diff_spans:
+        return False
+    asst_txt = "\n".join(_coerce_message_content(m.get("content")) for m in messages if m.get("role") == "assistant")
+    has_tz_label = bool(_TZ_ABBREV_RE.search(asst_txt) or _TZ_REGION_RE.search(asst_txt))
+    has_conv_span = any(_contains_clock_time(asst_txt, cs) and _contains_clock_time(asst_txt, ce) for cs, ce in diff_spans)
+    return not has_tz_label and not has_conv_span
+
+
 def _strip_internal_fields(row: dict[str, Any]) -> dict[str, Any]:
     clean = _make_uniform_row(
         row_id=str(row["id"]),
@@ -961,6 +1107,15 @@ def assemble_v5_dataset(
             continue
         if _has_self_contradictory_absence(row["messages"]):
             filter_stats["self_contradictory_absence"] += 1
+            continue
+        if _has_malformed_date_token(row["messages"]):
+            filter_stats["malformed_date_token"] += 1
+            continue
+        if _has_python_code_defect(row["messages"]):
+            filter_stats["python_code_defect"] += 1
+            continue
+        if _has_unlabeled_cross_timezone_event(row["messages"]):
+            filter_stats["unlabeled_cross_tz_event"] += 1
             continue
         user_parts = [str(m.get("content") or "") for m in row["messages"] if m.get("role") == "user"]
         if find_leaky_hints(user_parts):
@@ -1157,7 +1312,7 @@ def run_sft_v5_cf_audit(
                 "model": model_id,
                 "messages": [{"role": "system", "content": sys_msg}, {"role": "user", "content": user_msg}],
                 "temperature": 0.0,
-                "max_tokens": 1536,
+                "max_tokens": 2560,
                 **({"reasoning_effort": "low"} if model_id.startswith(("openai/gpt-5", "openai/gpt-6", "grok/")) else {}),
             },
             use_max_completion_tokens=auto_mct,

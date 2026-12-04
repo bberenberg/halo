@@ -13,9 +13,12 @@ from competition.personal_assistant.build_sft_dataset import _all_user_prompts_j
 from competition.personal_assistant.build_sft_v5 import (
     KIMI_FALLBACK,
     PRIMARY_TEACHERS,
+    _has_malformed_date_token,
+    _has_python_code_defect,
     _has_redundant_tool_call,
     _has_self_contradictory_absence,
     _has_truncated_reply,
+    _has_unlabeled_cross_timezone_event,
     _has_wrong_weekday_for_date,
     assemble_v5_dataset,
     assign_stratified_teachers,
@@ -510,6 +513,131 @@ class BuildSftV5Tests(unittest.TestCase):
             )
             self.assertEqual(manifest["filter_stats"]["wrong_weekday_for_date"], 1)
             self.assertEqual(manifest["filter_stats"]["self_contradictory_absence"], 1)
+            self.assertEqual(manifest["total_rows"], 15)
+
+    def test_malformed_date_python_defect_and_unlabeled_cross_tz_filters(self) -> None:
+        # 1. Malformed ISO date tokens
+        self.assertTrue(_has_malformed_date_token([{"role": "assistant", "content": "Brief for 202-02-15."}]))
+        self.assertTrue(_has_malformed_date_token([{"role": "assistant", "content": "Events for 2025-10-10-07."}]))
+        self.assertFalse(_has_malformed_date_token([{"role": "assistant", "content": "Brief for 2025-02-15."}]))
+
+        # 2. Python AST & bool-subclass-of-int prose contradiction
+        syntax_err = [{"role": "assistant", "content": "```python\ndef broken(:\n    pass\n```"}]
+        bool_bug = [
+            {
+                "role": "assistant",
+                "content": (
+                    "```python\ndef ok(x: int) -> bool:\n    return isinstance(x, int) and x > 0\n```\n"
+                    "Edge-case note: booleans are rejected because they are not `int`."
+                ),
+            }
+        ]
+        bool_guarded = [
+            {
+                "role": "assistant",
+                "content": (
+                    "```python\ndef ok(x: int) -> bool:\n    return isinstance(x, int) and not isinstance(x, bool) and x > 0\n```\n"
+                    "Edge-case note: booleans are rejected explicitly."
+                ),
+            }
+        ]
+        no_false_claim = [
+            {
+                "role": "assistant",
+                "content": (
+                    "```python\ndef ok(x: int) -> bool:\n    return isinstance(x, int) and x > 0\n```\n"
+                    "Edge-case note: leap seconds like 23:59:60Z are rejected."
+                ),
+            }
+        ]
+        self.assertTrue(_has_python_code_defect(syntax_err))
+        self.assertTrue(_has_python_code_defect(bool_bug))
+        self.assertFalse(_has_python_code_defect(bool_guarded))
+        self.assertFalse(_has_python_code_defect(no_false_claim))
+
+        # 3. Unlabeled cross-timezone events (and digit-boundary guard against 1:00 in 11:00)
+        unlabeled_ny_for_munich = [
+            {"role": "user", "content": "Check 2025-02-22 meetings in Munich."},
+            {
+                "role": "tool",
+                "name": "list_calendar_events",
+                "content": '{"events":[{"start":"2025-02-22T11:00:00-05:00","end":"2025-02-22T12:00:00-05:00"}],"timezone":"America/New_York"}',
+            },
+            {"role": "assistant", "content": "Meeting: 11:00–12:00."},
+        ]
+        unlabeled_london_for_munich = [
+            {"role": "user", "content": "Munich 2025-04-05 brief?"},
+            {
+                "role": "tool",
+                "name": "list_calendar_events",
+                "content": '{"events":[{"start":"2025-04-05T11:00:00+01:00","end":"2025-04-05T12:00:00+01:00"}],"timezone":"Europe/London"}',
+            },
+            {"role": "assistant", "content": "Meeting: 11:00–12:00."},
+        ]
+        converted_for_munich = [
+            *unlabeled_ny_for_munich[:2],
+            {"role": "assistant", "content": "Meeting: 17:00–18:00 local."},
+        ]
+        labeled_tz_for_munich = [
+            *unlabeled_ny_for_munich[:2],
+            {"role": "assistant", "content": "Meeting: 11:00–12:00 ET (America/New_York)."},
+        ]
+        self.assertTrue(_has_unlabeled_cross_timezone_event(unlabeled_ny_for_munich))
+        self.assertTrue(_has_unlabeled_cross_timezone_event(unlabeled_london_for_munich))
+        self.assertFalse(_has_unlabeled_cross_timezone_event(converted_for_munich))
+        self.assertFalse(_has_unlabeled_cross_timezone_event(labeled_tz_for_munich))
+
+        # 4. End-to-end assemble_v5_dataset records all three filter counters
+        teachers = [s.name for s in PRIMARY_TEACHERS]
+        raw = [
+            _make_row(
+                row_id="bad-malformed-date",
+                prompt="Show calendar events for 2025-10-07.",
+                reply="Here are your events for 2025-10-10-07.",
+                teacher_model=teachers[0],
+                bucket="calendar-reads",
+                tool_calls=1,
+            ),
+            _make_row(
+                row_id="bad-py",
+                prompt="Validate duration_ms in Python.",
+                reply=bool_bug[0]["content"],
+                teacher_model=teachers[1],
+                source_kind="general_replay",
+                bucket="coding_data",
+                tool_calls=0,
+            ),
+            {
+                **_make_row(
+                    row_id="bad-tz",
+                    prompt="Check 2025-02-22 meetings in Munich.",
+                    teacher_model=teachers[2],
+                    bucket="cross-domain-multihop",
+                    tool_calls=0,
+                ),
+                "messages": [{"role": "system", "content": "sys"}, *unlabeled_ny_for_munich],
+            },
+        ]
+        for idx in range(15):
+            raw.append(
+                _make_row(
+                    row_id=f"clean-v5-{idx}",
+                    prompt=f"Clean request number {idx}.",
+                    reply="All clean.",
+                    teacher_model=teachers[idx % len(teachers)],
+                    bucket="calendar-reads",
+                    tool_calls=1,
+                )
+            )
+        with tempfile.TemporaryDirectory() as tmp:
+            manifest = assemble_v5_dataset(
+                raw_rows=raw,
+                out_dir=Path(tmp) / "out",
+                extra_held_out={"eval_mock": [{"id": "ev1", "prompt": "Disjoint eval prompt."}]},
+            )
+            self.assertEqual(manifest["filter_stats"]["malformed_date_token"], 1)
+            self.assertEqual(manifest["filter_stats"]["python_code_defect"], 1)
+            self.assertEqual(manifest["filter_stats"]["unlabeled_cross_tz_event"], 1)
             self.assertEqual(manifest["total_rows"], 15)
 
 
