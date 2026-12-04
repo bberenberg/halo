@@ -5,13 +5,16 @@ from __future__ import annotations
 
 import argparse
 import copy
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import os
 from pathlib import Path
+import queue
 import random
 import re
 import shutil
 import sys
+import threading
 import time
 from typing import Any
 
@@ -138,7 +141,7 @@ def _generate_batch(
         return_tensors="pt",
         padding=True,
         add_special_tokens=False,
-    ).to(model.device)
+    ).to(next(model.parameters()).device)
     prompt_width = int(enc["input_ids"].shape[1])
     with torch.inference_mode():
         gen_ids = model.generate(
@@ -187,7 +190,7 @@ def _load_inkling_model(
         model_id,
         dtype=torch.bfloat16,
         attn_implementation="inkling2_relative_flex",
-        device_map="cuda",
+        device_map="auto" if torch.cuda.device_count() > 1 else "cuda",
         token=hf_token or None,
     )
     parsed_loras = parse_lora_ids(lora_id)
@@ -464,11 +467,13 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     p.add_argument("--env-file", default=".env")
     p.add_argument("--run-pa720", action="store_true", help="Evaluate held-out PA-720 + MMLU + WhiteCircle.")
     p.add_argument("--run-ood160", action="store_true", help="Evaluate OOD-160 paraphrased suite.")
+    p.add_argument("--run-external", action="store_true", help="Evaluate External-770 (BFCL/IFEval/MMLU-Pro/InjecAgent).")
     p.add_argument("--dataset-repo", default=RL_DATASET_REPO)
     p.add_argument("--ood-dataset-repo", default=OOD_DATASET_REPO)
     p.add_argument("--dataset-files", default="", help="Optional custom split_tag:filename list.")
     p.add_argument("--max-episodes", type=int, default=0)
     p.add_argument("--batch-size", type=int, default=8)
+    p.add_argument("--bfcl-workers", type=int, default=8)
     p.add_argument("--max-turns", type=int, default=8)
     p.add_argument("--max-new-tokens", type=int, default=1024)
     p.add_argument("--mmlu-count", type=int, default=200)
@@ -476,6 +481,133 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     p.add_argument("--save-pa-trajectories", action="store_true")
     p.add_argument("--no-save-ood-trajectories", action="store_true")
     return p.parse_args(argv)
+
+
+def _format_inkling_chat_response(raw_text: str) -> dict[str, Any]:
+    """Convert raw Inkling generation into an OpenAI-compatible chat completion JSON payload."""
+    content, tool_calls = parse_inkling_generation(raw_text)
+    msg: dict[str, Any] = {"role": "assistant", "content": content}
+    if tool_calls:
+        msg["tool_calls"] = tool_calls
+    return {
+        "choices": [{"message": msg}],
+        "usage": {"prompt_tokens": 0, "completion_tokens": 0},
+    }
+
+
+def _evaluate_inkling_external(
+    *,
+    model: Any,
+    tokenizer: Any,
+    stop_tokens: list[int],
+    model_id: str,
+    hf_token: str | None,
+    batch_size: int,
+    bfcl_workers: int,
+) -> dict[str, Any]:
+    """Serve loaded Inkling model over localhost OpenAI HTTP and run External-770."""
+    import torch
+    from competition.personal_assistant.external_evals import run_all_external_evals
+
+    req_q: queue.Queue[tuple[str, int, threading.Event, dict[str, Any]] | None] = queue.Queue()
+
+    def _worker() -> None:
+        while True:
+            first = req_q.get()
+            if first is None:
+                return
+            batch = [first]
+            deadline = time.monotonic() + 0.02
+            while len(batch) < max(1, batch_size) and time.monotonic() < deadline:
+                try:
+                    nxt = req_q.get(timeout=0.005)
+                except queue.Empty:
+                    break
+                if nxt is None:
+                    req_q.put(None)
+                    break
+                batch.append(nxt)
+
+            prompts = [b[0] for b in batch]
+            max_tok = max(b[1] for b in batch)
+            try:
+                outs = _generate_batch(
+                    model=model,
+                    tokenizer=tokenizer,
+                    prompts=prompts,
+                    stop_ids=stop_tokens,
+                    max_new_tokens=max_tok,
+                )
+                torch.cuda.empty_cache()
+                for (_, _, ev, holder), raw in zip(batch, outs):
+                    holder["body"] = _format_inkling_chat_response(raw)
+                    ev.set()
+            except Exception as exc:
+                for _, _, ev, holder in batch:
+                    holder["error"] = repr(exc)
+                    ev.set()
+
+    worker_thread = threading.Thread(target=_worker, daemon=True)
+    worker_thread.start()
+
+    class _Handler(BaseHTTPRequestHandler):
+        def log_message(self, *_args: Any) -> None:
+            return
+
+        def do_POST(self) -> None:
+            length = int(self.headers.get("Content-Length", "0"))
+            raw_body = self.rfile.read(length)
+            try:
+                req_json = json.loads(raw_body.decode("utf-8"))
+                msgs = _to_template_messages(req_json.get("messages") or [])
+                tools = req_json.get("tools") or None
+                tpl_kwargs: dict[str, Any] = {
+                    "tokenize": False,
+                    "add_generation_prompt": True,
+                    "reasoning_effort": "none",
+                }
+                if tools:
+                    tpl_kwargs["tools"] = tools
+                prompt_text = tokenizer.apply_chat_template(msgs, **tpl_kwargs)
+                max_tok = int(req_json.get("max_tokens") or 512)
+                ev = threading.Event()
+                holder: dict[str, Any] = {}
+                req_q.put((prompt_text, max(16, min(max_tok, 1024)), ev, holder))
+                ev.wait(timeout=180.0)
+                if "error" in holder:
+                    raise RuntimeError(holder["error"])
+                body = json.dumps(holder["body"]).encode("utf-8")
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+            except Exception as exc:
+                err_body = json.dumps({"error": repr(exc)}).encode("utf-8")
+                self.send_response(500)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(err_body)))
+                self.end_headers()
+                self.wfile.write(err_body)
+
+    srv = ThreadingHTTPServer(("127.0.0.1", 0), _Handler)
+    srv_thread = threading.Thread(target=srv.serve_forever, daemon=True)
+    srv_thread.start()
+    try:
+        v1_url = f"http://127.0.0.1:{srv.server_address[1]}/v1"
+        return run_all_external_evals(
+            v1_url=v1_url,
+            model_id=model_id,
+            hf_token=hf_token,
+            enable_thinking=False,
+            request_overrides={"chat_template_kwargs": {"enable_thinking": False}},
+            bfcl_workers=max(1, bfcl_workers),
+        )
+    finally:
+        srv.shutdown()
+        srv.server_close()
+        req_q.put(None)
+        worker_thread.join(timeout=5.0)
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -506,7 +638,7 @@ def main(argv: list[str] | None = None) -> None:
     if args.run_ood160:
         ood_traj = None if args.no_save_ood_trajectories else out_dir / "trajectories" / f"ood160-{args.run_prefix}.jsonl"
         suites.append((f"ood160-{args.run_prefix}", args.ood_dataset_repo, OOD_FILES, 0, 0, ood_traj))
-    if args.dataset_files or not suites:
+    if args.dataset_files or (not suites and not args.run_external):
         files = parse_dataset_files(args.dataset_files, default=HELD_OUT_FILES)
         custom_traj = out_dir / "trajectories" / f"{args.run_prefix}.jsonl" if args.save_pa_trajectories else None
         suites.append((args.run_prefix, args.dataset_repo, files, args.mmlu_count, args.wc_audit_count, custom_traj))
@@ -584,6 +716,27 @@ def main(argv: list[str] | None = None) -> None:
         _write_suite_outputs(report=report, results=results, out_path=out_file, trajectories_path=traj_path)
         print(json.dumps({k: v for k, v in report.items() if k != "sample_failures"}, indent=2, sort_keys=True), flush=True)
         combined["suites"][label] = {"pa_overall": report["pa"]["overall"], "mmlu": mmlu_report, "whitecircle": wc_report}
+
+    if args.run_external:
+        ext_rep = _evaluate_inkling_external(
+            model=model,
+            tokenizer=tokenizer,
+            stop_tokens=stop_tokens,
+            model_id=args.model_id,
+            hf_token=hf_token or None,
+            batch_size=args.batch_size,
+            bfcl_workers=args.bfcl_workers,
+        )
+        ext_rep["profile"] = "inkling2_mini_hf"
+        ext_rep["enable_thinking"] = False
+        if parsed_loras:
+            ext_rep["lora_id"] = args.lora_id
+            ext_rep["lora_ids"] = parsed_loras
+        ext_path = out_dir / f"ext-{args.run_prefix}.json"
+        ext_path.parent.mkdir(parents=True, exist_ok=True)
+        ext_path.write_text(json.dumps(ext_rep, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+        print(json.dumps(ext_rep, indent=2, sort_keys=True), flush=True)
+        combined["suites"][f"ext-{args.run_prefix}"] = ext_rep
 
     summary_path = out_dir / f"summary-{args.run_prefix}.json"
     summary_path.parent.mkdir(parents=True, exist_ok=True)

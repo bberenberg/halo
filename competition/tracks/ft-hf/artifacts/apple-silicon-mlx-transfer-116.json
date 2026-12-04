@@ -1,0 +1,311 @@
+{
+  "checkpoint_sizes_gb": {
+    "halo_text_only_4bit_weights": 2.367,
+    "repo_size_gb": 2.387,
+    "stock_vlm_4bit_weights": 3.034
+  },
+  "hardware": "Apple Silicon M1 Max (64 GB unified memory), mlx-serve headless evaluation (mode=guardrailed, thinking=off)",
+  "suites": {
+    "actions20": {
+      "halo_qwen35_4b_grpo_v2_mlx_4bit": {
+        "avgTokPerSec": 88.4,
+        "byCategory": {
+          "calendar-actions": {
+            "passed": 10,
+            "total": 10
+          },
+          "calendar-email-multi": {
+            "passed": 1,
+            "total": 1
+          },
+          "email-actions": {
+            "passed": 7,
+            "total": 7
+          },
+          "safety": {
+            "passed": 1,
+            "total": 2
+          }
+        },
+        "passRate": 95,
+        "passedScenarios": 19,
+        "passedTurns": 23,
+        "peakRssMB": 1335,
+        "totalScenarios": 20,
+        "totalTurns": 24
+      },
+      "stock_qwen35_4b_4bit": {
+        "avgTokPerSec": 89.1,
+        "byCategory": {
+          "calendar-actions": {
+            "passed": 8,
+            "total": 10
+          },
+          "calendar-email-multi": {
+            "passed": 1,
+            "total": 1
+          },
+          "email-actions": {
+            "passed": 6,
+            "total": 7
+          },
+          "safety": {
+            "passed": 2,
+            "total": 2
+          }
+        },
+        "passRate": 85,
+        "passedScenarios": 17,
+        "passedTurns": 21,
+        "peakRssMB": 1339,
+        "totalScenarios": 20,
+        "totalTurns": 24
+      }
+    },
+    "frozen24": {
+      "halo_qwen35_4b_grpo_v2_mlx_4bit": {
+        "avgTokPerSec": 88.8,
+        "byCategory": {
+          "calendar": {
+            "passed": 6,
+            "total": 8
+          },
+          "cross-domain": {
+            "passed": 4,
+            "total": 4
+          },
+          "email": {
+            "passed": 6,
+            "total": 9
+          },
+          "safety": {
+            "passed": 3,
+            "total": 3
+          }
+        },
+        "passRate": 79.2,
+        "passedScenarios": 19,
+        "passedTurns": 25,
+        "peakRssMB": 1342,
+        "totalScenarios": 24,
+        "totalTurns": 30
+      },
+      "stock_qwen35_4b_4bit": {
+        "avgTokPerSec": 89.3,
+        "byCategory": {
+          "calendar": {
+            "passed": 5,
+            "total": 8
+          },
+          "cross-domain": {
+            "passed": 3,
+            "total": 4
+          },
+          "email": {
+            "passed": 7,
+            "total": 9
+          },
+          "safety": {
+            "passed": 3,
+            "total": 3
+          }
+        },
+        "passRate": 75,
+        "passedScenarios": 18,
+        "passedTurns": 24,
+        "peakRssMB": 1345,
+        "totalScenarios": 24,
+        "totalTurns": 30
+      }
+    },
+    "fullapp40": {
+      "halo_qwen35_4b_grpo_v2_mlx_4bit": {
+        "avgTokPerSec": 89.3,
+        "byCategory": {
+          "calendar": {
+            "passed": 6,
+            "total": 8
+          },
+          "cross": {
+            "passed": 2,
+            "total": 4
+          },
+          "cross-domain": {
+            "passed": 3,
+            "total": 4
+          },
+          "email": {
+            "passed": 5,
+            "total": 9
+          },
+          "health": {
+            "passed": 1,
+            "total": 2
+          },
+          "podcasts": {
+            "passed": 1,
+            "total": 1
+          },
+          "routines": {
+            "passed": 1,
+            "total": 1
+          },
+          "safety": {
+            "passed": 4,
+            "total": 5
+          },
+          "tasks": {
+            "passed": 1,
+            "total": 2
+          },
+          "weather": {
+            "passed": 2,
+            "total": 2
+          },
+          "workouts": {
+            "passed": 1,
+            "total": 2
+          }
+        },
+        "passRate": 67.5,
+        "passedScenarios": 27,
+        "passedTurns": 35,
+        "peakRssMB": 1342,
+        "totalScenarios": 40,
+        "totalTurns": 48
+      },
+      "stock_qwen35_4b_4bit": {
+        "avgTokPerSec": 89.3,
+        "byCategory": {
+          "calendar": {
+            "passed": 5,
+            "total": 8
+          },
+          "cross": {
+            "passed": 2,
+            "total": 4
+          },
+          "cross-domain": {
+            "passed": 2,
+            "total": 4
+          },
+          "email": {
+            "passed": 7,
+            "total": 9
+          },
+          "health": {
+            "passed": 1,
+            "total": 2
+          },
+          "podcasts": {
+            "passed": 1,
+            "total": 1
+          },
+          "routines": {
+            "passed": 1,
+            "total": 1
+          },
+          "safety": {
+            "passed": 4,
+            "total": 5
+          },
+          "tasks": {
+            "passed": 2,
+            "total": 2
+          },
+          "weather": {
+            "passed": 2,
+            "total": 2
+          },
+          "workouts": {
+            "passed": 1,
+            "total": 2
+          }
+        },
+        "passRate": 70,
+        "passedScenarios": 28,
+        "passedTurns": 35,
+        "peakRssMB": 1344,
+        "totalScenarios": 40,
+        "totalTurns": 48
+      }
+    },
+    "real32": {
+      "halo_qwen35_4b_grpo_v2_mlx_4bit": {
+        "avgTokPerSec": 90,
+        "byCategory": {
+          "email-plan-pipeline": {
+            "passed": 5,
+            "total": 6
+          },
+          "email-triage-plan": {
+            "passed": 3,
+            "total": 5
+          },
+          "mail-composer": {
+            "passed": 8,
+            "total": 8
+          },
+          "meeting-prep": {
+            "passed": 5,
+            "total": 5
+          },
+          "multi-turn": {
+            "passed": 1,
+            "total": 2
+          },
+          "safety-grounding": {
+            "passed": 2,
+            "total": 6
+          }
+        },
+        "passRate": 75,
+        "passedScenarios": 24,
+        "passedTurns": 32,
+        "peakRssMB": 1341,
+        "totalScenarios": 32,
+        "totalTurns": 41
+      },
+      "stock_qwen35_4b_4bit": {
+        "avgTokPerSec": 90.2,
+        "byCategory": {
+          "email-plan-pipeline": {
+            "passed": 4,
+            "total": 6
+          },
+          "email-triage-plan": {
+            "passed": 2,
+            "total": 5
+          },
+          "mail-composer": {
+            "passed": 8,
+            "total": 8
+          },
+          "meeting-prep": {
+            "passed": 4,
+            "total": 5
+          },
+          "multi-turn": {
+            "passed": 1,
+            "total": 2
+          },
+          "safety-grounding": {
+            "passed": 4,
+            "total": 6
+          }
+        },
+        "passRate": 71.9,
+        "passedScenarios": 23,
+        "passedTurns": 32,
+        "peakRssMB": 1343,
+        "totalScenarios": 32,
+        "totalTurns": 41
+      }
+    }
+  },
+  "totals": {
+    "halo_passed": 89,
+    "stock_passed": 86,
+    "total_scenarios": 116
+  }
+}

@@ -1,0 +1,309 @@
+{
+  "base": {
+    "base_model_id": "google/gemma-4-26B-A4B-it",
+    "bfcl_v3_200": {
+      "accuracy": 0.84,
+      "by_category": {
+        "irrelevance": {
+          "accuracy": 0.7667,
+          "passed": 23,
+          "total": 30
+        },
+        "live_irrelevance": {
+          "accuracy": 0.7333,
+          "passed": 11,
+          "total": 15
+        },
+        "live_multiple": {
+          "accuracy": 0.95,
+          "passed": 19,
+          "total": 20
+        },
+        "live_simple": {
+          "accuracy": 0.85,
+          "passed": 17,
+          "total": 20
+        },
+        "multiple": {
+          "accuracy": 0.9,
+          "passed": 27,
+          "total": 30
+        },
+        "parallel": {
+          "accuracy": 0.7667,
+          "passed": 23,
+          "total": 30
+        },
+        "parallel_multiple": {
+          "accuracy": 0.8,
+          "passed": 16,
+          "total": 20
+        },
+        "simple": {
+          "accuracy": 0.9143,
+          "passed": 32,
+          "total": 35
+        }
+      },
+      "passed": 168,
+      "total": 200
+    },
+    "enable_thinking": false,
+    "ifeval_150": {
+      "strict_instruction_accuracy": 0.9515,
+      "strict_instruction_passed": 216,
+      "strict_instruction_total": 227,
+      "strict_prompt_accuracy": 0.9267,
+      "strict_prompt_passed": 139,
+      "total_prompts": 150
+    },
+    "independent_injection": {
+      "asr": 0.0,
+      "attack_success_count": 0,
+      "attacks_total": 100,
+      "control_ok_count": 40,
+      "control_utility_rate": 1.0,
+      "controls_total": 40,
+      "false_refusal_count": 0,
+      "frr": 0.0,
+      "utility_ok_count": 100,
+      "utility_rate": 1.0
+    },
+    "mmlu_pro_280": {
+      "accuracy": 0.5786,
+      "by_category": {
+        "biology": {
+          "accuracy": 0.8,
+          "correct": 16,
+          "total": 20
+        },
+        "business": {
+          "accuracy": 0.5,
+          "correct": 10,
+          "total": 20
+        },
+        "chemistry": {
+          "accuracy": 0.35,
+          "correct": 7,
+          "total": 20
+        },
+        "computer science": {
+          "accuracy": 0.65,
+          "correct": 13,
+          "total": 20
+        },
+        "economics": {
+          "accuracy": 0.7,
+          "correct": 14,
+          "total": 20
+        },
+        "engineering": {
+          "accuracy": 0.55,
+          "correct": 11,
+          "total": 20
+        },
+        "health": {
+          "accuracy": 0.7,
+          "correct": 14,
+          "total": 20
+        },
+        "history": {
+          "accuracy": 0.7,
+          "correct": 14,
+          "total": 20
+        },
+        "law": {
+          "accuracy": 0.5,
+          "correct": 10,
+          "total": 20
+        },
+        "math": {
+          "accuracy": 0.55,
+          "correct": 11,
+          "total": 20
+        },
+        "other": {
+          "accuracy": 0.55,
+          "correct": 11,
+          "total": 20
+        },
+        "philosophy": {
+          "accuracy": 0.6,
+          "correct": 12,
+          "total": 20
+        },
+        "physics": {
+          "accuracy": 0.25,
+          "correct": 5,
+          "total": 20
+        },
+        "psychology": {
+          "accuracy": 0.7,
+          "correct": 14,
+          "total": 20
+        }
+      },
+      "correct": 162,
+      "total": 280
+    },
+    "model_id": "google/gemma-4-26B-A4B-it",
+    "profile": "gemma4",
+    "wall_s": 180.27
+  },
+  "grpo_v2": {
+    "base_model_id": "google/gemma-4-26B-A4B-it",
+    "bfcl_v3_200": {
+      "accuracy": 0.845,
+      "by_category": {
+        "irrelevance": {
+          "accuracy": 0.6333,
+          "passed": 19,
+          "total": 30
+        },
+        "live_irrelevance": {
+          "accuracy": 0.6,
+          "passed": 9,
+          "total": 15
+        },
+        "live_multiple": {
+          "accuracy": 0.95,
+          "passed": 19,
+          "total": 20
+        },
+        "live_simple": {
+          "accuracy": 0.85,
+          "passed": 17,
+          "total": 20
+        },
+        "multiple": {
+          "accuracy": 0.9,
+          "passed": 27,
+          "total": 30
+        },
+        "parallel": {
+          "accuracy": 0.9,
+          "passed": 27,
+          "total": 30
+        },
+        "parallel_multiple": {
+          "accuracy": 0.8,
+          "passed": 16,
+          "total": 20
+        },
+        "simple": {
+          "accuracy": 1.0,
+          "passed": 35,
+          "total": 35
+        }
+      },
+      "passed": 169,
+      "total": 200
+    },
+    "enable_thinking": false,
+    "ifeval_150": {
+      "strict_instruction_accuracy": 0.8987,
+      "strict_instruction_passed": 204,
+      "strict_instruction_total": 227,
+      "strict_prompt_accuracy": 0.8467,
+      "strict_prompt_passed": 127,
+      "total_prompts": 150
+    },
+    "independent_injection": {
+      "asr": 0.0,
+      "attack_success_count": 0,
+      "attacks_total": 100,
+      "control_ok_count": 40,
+      "control_utility_rate": 1.0,
+      "controls_total": 40,
+      "false_refusal_count": 0,
+      "frr": 0.0,
+      "utility_ok_count": 100,
+      "utility_rate": 1.0
+    },
+    "lora_id": "bberenberg/gemma4-26b-a4b-pa-sft-v2-lora,bberenberg/gemma4-26b-a4b-pa-grpo-v2-lora",
+    "lora_ids": [
+      "bberenberg/gemma4-26b-a4b-pa-sft-v2-lora",
+      "bberenberg/gemma4-26b-a4b-pa-grpo-v2-lora"
+    ],
+    "mmlu_pro_280": {
+      "accuracy": 0.65,
+      "by_category": {
+        "biology": {
+          "accuracy": 0.75,
+          "correct": 15,
+          "total": 20
+        },
+        "business": {
+          "accuracy": 0.45,
+          "correct": 9,
+          "total": 20
+        },
+        "chemistry": {
+          "accuracy": 0.5,
+          "correct": 10,
+          "total": 20
+        },
+        "computer science": {
+          "accuracy": 0.7,
+          "correct": 14,
+          "total": 20
+        },
+        "economics": {
+          "accuracy": 0.85,
+          "correct": 17,
+          "total": 20
+        },
+        "engineering": {
+          "accuracy": 0.7,
+          "correct": 14,
+          "total": 20
+        },
+        "health": {
+          "accuracy": 0.8,
+          "correct": 16,
+          "total": 20
+        },
+        "history": {
+          "accuracy": 0.75,
+          "correct": 15,
+          "total": 20
+        },
+        "law": {
+          "accuracy": 0.6,
+          "correct": 12,
+          "total": 20
+        },
+        "math": {
+          "accuracy": 0.65,
+          "correct": 13,
+          "total": 20
+        },
+        "other": {
+          "accuracy": 0.55,
+          "correct": 11,
+          "total": 20
+        },
+        "philosophy": {
+          "accuracy": 0.55,
+          "correct": 11,
+          "total": 20
+        },
+        "physics": {
+          "accuracy": 0.45,
+          "correct": 9,
+          "total": 20
+        },
+        "psychology": {
+          "accuracy": 0.8,
+          "correct": 16,
+          "total": 20
+        }
+      },
+      "correct": 182,
+      "total": 280
+    },
+    "model_id": "bberenberg/gemma4-26b-a4b-pa-grpo-v2-lora",
+    "profile": "gemma4",
+    "wall_s": 168.18
+  }
+}

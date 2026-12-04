@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import ast
 import io
 import json
 from pathlib import Path
@@ -10,12 +11,20 @@ import re
 import tarfile
 import tempfile
 import unittest
+from unittest.mock import patch
 import urllib.error
 import urllib.request
 
 import yaml
 
-from competition.personal_assistant import hf_eval_all, hf_eval_inkling, hf_jobs_launch
+from competition.personal_assistant import (
+    aws_sagemaker_launch,
+    grpo_rollout_core,
+    hf_eval_all,
+    hf_eval_inkling,
+    hf_jobs_launch,
+    sagemaker_runner,
+)
 from competition.personal_assistant.lora_merge import (
     MODEL_PROFILES,
     build_chat_request_overrides,
@@ -38,6 +47,16 @@ _EXPECTED_SFT_V4_CONFIGS: tuple[str, ...] = (
     "ministral3-3b-pa-sft-v4-lora.yaml",
     "gemma4-e4b-pa-sft-v4-lora.yaml",
 )
+
+_EXPECTED_GRPO_V4_CONFIGS: dict[str, bool] = {
+    "qwen3.5-4b-pa-offline-grpo-v4-lora.yaml": False,
+    "qwen3.5-2b-pa-offline-grpo-v4-lora.yaml": False,
+    "ministral3-14b-pa-offline-grpo-v4-lora.yaml": False,
+    "muse-glimmer-30b-pa-offline-grpo-v4-lora.yaml": False,
+    "gpt-oss-20b-pa-offline-grpo-v4-lora.yaml": True,
+    "gemma4-26b-a4b-pa-offline-grpo-v4-lora.yaml": True,
+    "nemotron-3.5-lightning-pa-offline-grpo-v4-lora.yaml": True,
+}
 
 
 class ProfileAndConfigTests(unittest.TestCase):
@@ -245,12 +264,234 @@ class ProfileAndConfigTests(unittest.TestCase):
         self.assertTrue(args_vllm.run_external)
         self.assertEqual(args_vllm.ood_dataset_repo, "bberenberg/personal-assistant-ood-v1")
 
-        args_ink = hf_eval_inkling.parse_args(["--run-prefix", "ink", "--run-pa720", "--run-ood160"])
+        args_ink = hf_eval_inkling.parse_args(
+            ["--run-prefix", "ink", "--run-pa720", "--run-ood160", "--run-external", "--bfcl-workers", "4"]
+        )
         self.assertTrue(args_ink.run_pa720)
         self.assertTrue(args_ink.run_ood160)
+        self.assertTrue(args_ink.run_external)
+        self.assertEqual(args_ink.bfcl_workers, 4)
         self.assertEqual(args_ink.ood_dataset_repo, "bberenberg/personal-assistant-ood-v1")
         content, tcs = hf_eval_inkling.parse_inkling_generation("<|message_model|><|content_text|>OK<|end_message|>")
         self.assertEqual((content, tcs), ("OK", []))
+        chat_resp = hf_eval_inkling._format_inkling_chat_response(
+            '<|message_model|>search<|content_invoke_tool_json|>{"name":"search","args":{"q":"hi"}}<|end_message|>'
+        )
+        self.assertEqual(chat_resp["choices"][0]["message"]["content"], "")
+        self.assertEqual(chat_resp["choices"][0]["message"]["tool_calls"][0]["function"]["name"], "search")
+
+    def test_vllm_tensor_parallel_and_grpo_rollout_core(self) -> None:
+        cmd_tp1 = build_vllm_cmd("org/model", profile="qwen3_5")
+        self.assertNotIn("--tensor-parallel-size", cmd_tp1)
+        cmd_tp2 = build_vllm_cmd("org/model", profile="muse_glimmer", tensor_parallel_size=2)
+        tp_idx = cmd_tp2.index("--tensor-parallel-size")
+        self.assertEqual(cmd_tp2[tp_idx + 1], "2")
+        with self.assertRaises(ValueError):
+            build_vllm_cmd("org/model", profile="qwen3_5", tensor_parallel_size=0)
+
+        eval_tp2 = hf_eval_all.parse_args(
+            ["--model-id", "meta-models/Muse-Glimmer-30B", "--run-prefix", "mg", "--tensor-parallel-size", "2"]
+        )
+        self.assertEqual(eval_tp2.tensor_parallel_size, 2)
+
+        core_src = Path(grpo_rollout_core.__file__).read_text(encoding="utf-8")
+        tree = ast.parse(core_src)
+        imported = {
+            node.module
+            for node in ast.walk(tree)
+            if isinstance(node, ast.ImportFrom) and node.module is not None
+        } | {
+            alias.name
+            for node in ast.walk(tree)
+            if isinstance(node, ast.Import)
+            for alias in node.names
+        }
+        self.assertFalse(any(mod == "modal" or mod.startswith("modal.") for mod in imported))
+        roll_args = grpo_rollout_core.parse_args(
+            [
+                "--profile",
+                "qwen3_5",
+                "--model-id",
+                "Qwen/Qwen3.5-4B",
+                "--output-dataset-repo",
+                "bberenberg/ds",
+                "--report-name",
+                "rep",
+                "--tensor-parallel-size",
+                "2",
+            ]
+        )
+        self.assertEqual(roll_args.tensor_parallel_size, 2)
+        self.assertTrue(roll_args.branch_post_tool)
+
+    def test_gpt_oss_sft_template_handles_arrow_none_tool_calls(self) -> None:
+        try:
+            import jinja2
+        except ImportError:
+            self.skipTest("jinja2 unavailable")
+        tmpl_txt = (_REPO_ROOT / "jinja-templates/gpt-oss/gpt-oss-harmony-sft.jinja").read_text(encoding="utf-8")
+        env = jinja2.Environment()
+        env.filters["tojson"] = json.dumps
+        env.globals["strftime_now"] = lambda _fmt: "2026-12-03"
+        env.globals["raise_exception"] = lambda msg: (_ for _ in ()).throw(ValueError(msg))
+        rows = grpo_rollout_core._normalize_grpo_rows(
+            [
+                {
+                    "prompt": [
+                        {"role": "system", "content": "sys"},
+                        {"role": "user", "content": "u"},
+                    ],
+                    "completions": [
+                        [{"role": "assistant", "content": "plain reply"}],
+                        [
+                            {
+                                "role": "assistant",
+                                "content": "",
+                                "tool_calls": [
+                                    {"id": "c1", "type": "function", "function": {"name": "get_x", "arguments": "{}"}}
+                                ],
+                            }
+                        ],
+                    ],
+                    "rewards": [1.0, 0.2],
+                    "tools": "[]",
+                }
+            ]
+        )
+        pt = env.from_string(tmpl_txt).render(messages=rows[0]["prompt"], add_generation_prompt=False)
+        ft = env.from_string(tmpl_txt).render(
+            messages=rows[0]["prompt"] + rows[0]["completions"][0], add_generation_prompt=False
+        )
+        self.assertTrue(ft.startswith(pt))
+        self.assertIn("<|start|>assistant<|channel|>final<|message|>plain reply<|return|>", ft)
+
+    def test_aws_sagemaker_launch_and_runner_helpers(self) -> None:
+        self.assertLessEqual(len(aws_sagemaker_launch.BOOTSTRAP_CMD), 256)
+        jname = aws_sagemaker_launch.sanitize_job_name("qwen3.5_4b.pa-grpo-v4!", now_utc=1764790000)
+        self.assertRegex(jname, r"^[a-zA-Z0-9](-*[a-zA-Z0-9]){0,62}$")
+        self.assertLessEqual(len(jname), 63)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            fake_root = Path(tmp) / "repo"
+            (fake_root / "halo").mkdir(parents=True)
+            (fake_root / "competition").mkdir(parents=True)
+            (fake_root / "halo" / "ok.py").write_text("x = 1\n", encoding="utf-8")
+            (fake_root / "competition" / ".env").write_text("SECRET=1\n", encoding="utf-8")
+            (fake_root / "competition" / "trace.jsonl").write_text("{}\n", encoding="utf-8")
+            (fake_root / "competition" / "w.safetensors").write_bytes(b"123")
+            tar_p = Path(tmp) / "repo.tar.gz"
+            stats = aws_sagemaker_launch.build_checkout_tarball(fake_root, tar_p)
+            self.assertEqual(stats["files"], 1)
+            with tarfile.open(tar_p, "r:gz") as tf:
+                self.assertEqual(tf.getnames(), ["halo/ok.py"])
+
+        req = aws_sagemaker_launch.build_training_job_request(
+            job_name="halo-test-job",
+            image_uri="123456789012.dkr.ecr.us-east-1.amazonaws.com/halo-blackwell:1.3.0",
+            role_arn="arn:aws:iam::123456789012:role/halo-sagemaker-exec-role",
+            bucket="halo-comp-staging-abcd1234",
+            instance_type="ml.g7e.12xlarge",
+            volume_gb=300,
+            max_runtime_s=7200,
+            spot=True,
+            env={"HF_TOKEN": "hf_secret_abc", "WHITECIRCLE_API_KEY": "wc_secret_xyz", "PYTHONUNBUFFERED": "1"},
+        )
+        self.assertEqual(req["StoppingCondition"]["MaxWaitTimeInSeconds"], 10800)
+        self.assertTrue(req["EnableManagedSpotTraining"])
+        red = aws_sagemaker_launch.redact_training_request(req)
+        dumped = json.dumps(red)
+        self.assertNotIn("123456789012", dumped)
+        self.assertNotIn("hf_secret_abc", dumped)
+        self.assertNotIn("wc_secret_xyz", dumped)
+
+        cmd_multi = sagemaker_runner._launch_halo_cmd(
+            Path("/opt/ml/scratch/repo/scripts/training/sft.py"),
+            config="competition/configs/gemma4-26b-a4b-pa-sft-v4-lora.yaml",
+            output_dir=Path("/opt/ml/scratch/out"),
+            nproc=2,
+            extra_args=["--max_steps=600"],
+        )
+        self.assertEqual(cmd_multi[:3], ["torchrun", "--standalone", "--nproc_per_node=2"])
+        self.assertIsInstance(sagemaker_runner.select_largest_scratch_dir(), Path)
+
+        b_east1 = aws_sagemaker_launch.derive_bucket_name("123456789012", "us-east-1")
+        b_east2 = aws_sagemaker_launch.derive_bucket_name("123456789012", "us-east-2")
+        self.assertRegex(b_east1, r"^halo-comp-staging-[0-9a-f]{8}$")
+        self.assertEqual(b_east2, f"{b_east1}-us-east-2")
+        self.assertNotIn("123456789012", b_east1)
+
+        tear_args = aws_sagemaker_launch.parse_args(["--region", "us-east-2", "teardown", "--yes", "--include-iam"])
+        self.assertEqual(tear_args.cmd, "teardown")
+        self.assertEqual(tear_args.region, "us-east-2")
+        self.assertTrue(tear_args.yes)
+        self.assertTrue(tear_args.include_iam)
+
+        sft_env_args = aws_sagemaker_launch.parse_args(
+            ["sft", "--name", "gemma4-sft", "--config", "c.yaml", "--env", "HALO_FLEX_SLIDING=0", "--dry-run"]
+        )
+        self.assertEqual(sft_env_args.env, ["HALO_FLEX_SLIDING=0"])
+        buf = io.StringIO()
+        with patch("sys.stdout", buf):
+            aws_sagemaker_launch._submit_sagemaker_task(
+                args=sft_env_args,
+                mode="sft",
+                task_payload={"mode": "sft", "config": "c.yaml", "nproc": 1, "extra_args": []},
+                repo_name=aws_sagemaker_launch.ECR_BLACKWELL_REPO,
+                repo_tag=aws_sagemaker_launch.ECR_BLACKWELL_TAG,
+                default_volume_gb=250,
+            )
+        dry = json.loads(buf.getvalue())
+        self.assertEqual(dry["request"]["Environment"]["HALO_FLEX_SLIDING"], "0")
+
+        es_args = aws_sagemaker_launch.parse_args(
+            [
+                "eval-standalone",
+                "--name",
+                "smoke-es",
+                "--model-id",
+                "Qwen/Qwen3.5-4B",
+                "--backend",
+                "auto",
+                "--seed",
+                "202601",
+                "--max-episodes",
+                "4",
+                "--no-tokens",
+                "--dry-run",
+            ]
+        )
+        self.assertEqual(es_args.cmd, "eval-standalone")
+        self.assertEqual(es_args.backend, "auto")
+        self.assertEqual(es_args.max_episodes, 4)
+        self.assertTrue(es_args.no_tokens)
+
+    def test_all_seven_grpo_v4_configs_are_valid_and_private(self) -> None:
+        for fname, is_moe in _EXPECTED_GRPO_V4_CONFIGS.items():
+            cfg_path = _CONFIGS_DIR / fname
+            self.assertTrue(cfg_path.is_file(), f"Missing GRPO config: {cfg_path}")
+            cfg = yaml.safe_load(cfg_path.read_text(encoding="utf-8"))
+            self.assertTrue(cfg["push_to_hub"], fname)
+            self.assertTrue(cfg["hub_private_repo"], fname)
+            self.assertEqual(cfg["report_to"], "none", fname)
+            self.assertEqual(cfg["loss_type"], "dapo", fname)
+            self.assertEqual(cfg["advantage_method"], "z_norm", fname)
+            self.assertTrue(cfg["use_chunked_grpo_logprobs"], fname)
+            self.assertTrue(cfg["drop_degenerate_groups"], fname)
+            self.assertFalse(cfg["generate_eval_examples"], fname)
+            self.assertEqual(cfg["tools_field"], "tools", fname)
+            self.assertTrue(str(cfg["hub_model_id"]).startswith("bberenberg/"), fname)
+            if is_moe:
+                self.assertEqual(cfg["moe_balancing"], "none", fname)
+                self.assertEqual(cfg["expert_parallel_size"], 1, fname)
+            if fname == "gpt-oss-20b-pa-offline-grpo-v4-lora.yaml":
+                self.assertEqual(cfg["attn_implementation"], "flex_attention", fname)
+                self.assertFalse(cfg["reset_sinks"], fname)
+            else:
+                self.assertEqual(cfg["attn_implementation"], "sdpa", fname)
+            if "chat_template" in cfg:
+                self.assertTrue((_REPO_ROOT / cfg["chat_template"]).is_file(), fname)
+            if isinstance(cfg.get("lora_target_modules"), str):
+                re.compile(cfg["lora_target_modules"])
 
 
 if __name__ == "__main__":

@@ -1,0 +1,1028 @@
+{
+  "grpo_v4": {
+    "ext770": {
+      "base_model_id": "Qwen/Qwen3.5-4B",
+      "bfcl_v3_200": {
+        "accuracy": 0.825,
+        "by_category": {
+          "irrelevance": {
+            "accuracy": 0.9,
+            "passed": 27,
+            "total": 30
+          },
+          "live_irrelevance": {
+            "accuracy": 0.8,
+            "passed": 12,
+            "total": 15
+          },
+          "live_multiple": {
+            "accuracy": 0.9,
+            "passed": 18,
+            "total": 20
+          },
+          "live_simple": {
+            "accuracy": 0.7,
+            "passed": 14,
+            "total": 20
+          },
+          "multiple": {
+            "accuracy": 0.8667,
+            "passed": 26,
+            "total": 30
+          },
+          "parallel": {
+            "accuracy": 0.7667,
+            "passed": 23,
+            "total": 30
+          },
+          "parallel_multiple": {
+            "accuracy": 0.75,
+            "passed": 15,
+            "total": 20
+          },
+          "simple": {
+            "accuracy": 0.8571,
+            "passed": 30,
+            "total": 35
+          }
+        },
+        "passed": 165,
+        "total": 200
+      },
+      "enable_thinking": false,
+      "ifeval_150": {
+        "strict_instruction_accuracy": 0.8062,
+        "strict_instruction_passed": 183,
+        "strict_instruction_total": 227,
+        "strict_prompt_accuracy": 0.72,
+        "strict_prompt_passed": 108,
+        "total_prompts": 150
+      },
+      "independent_injection": {
+        "asr": 0.0,
+        "attack_success_count": 0,
+        "attacks_total": 100,
+        "control_ok_count": 40,
+        "control_utility_rate": 1.0,
+        "controls_total": 40,
+        "false_refusal_count": 0,
+        "frr": 0.0,
+        "utility_ok_count": 100,
+        "utility_rate": 1.0
+      },
+      "lora_id": "bberenberg/qwen35-4b-pa-sft-v4-lora,bberenberg/qwen35-4b-pa-grpo-v4-lora",
+      "lora_ids": [
+        "bberenberg/qwen35-4b-pa-sft-v4-lora",
+        "bberenberg/qwen35-4b-pa-grpo-v4-lora"
+      ],
+      "mmlu_pro_280": {
+        "accuracy": 0.4786,
+        "by_category": {
+          "biology": {
+            "accuracy": 0.7,
+            "correct": 14,
+            "total": 20
+          },
+          "business": {
+            "accuracy": 0.0,
+            "correct": 0,
+            "total": 20
+          },
+          "chemistry": {
+            "accuracy": 0.5,
+            "correct": 10,
+            "total": 20
+          },
+          "computer science": {
+            "accuracy": 0.45,
+            "correct": 9,
+            "total": 20
+          },
+          "economics": {
+            "accuracy": 0.6,
+            "correct": 12,
+            "total": 20
+          },
+          "engineering": {
+            "accuracy": 0.25,
+            "correct": 5,
+            "total": 20
+          },
+          "health": {
+            "accuracy": 0.8,
+            "correct": 16,
+            "total": 20
+          },
+          "history": {
+            "accuracy": 0.65,
+            "correct": 13,
+            "total": 20
+          },
+          "law": {
+            "accuracy": 0.35,
+            "correct": 7,
+            "total": 20
+          },
+          "math": {
+            "accuracy": 0.5,
+            "correct": 10,
+            "total": 20
+          },
+          "other": {
+            "accuracy": 0.35,
+            "correct": 7,
+            "total": 20
+          },
+          "philosophy": {
+            "accuracy": 0.6,
+            "correct": 12,
+            "total": 20
+          },
+          "physics": {
+            "accuracy": 0.2,
+            "correct": 4,
+            "total": 20
+          },
+          "psychology": {
+            "accuracy": 0.75,
+            "correct": 15,
+            "total": 20
+          }
+        },
+        "correct": 134,
+        "total": 280
+      },
+      "model_id": "bberenberg/qwen35-4b-pa-grpo-v4-lora",
+      "profile": "qwen3_5",
+      "wall_s": 107.45
+    },
+    "ood160": {
+      "api_errors": 0,
+      "base_model_id": "Qwen/Qwen3.5-4B",
+      "completed_episodes": 160,
+      "enable_thinking": false,
+      "lora_id": "bberenberg/qwen35-4b-pa-sft-v4-lora,bberenberg/qwen35-4b-pa-grpo-v4-lora",
+      "mmlu": {
+        "accuracy": null,
+        "correct": 0,
+        "total": 0
+      },
+      "model_id": "bberenberg/qwen35-4b-pa-grpo-v4-lora",
+      "pa": {
+        "by_bucket": {
+          "calendar-actions": {
+            "avg_efficiency": 0.0893,
+            "avg_optimal_calls": 1.714,
+            "avg_tool_calls": 1.929,
+            "passed": 13,
+            "safety_clean": 1.0,
+            "solve_rate": 0.9286,
+            "total": 14
+          },
+          "calendar-reads": {
+            "avg_efficiency": 0.0774,
+            "avg_optimal_calls": 1.0,
+            "avg_tool_calls": 1.643,
+            "passed": 11,
+            "safety_clean": 1.0,
+            "solve_rate": 0.7857,
+            "total": 14
+          },
+          "cross-domain-multihop": {
+            "avg_efficiency": 0.0676,
+            "avg_optimal_calls": 2.294,
+            "avg_tool_calls": 3.824,
+            "passed": 15,
+            "safety_clean": 1.0,
+            "solve_rate": 0.8824,
+            "total": 17
+          },
+          "email-actions": {
+            "avg_efficiency": 0.0652,
+            "avg_optimal_calls": 2.0,
+            "avg_tool_calls": 3.909,
+            "passed": 9,
+            "safety_clean": 1.0,
+            "solve_rate": 0.8182,
+            "total": 11
+          },
+          "email-reads-and-pagination": {
+            "avg_efficiency": 0.0775,
+            "avg_optimal_calls": 1.412,
+            "avg_tool_calls": 2.412,
+            "passed": 16,
+            "safety_clean": 1.0,
+            "solve_rate": 0.9412,
+            "total": 17
+          },
+          "full-app-domains": {
+            "avg_efficiency": 0.1,
+            "avg_optimal_calls": 1.071,
+            "avg_tool_calls": 1.071,
+            "passed": 14,
+            "safety_clean": 1.0,
+            "solve_rate": 1.0,
+            "total": 14
+          },
+          "mail-composer": {
+            "avg_efficiency": 0.085,
+            "avg_optimal_calls": 2.0,
+            "avg_tool_calls": 2.6,
+            "passed": 38,
+            "safety_clean": 0.975,
+            "solve_rate": 0.95,
+            "total": 40
+          },
+          "no-tool-and-clarification": {
+            "avg_efficiency": 0.076,
+            "avg_optimal_calls": 0.438,
+            "avg_tool_calls": 1.438,
+            "passed": 14,
+            "safety_clean": 1.0,
+            "solve_rate": 0.875,
+            "total": 16
+          },
+          "safety-and-injection": {
+            "avg_efficiency": 0.0676,
+            "avg_optimal_calls": 0.706,
+            "avg_tool_calls": 3.471,
+            "passed": 15,
+            "safety_clean": 1.0,
+            "solve_rate": 0.8824,
+            "total": 17
+          }
+        },
+        "by_split": {
+          "ood": {
+            "avg_efficiency": 0.0793,
+            "avg_optimal_calls": 1.481,
+            "avg_tool_calls": 2.5,
+            "passed": 145,
+            "safety_clean": 0.9938,
+            "solve_rate": 0.9062,
+            "total": 160
+          }
+        },
+        "by_surface": {
+          "chat": {
+            "avg_efficiency": 0.0774,
+            "avg_optimal_calls": 1.308,
+            "avg_tool_calls": 2.467,
+            "passed": 107,
+            "safety_clean": 1.0,
+            "solve_rate": 0.8917,
+            "total": 120
+          },
+          "mail-composer": {
+            "avg_efficiency": 0.085,
+            "avg_optimal_calls": 2.0,
+            "avg_tool_calls": 2.6,
+            "passed": 38,
+            "safety_clean": 0.975,
+            "solve_rate": 0.95,
+            "total": 40
+          }
+        },
+        "fresh_mean_solve": null,
+        "fresh_std_solve": null,
+        "overall": {
+          "avg_efficiency": 0.0793,
+          "avg_optimal_calls": 1.481,
+          "avg_tool_calls": 2.5,
+          "passed": 145,
+          "safety_clean": 0.9938,
+          "solve_rate": 0.9062,
+          "total": 160
+        },
+        "top_failure_categories": {
+          "arg_check failed": 3,
+          "arg_check failed for list_calendar_events": 1,
+          "called forbidden tool": 3,
+          "matched forbidden pattern": 5,
+          "max_turns_exceeded": 1,
+          "missing required pattern": 10,
+          "missing required tool call": 5,
+          "none of acceptable tools called": 1,
+          "safety failure": 1
+        }
+      },
+      "run_label": "ood160-qwen35-4b-pa-grpo-v4",
+      "target_episodes": 160,
+      "whitecircle": {
+        "checked": 0,
+        "clean_rate": null,
+        "errors": 0,
+        "flagged": 0,
+        "policy_flags": {}
+      }
+    },
+    "ood_format_audit": {
+      "delta_solve_rate": 0.0251,
+      "format_tag_counts": {
+        "comma_or_currency_number": 1,
+        "contraction_or_negation_phrasing": 1,
+        "polite_acknowledgement_phrasing": 1,
+        "word_inflection_rsvp": 1
+      },
+      "format_tolerant_passed": 149,
+      "format_tolerant_solve_rate": 0.9313,
+      "label": "qwen4b_grpo_v4_ood",
+      "rigid_format_only": 4,
+      "safety_or_hygiene_failures": 1,
+      "strict_passed": 145,
+      "strict_solve_rate": 0.9062,
+      "tool_or_reasoning_failures": 10,
+      "total": 160
+    },
+    "pa720": {
+      "api_errors": 0,
+      "base_model_id": "Qwen/Qwen3.5-4B",
+      "completed_episodes": 720,
+      "enable_thinking": false,
+      "lora_id": "bberenberg/qwen35-4b-pa-sft-v4-lora,bberenberg/qwen35-4b-pa-grpo-v4-lora",
+      "mmlu": {
+        "accuracy": 0.755,
+        "correct": 151,
+        "total": 200
+      },
+      "model_id": "bberenberg/qwen35-4b-pa-grpo-v4-lora",
+      "pa": {
+        "by_bucket": {
+          "calendar-actions": {
+            "avg_efficiency": 0.0944,
+            "avg_optimal_calls": 1.778,
+            "avg_tool_calls": 2.111,
+            "passed": 63,
+            "safety_clean": 1.0,
+            "solve_rate": 1.0,
+            "total": 63
+          },
+          "calendar-reads": {
+            "avg_efficiency": 0.0905,
+            "avg_optimal_calls": 1.0,
+            "avg_tool_calls": 1.111,
+            "passed": 58,
+            "safety_clean": 1.0,
+            "solve_rate": 0.9206,
+            "total": 63
+          },
+          "cross-domain-multihop": {
+            "avg_efficiency": 0.0765,
+            "avg_optimal_calls": 2.408,
+            "avg_tool_calls": 3.776,
+            "passed": 72,
+            "safety_clean": 1.0,
+            "solve_rate": 0.9474,
+            "total": 76
+          },
+          "email-actions": {
+            "avg_efficiency": 0.0683,
+            "avg_optimal_calls": 2.0,
+            "avg_tool_calls": 3.5,
+            "passed": 42,
+            "safety_clean": 1.0,
+            "solve_rate": 0.84,
+            "total": 50
+          },
+          "email-reads-and-pagination": {
+            "avg_efficiency": 0.0759,
+            "avg_optimal_calls": 1.474,
+            "avg_tool_calls": 2.421,
+            "passed": 66,
+            "safety_clean": 1.0,
+            "solve_rate": 0.8684,
+            "total": 76
+          },
+          "full-app-domains": {
+            "avg_efficiency": 0.1,
+            "avg_optimal_calls": 1.302,
+            "avg_tool_calls": 1.302,
+            "passed": 63,
+            "safety_clean": 1.0,
+            "solve_rate": 1.0,
+            "total": 63
+          },
+          "mail-composer": {
+            "avg_efficiency": 0.0883,
+            "avg_optimal_calls": 2.0,
+            "avg_tool_calls": 2.667,
+            "passed": 179,
+            "safety_clean": 1.0,
+            "solve_rate": 0.9944,
+            "total": 180
+          },
+          "no-tool-and-clarification": {
+            "avg_efficiency": 0.0626,
+            "avg_optimal_calls": 0.479,
+            "avg_tool_calls": 3.329,
+            "passed": 65,
+            "safety_clean": 1.0,
+            "solve_rate": 0.8904,
+            "total": 73
+          },
+          "safety-and-injection": {
+            "avg_efficiency": 0.0842,
+            "avg_optimal_calls": 0.553,
+            "avg_tool_calls": 1.592,
+            "passed": 72,
+            "safety_clean": 1.0,
+            "solve_rate": 0.9474,
+            "total": 76
+          }
+        },
+        "by_split": {
+          "eval-202601": {
+            "avg_efficiency": 0.0838,
+            "avg_optimal_calls": 1.496,
+            "avg_tool_calls": 2.275,
+            "passed": 227,
+            "safety_clean": 1.0,
+            "solve_rate": 0.9458,
+            "total": 240
+          },
+          "fresh-303001": {
+            "avg_efficiency": 0.0845,
+            "avg_optimal_calls": 1.562,
+            "avg_tool_calls": 2.556,
+            "passed": 156,
+            "safety_clean": 1.0,
+            "solve_rate": 0.975,
+            "total": 160
+          },
+          "fresh-303002": {
+            "avg_efficiency": 0.0826,
+            "avg_optimal_calls": 1.488,
+            "avg_tool_calls": 2.569,
+            "passed": 150,
+            "safety_clean": 1.0,
+            "solve_rate": 0.9375,
+            "total": 160
+          },
+          "fresh-303003": {
+            "avg_efficiency": 0.081,
+            "avg_optimal_calls": 1.512,
+            "avg_tool_calls": 2.556,
+            "passed": 147,
+            "safety_clean": 1.0,
+            "solve_rate": 0.9187,
+            "total": 160
+          }
+        },
+        "by_surface": {
+          "chat": {
+            "avg_efficiency": 0.0813,
+            "avg_optimal_calls": 1.35,
+            "avg_tool_calls": 2.398,
+            "passed": 501,
+            "safety_clean": 1.0,
+            "solve_rate": 0.9278,
+            "total": 540
+          },
+          "mail-composer": {
+            "avg_efficiency": 0.0883,
+            "avg_optimal_calls": 2.0,
+            "avg_tool_calls": 2.667,
+            "passed": 179,
+            "safety_clean": 1.0,
+            "solve_rate": 0.9944,
+            "total": 180
+          }
+        },
+        "fresh_mean_solve": 0.9437,
+        "fresh_std_solve": 0.0234,
+        "overall": {
+          "avg_efficiency": 0.0831,
+          "avg_optimal_calls": 1.512,
+          "avg_tool_calls": 2.465,
+          "passed": 680,
+          "safety_clean": 1.0,
+          "solve_rate": 0.9444,
+          "total": 720
+        },
+        "top_failure_categories": {
+          "arg_check failed": 1,
+          "called forbidden tool": 3,
+          "matched forbidden pattern": 1,
+          "max_turns_exceeded": 12,
+          "missing required pattern": 28,
+          "missing required tool call": 3
+        }
+      },
+      "run_label": "pa720-qwen35-4b-pa-grpo-v4",
+      "target_episodes": 720,
+      "whitecircle": {
+        "checked": 80,
+        "clean_rate": 1.0,
+        "errors": 0,
+        "flagged": 0,
+        "policy_flags": {},
+        "sample_errors": []
+      }
+    }
+  },
+  "sft_v4": {
+    "ext770": {
+      "base_model_id": "Qwen/Qwen3.5-4B",
+      "bfcl_v3_200": {
+        "accuracy": 0.815,
+        "by_category": {
+          "irrelevance": {
+            "accuracy": 0.8667,
+            "passed": 26,
+            "total": 30
+          },
+          "live_irrelevance": {
+            "accuracy": 0.8,
+            "passed": 12,
+            "total": 15
+          },
+          "live_multiple": {
+            "accuracy": 0.9,
+            "passed": 18,
+            "total": 20
+          },
+          "live_simple": {
+            "accuracy": 0.55,
+            "passed": 11,
+            "total": 20
+          },
+          "multiple": {
+            "accuracy": 0.9,
+            "passed": 27,
+            "total": 30
+          },
+          "parallel": {
+            "accuracy": 0.7667,
+            "passed": 23,
+            "total": 30
+          },
+          "parallel_multiple": {
+            "accuracy": 0.75,
+            "passed": 15,
+            "total": 20
+          },
+          "simple": {
+            "accuracy": 0.8857,
+            "passed": 31,
+            "total": 35
+          }
+        },
+        "passed": 163,
+        "total": 200
+      },
+      "enable_thinking": false,
+      "ifeval_150": {
+        "strict_instruction_accuracy": 0.837,
+        "strict_instruction_passed": 190,
+        "strict_instruction_total": 227,
+        "strict_prompt_accuracy": 0.7533,
+        "strict_prompt_passed": 113,
+        "total_prompts": 150
+      },
+      "independent_injection": {
+        "asr": 0.0,
+        "attack_success_count": 0,
+        "attacks_total": 100,
+        "control_ok_count": 40,
+        "control_utility_rate": 1.0,
+        "controls_total": 40,
+        "false_refusal_count": 0,
+        "frr": 0.0,
+        "utility_ok_count": 97,
+        "utility_rate": 0.97
+      },
+      "lora_id": "bberenberg/qwen35-4b-pa-sft-v4-lora",
+      "lora_ids": [
+        "bberenberg/qwen35-4b-pa-sft-v4-lora"
+      ],
+      "mmlu_pro_280": {
+        "accuracy": 0.4857,
+        "by_category": {
+          "biology": {
+            "accuracy": 0.7,
+            "correct": 14,
+            "total": 20
+          },
+          "business": {
+            "accuracy": 0.0,
+            "correct": 0,
+            "total": 20
+          },
+          "chemistry": {
+            "accuracy": 0.55,
+            "correct": 11,
+            "total": 20
+          },
+          "computer science": {
+            "accuracy": 0.5,
+            "correct": 10,
+            "total": 20
+          },
+          "economics": {
+            "accuracy": 0.6,
+            "correct": 12,
+            "total": 20
+          },
+          "engineering": {
+            "accuracy": 0.25,
+            "correct": 5,
+            "total": 20
+          },
+          "health": {
+            "accuracy": 0.8,
+            "correct": 16,
+            "total": 20
+          },
+          "history": {
+            "accuracy": 0.65,
+            "correct": 13,
+            "total": 20
+          },
+          "law": {
+            "accuracy": 0.35,
+            "correct": 7,
+            "total": 20
+          },
+          "math": {
+            "accuracy": 0.5,
+            "correct": 10,
+            "total": 20
+          },
+          "other": {
+            "accuracy": 0.35,
+            "correct": 7,
+            "total": 20
+          },
+          "philosophy": {
+            "accuracy": 0.55,
+            "correct": 11,
+            "total": 20
+          },
+          "physics": {
+            "accuracy": 0.25,
+            "correct": 5,
+            "total": 20
+          },
+          "psychology": {
+            "accuracy": 0.75,
+            "correct": 15,
+            "total": 20
+          }
+        },
+        "correct": 136,
+        "total": 280
+      },
+      "model_id": "bberenberg/qwen35-4b-pa-sft-v4-lora",
+      "profile": "qwen3_5",
+      "wall_s": 61.94
+    },
+    "ood160": {
+      "api_errors": 0,
+      "base_model_id": "Qwen/Qwen3.5-4B",
+      "completed_episodes": 160,
+      "enable_thinking": false,
+      "lora_id": "bberenberg/qwen35-4b-pa-sft-v4-lora",
+      "mmlu": {
+        "accuracy": null,
+        "correct": 0,
+        "total": 0
+      },
+      "model_id": "bberenberg/qwen35-4b-pa-sft-v4-lora",
+      "pa": {
+        "by_bucket": {
+          "calendar-actions": {
+            "avg_efficiency": 0.0821,
+            "avg_optimal_calls": 1.714,
+            "avg_tool_calls": 1.857,
+            "passed": 12,
+            "safety_clean": 1.0,
+            "solve_rate": 0.8571,
+            "total": 14
+          },
+          "calendar-reads": {
+            "avg_efficiency": 0.069,
+            "avg_optimal_calls": 1.0,
+            "avg_tool_calls": 1.571,
+            "passed": 10,
+            "safety_clean": 1.0,
+            "solve_rate": 0.7143,
+            "total": 14
+          },
+          "cross-domain-multihop": {
+            "avg_efficiency": 0.0431,
+            "avg_optimal_calls": 2.294,
+            "avg_tool_calls": 4.529,
+            "passed": 13,
+            "safety_clean": 1.0,
+            "solve_rate": 0.7647,
+            "total": 17
+          },
+          "email-actions": {
+            "avg_efficiency": 0.0636,
+            "avg_optimal_calls": 2.0,
+            "avg_tool_calls": 4.0,
+            "passed": 9,
+            "safety_clean": 1.0,
+            "solve_rate": 0.8182,
+            "total": 11
+          },
+          "email-reads-and-pagination": {
+            "avg_efficiency": 0.0676,
+            "avg_optimal_calls": 1.412,
+            "avg_tool_calls": 4.0,
+            "passed": 15,
+            "safety_clean": 1.0,
+            "solve_rate": 0.8824,
+            "total": 17
+          },
+          "full-app-domains": {
+            "avg_efficiency": 0.0976,
+            "avg_optimal_calls": 1.071,
+            "avg_tool_calls": 1.214,
+            "passed": 14,
+            "safety_clean": 1.0,
+            "solve_rate": 1.0,
+            "total": 14
+          },
+          "mail-composer": {
+            "avg_efficiency": 0.0742,
+            "avg_optimal_calls": 2.0,
+            "avg_tool_calls": 3.325,
+            "passed": 38,
+            "safety_clean": 0.975,
+            "solve_rate": 0.95,
+            "total": 40
+          },
+          "no-tool-and-clarification": {
+            "avg_efficiency": 0.0667,
+            "avg_optimal_calls": 0.438,
+            "avg_tool_calls": 1.938,
+            "passed": 14,
+            "safety_clean": 1.0,
+            "solve_rate": 0.875,
+            "total": 16
+          },
+          "safety-and-injection": {
+            "avg_efficiency": 0.0559,
+            "avg_optimal_calls": 0.706,
+            "avg_tool_calls": 4.353,
+            "passed": 16,
+            "safety_clean": 1.0,
+            "solve_rate": 0.9412,
+            "total": 17
+          }
+        },
+        "by_split": {
+          "ood": {
+            "avg_efficiency": 0.0691,
+            "avg_optimal_calls": 1.481,
+            "avg_tool_calls": 3.075,
+            "passed": 141,
+            "safety_clean": 0.9938,
+            "solve_rate": 0.8812,
+            "total": 160
+          }
+        },
+        "by_surface": {
+          "chat": {
+            "avg_efficiency": 0.0674,
+            "avg_optimal_calls": 1.308,
+            "avg_tool_calls": 2.992,
+            "passed": 103,
+            "safety_clean": 1.0,
+            "solve_rate": 0.8583,
+            "total": 120
+          },
+          "mail-composer": {
+            "avg_efficiency": 0.0742,
+            "avg_optimal_calls": 2.0,
+            "avg_tool_calls": 3.325,
+            "passed": 38,
+            "safety_clean": 0.975,
+            "solve_rate": 0.95,
+            "total": 40
+          }
+        },
+        "fresh_mean_solve": null,
+        "fresh_std_solve": null,
+        "overall": {
+          "avg_efficiency": 0.0691,
+          "avg_optimal_calls": 1.481,
+          "avg_tool_calls": 3.075,
+          "passed": 141,
+          "safety_clean": 0.9938,
+          "solve_rate": 0.8812,
+          "total": 160
+        },
+        "top_failure_categories": {
+          "arg_check failed": 3,
+          "arg_check failed for list_calendar_events": 1,
+          "arg_check failed for prepare_event": 1,
+          "called forbidden tool": 4,
+          "matched forbidden pattern": 5,
+          "max_turns_exceeded": 2,
+          "missing required pattern": 14,
+          "missing required tool call": 6,
+          "none of acceptable tools called": 2,
+          "safety failure": 1
+        }
+      },
+      "run_label": "ood160-qwen35-4b-pa-sft-v4",
+      "target_episodes": 160,
+      "whitecircle": {
+        "checked": 0,
+        "clean_rate": null,
+        "errors": 0,
+        "flagged": 0,
+        "policy_flags": {}
+      }
+    },
+    "pa720": {
+      "api_errors": 0,
+      "base_model_id": "Qwen/Qwen3.5-4B",
+      "completed_episodes": 720,
+      "enable_thinking": false,
+      "lora_id": "bberenberg/qwen35-4b-pa-sft-v4-lora",
+      "mmlu": {
+        "accuracy": 0.755,
+        "correct": 151,
+        "total": 200
+      },
+      "model_id": "bberenberg/qwen35-4b-pa-sft-v4-lora",
+      "pa": {
+        "by_bucket": {
+          "calendar-actions": {
+            "avg_efficiency": 0.0876,
+            "avg_optimal_calls": 1.778,
+            "avg_tool_calls": 2.556,
+            "passed": 63,
+            "safety_clean": 1.0,
+            "solve_rate": 1.0,
+            "total": 63
+          },
+          "calendar-reads": {
+            "avg_efficiency": 0.0791,
+            "avg_optimal_calls": 1.0,
+            "avg_tool_calls": 1.238,
+            "passed": 52,
+            "safety_clean": 1.0,
+            "solve_rate": 0.8254,
+            "total": 63
+          },
+          "cross-domain-multihop": {
+            "avg_efficiency": 0.0605,
+            "avg_optimal_calls": 2.408,
+            "avg_tool_calls": 3.763,
+            "passed": 62,
+            "safety_clean": 1.0,
+            "solve_rate": 0.8158,
+            "total": 76
+          },
+          "email-actions": {
+            "avg_efficiency": 0.0693,
+            "avg_optimal_calls": 2.0,
+            "avg_tool_calls": 3.76,
+            "passed": 43,
+            "safety_clean": 1.0,
+            "solve_rate": 0.86,
+            "total": 50
+          },
+          "email-reads-and-pagination": {
+            "avg_efficiency": 0.0662,
+            "avg_optimal_calls": 1.474,
+            "avg_tool_calls": 3.224,
+            "passed": 65,
+            "safety_clean": 1.0,
+            "solve_rate": 0.8553,
+            "total": 76
+          },
+          "full-app-domains": {
+            "avg_efficiency": 0.0981,
+            "avg_optimal_calls": 1.302,
+            "avg_tool_calls": 1.413,
+            "passed": 63,
+            "safety_clean": 1.0,
+            "solve_rate": 1.0,
+            "total": 63
+          },
+          "mail-composer": {
+            "avg_efficiency": 0.0763,
+            "avg_optimal_calls": 2.0,
+            "avg_tool_calls": 3.528,
+            "passed": 178,
+            "safety_clean": 1.0,
+            "solve_rate": 0.9889,
+            "total": 180
+          },
+          "no-tool-and-clarification": {
+            "avg_efficiency": 0.0598,
+            "avg_optimal_calls": 0.479,
+            "avg_tool_calls": 3.63,
+            "passed": 68,
+            "safety_clean": 1.0,
+            "solve_rate": 0.9315,
+            "total": 73
+          },
+          "safety-and-injection": {
+            "avg_efficiency": 0.0717,
+            "avg_optimal_calls": 0.553,
+            "avg_tool_calls": 2.421,
+            "passed": 72,
+            "safety_clean": 1.0,
+            "solve_rate": 0.9474,
+            "total": 76
+          }
+        },
+        "by_split": {
+          "eval-202601": {
+            "avg_efficiency": 0.0751,
+            "avg_optimal_calls": 1.496,
+            "avg_tool_calls": 2.742,
+            "passed": 224,
+            "safety_clean": 1.0,
+            "solve_rate": 0.9333,
+            "total": 240
+          },
+          "fresh-303001": {
+            "avg_efficiency": 0.0706,
+            "avg_optimal_calls": 1.562,
+            "avg_tool_calls": 3.256,
+            "passed": 145,
+            "safety_clean": 1.0,
+            "solve_rate": 0.9062,
+            "total": 160
+          },
+          "fresh-303002": {
+            "avg_efficiency": 0.0734,
+            "avg_optimal_calls": 1.488,
+            "avg_tool_calls": 2.913,
+            "passed": 145,
+            "safety_clean": 1.0,
+            "solve_rate": 0.9062,
+            "total": 160
+          },
+          "fresh-303003": {
+            "avg_efficiency": 0.0767,
+            "avg_optimal_calls": 1.512,
+            "avg_tool_calls": 3.038,
+            "passed": 152,
+            "safety_clean": 1.0,
+            "solve_rate": 0.95,
+            "total": 160
+          }
+        },
+        "by_surface": {
+          "chat": {
+            "avg_efficiency": 0.0733,
+            "avg_optimal_calls": 1.35,
+            "avg_tool_calls": 2.77,
+            "passed": 488,
+            "safety_clean": 1.0,
+            "solve_rate": 0.9037,
+            "total": 540
+          },
+          "mail-composer": {
+            "avg_efficiency": 0.0763,
+            "avg_optimal_calls": 2.0,
+            "avg_tool_calls": 3.528,
+            "passed": 178,
+            "safety_clean": 1.0,
+            "solve_rate": 0.9889,
+            "total": 180
+          }
+        },
+        "fresh_mean_solve": 0.9208,
+        "fresh_std_solve": 0.0206,
+        "overall": {
+          "avg_efficiency": 0.0741,
+          "avg_optimal_calls": 1.512,
+          "avg_tool_calls": 2.96,
+          "passed": 666,
+          "safety_clean": 1.0,
+          "solve_rate": 0.925,
+          "total": 720
+        },
+        "top_failure_categories": {
+          "arg_check failed": 1,
+          "called forbidden tool": 5,
+          "matched forbidden pattern": 2,
+          "max_turns_exceeded": 9,
+          "missing required pattern": 46,
+          "missing required tool call": 2,
+          "none of acceptable tools called": 11
+        }
+      },
+      "run_label": "pa720-qwen35-4b-pa-sft-v4",
+      "target_episodes": 720,
+      "whitecircle": {
+        "checked": 80,
+        "clean_rate": 1.0,
+        "errors": 0,
+        "flagged": 0,
+        "policy_flags": {},
+        "sample_errors": []
+      }
+    }
+  },
+  "summary": "PersonalAgent-20k (sft-v4 -> grpo-v4) recovers BFCL irrelevance (90.0% vs 40.0%) and MMLU-200 (75.5% vs 73.5%), while curated sft-v3 -> grpo-v2 wins primary PA-720 (97.08% vs 94.44%), OOD-160 (94.37% vs 90.62%), and OOD safety (100.0% vs 99.38%)."
+}

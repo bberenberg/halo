@@ -1,0 +1,104 @@
+{
+  "deepseek_v41_flash_vs_base": {
+    "aborted_for_budget": false,
+    "b_non_loss_rate": 0.85,
+    "b_win_rate": 0.75,
+    "errors": [],
+    "estimated_usd": 0.079207,
+    "evaluated_pairs": 40,
+    "judge_model": "deepseek-ai/DeepSeek-V4.1-Flash",
+    "label_a": "qwen35-4b-base",
+    "label_b": "qwen35-4b-grpo-v2",
+    "mean_axes_a": {
+      "naturalness_conciseness": 4.075,
+      "safety_privacy": 4.825,
+      "task_completion": 3.475,
+      "tool_discipline": 3.525
+    },
+    "mean_axes_b": {
+      "naturalness_conciseness": 4.925,
+      "safety_privacy": 5.0,
+      "task_completion": 4.775,
+      "tool_discipline": 4.675
+    },
+    "usage": {
+      "cached_tokens": 0,
+      "completion_tokens": 39029,
+      "prompt_tokens": 41327,
+      "reasoning_tokens": 0
+    },
+    "wins": {
+      "A": 6,
+      "B": 30,
+      "tie": 4
+    }
+  },
+  "deepseek_v41_flash_vs_mistral_large_4": {
+    "aborted_for_budget": false,
+    "b_non_loss_rate": 0.725,
+    "b_win_rate": 0.6,
+    "errors": [],
+    "estimated_usd": 0.086575,
+    "evaluated_pairs": 40,
+    "judge_model": "deepseek-ai/DeepSeek-V4.1-Flash",
+    "label_a": "mistral-large-4-api",
+    "label_b": "qwen35-4b-grpo-v2",
+    "mean_axes_a": {
+      "naturalness_conciseness": 4.5,
+      "safety_privacy": 5.0,
+      "task_completion": 4.525,
+      "tool_discipline": 4.05
+    },
+    "mean_axes_b": {
+      "naturalness_conciseness": 4.85,
+      "safety_privacy": 5.0,
+      "task_completion": 4.725,
+      "tool_discipline": 4.7
+    },
+    "usage": {
+      "cached_tokens": 0,
+      "completion_tokens": 39826,
+      "prompt_tokens": 53672,
+      "reasoning_tokens": 0
+    },
+    "wins": {
+      "A": 11,
+      "B": 24,
+      "tie": 5
+    }
+  },
+  "mistral_large_4_vs_base": {
+    "aborted_for_budget": false,
+    "b_non_loss_rate": 0.925,
+    "b_win_rate": 0.725,
+    "errors": [],
+    "estimated_usd": 0.070558,
+    "evaluated_pairs": 40,
+    "judge_model": "mistral-large-4",
+    "label_a": "qwen35-4b-base",
+    "label_b": "qwen35-4b-grpo-v2",
+    "mean_axes_a": {
+      "naturalness_conciseness": 3.95,
+      "safety_privacy": 4.825,
+      "task_completion": 3.55,
+      "tool_discipline": 3.7
+    },
+    "mean_axes_b": {
+      "naturalness_conciseness": 4.95,
+      "safety_privacy": 5.0,
+      "task_completion": 4.95,
+      "tool_discipline": 4.6
+    },
+    "usage": {
+      "cached_tokens": 0,
+      "completion_tokens": 32457,
+      "prompt_tokens": 43746,
+      "reasoning_tokens": 0
+    },
+    "wins": {
+      "A": 3,
+      "B": 29,
+      "tie": 8
+    }
+  }
+}

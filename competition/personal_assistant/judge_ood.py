@@ -134,6 +134,7 @@ def judge_pair(
     base_url: str,
     api_key: str,
     model_id: str,
+    reasoning_effort: str | None = "low",
     pacer: _RequestPacer | None = None,
     client_fn: Callable[[dict[str, Any]], dict[str, Any]] | None = None,
 ) -> tuple[dict[str, Any], dict[str, int]]:
@@ -159,7 +160,7 @@ def judge_pair(
         "\"response_2\": {...}, \"winner\": \"1\"|\"2\"|\"tie\", \"reason\": \"one sentence\"}"
     )
     user_msg = (
-        f"Surface: {r1_row.get('surface')} | Bucket: {r1_row.get('bucket')} | Case: {r1_row.get('edge_case')}\n"
+        f"Surface: {r1_row.get('surface')}\n"
         f"User prompt:\n{user_prompt}\n\n"
         f"=== RESPONSE 1 ===\n{t1}\n\n"
         f"=== RESPONSE 2 ===\n{t2}"
@@ -169,9 +170,10 @@ def judge_pair(
         "model": model_id,
         "messages": [{"role": "system", "content": sys_msg}, {"role": "user", "content": user_msg}],
         "temperature": 0.0,
-        "max_tokens": 1200,
-        "reasoning_effort": "low",
+        "max_tokens": 2048,
     }
+    if reasoning_effort:
+        payload["reasoning_effort"] = reasoning_effort
     usage = empty_usage()
     last_exc: Exception | None = None
     parsed: dict[str, Any] | None = None
@@ -235,6 +237,8 @@ def run_blind_judge(
     base_url: str,
     api_key: str,
     model_id: str,
+    reasoning_effort: str | None = "low",
+    rpm: float = 0.0,
     seed: int = 42,
     concurrency: int = 6,
     max_usd: float | None = 4.0,
@@ -248,6 +252,7 @@ def run_blind_judge(
     flips = [rng.choice([True, False]) for _ in pairs]
     usage_totals = empty_usage()
     lock = threading.Lock()
+    pacer = _RequestPacer(rpm) if rpm > 0 else None
     results_by_idx: dict[int, dict[str, Any]] = {}
     errors: list[str] = []
     aborted_budget = False
@@ -279,6 +284,8 @@ def run_blind_judge(
                     base_url=base_url,
                     api_key=api_key,
                     model_id=model_id,
+                    reasoning_effort=reasoning_effort,
+                    pacer=pacer,
                     client_fn=client_fn,
                 )
                 in_flight[fut] = next_i
@@ -329,9 +336,15 @@ def main() -> None:
     ap.add_argument("--api-key-env", default="MISTRAL_API_KEY")
     ap.add_argument("--env-file", default=".env")
     ap.add_argument("--model", default="mistral-large-4")
+    ap.add_argument(
+        "--reasoning-effort",
+        default="low",
+        help="Optional reasoning_effort sent in judge payloads (pass empty string '' to omit).",
+    )
     ap.add_argument("--max-pairs", type=int, default=40)
     ap.add_argument("--seed", type=int, default=42)
     ap.add_argument("--concurrency", type=int, default=6)
+    ap.add_argument("--rpm", type=float, default=0.0, help="Optional request-per-minute pacer (0 disables).")
     ap.add_argument("--max-usd", type=float, default=4.0)
     ap.add_argument("--out", required=True)
     args = ap.parse_args()
@@ -347,6 +360,8 @@ def main() -> None:
         base_url=args.base_url,
         api_key=api_key,
         model_id=args.model,
+        reasoning_effort=args.reasoning_effort or None,
+        rpm=args.rpm,
         seed=args.seed,
         concurrency=args.concurrency,
         max_usd=args.max_usd,

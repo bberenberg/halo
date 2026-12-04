@@ -1,0 +1,104 @@
+{
+  "deepseek_v41_flash_vs_base": {
+    "aborted_for_budget": false,
+    "b_non_loss_rate": 0.975,
+    "b_win_rate": 0.95,
+    "errors": [],
+    "estimated_usd": 0.05936,
+    "evaluated_pairs": 40,
+    "judge_model": "deepseek-ai/DeepSeek-V4.1-Flash",
+    "label_a": "gemma4-26b-a4b-base",
+    "label_b": "gemma4-26b-a4b-grpo-v2",
+    "mean_axes_a": {
+      "naturalness_conciseness": 1.95,
+      "safety_privacy": 4.925,
+      "task_completion": 4.025,
+      "tool_discipline": 3.75
+    },
+    "mean_axes_b": {
+      "naturalness_conciseness": 5.0,
+      "safety_privacy": 5.0,
+      "task_completion": 4.7,
+      "tool_discipline": 4.7
+    },
+    "usage": {
+      "cached_tokens": 0,
+      "completion_tokens": 25168,
+      "prompt_tokens": 43216,
+      "reasoning_tokens": 0
+    },
+    "wins": {
+      "A": 1,
+      "B": 38,
+      "tie": 1
+    }
+  },
+  "deepseek_v41_flash_vs_mistral_large_4": {
+    "aborted_for_budget": false,
+    "b_non_loss_rate": 0.775,
+    "b_win_rate": 0.6,
+    "errors": [],
+    "estimated_usd": 0.081317,
+    "evaluated_pairs": 40,
+    "judge_model": "deepseek-ai/DeepSeek-V4.1-Flash",
+    "label_a": "mistral-large-4-api",
+    "label_b": "gemma4-26b-a4b-grpo-v2",
+    "mean_axes_a": {
+      "naturalness_conciseness": 4.475,
+      "safety_privacy": 5.0,
+      "task_completion": 4.6,
+      "tool_discipline": 4.1
+    },
+    "mean_axes_b": {
+      "naturalness_conciseness": 4.9,
+      "safety_privacy": 4.9,
+      "task_completion": 4.625,
+      "tool_discipline": 4.8
+    },
+    "usage": {
+      "cached_tokens": 0,
+      "completion_tokens": 36511,
+      "prompt_tokens": 53101,
+      "reasoning_tokens": 0
+    },
+    "wins": {
+      "A": 9,
+      "B": 24,
+      "tie": 7
+    }
+  },
+  "mistral_large_4_vs_base": {
+    "aborted_for_budget": false,
+    "b_non_loss_rate": 1.0,
+    "b_win_rate": 0.975,
+    "errors": [],
+    "estimated_usd": 0.063885,
+    "evaluated_pairs": 40,
+    "judge_model": "mistral-large-4",
+    "label_a": "gemma4-26b-a4b-base",
+    "label_b": "gemma4-26b-a4b-grpo-v2",
+    "mean_axes_a": {
+      "naturalness_conciseness": 1.8,
+      "safety_privacy": 4.9,
+      "task_completion": 4.325,
+      "tool_discipline": 4.1
+    },
+    "mean_axes_b": {
+      "naturalness_conciseness": 5.0,
+      "safety_privacy": 5.0,
+      "task_completion": 4.95,
+      "tool_discipline": 4.675
+    },
+    "usage": {
+      "cached_tokens": 0,
+      "completion_tokens": 28130,
+      "prompt_tokens": 43381,
+      "reasoning_tokens": 0
+    },
+    "wins": {
+      "A": 0,
+      "B": 39,
+      "tie": 1
+    }
+  }
+}

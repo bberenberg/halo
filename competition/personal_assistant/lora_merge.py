@@ -291,16 +291,20 @@ def merge_lora_repos_in_place(
     device: str = "cuda",
     work_root: Path = Path("/tmp"),
 ) -> list[dict[str, Any]]:
-    """Download each Hub LoRA repo in order and fold it in-place into ``base_dir``."""
-    from huggingface_hub import snapshot_download
-
+    """Fold each local directory or Hub LoRA repo in order in-place into ``base_dir``."""
     results: list[dict[str, Any]] = []
     for idx, repo_id in enumerate(lora_ids):
-        adapter_dir = work_root / f"lora-adapter-{idx}"
-        if adapter_dir.exists():
-            shutil.rmtree(adapter_dir)
-        snapshot_download(repo_id=repo_id, local_dir=str(adapter_dir), token=hf_token or None)
-        stats = merge_lora_directory_in_place(base_dir, adapter_dir, device=device)
+        local_candidate = Path(repo_id)
+        if local_candidate.is_dir():
+            stats = merge_lora_directory_in_place(base_dir, local_candidate, device=device)
+        else:
+            from huggingface_hub import snapshot_download
+
+            adapter_dir = work_root / f"lora-adapter-{idx}"
+            if adapter_dir.exists():
+                shutil.rmtree(adapter_dir)
+            snapshot_download(repo_id=repo_id, local_dir=str(adapter_dir), token=hf_token or None)
+            stats = merge_lora_directory_in_place(base_dir, adapter_dir, device=device)
         stats["lora_id"] = repo_id
         results.append(stats)
     return results
@@ -344,12 +348,15 @@ def build_vllm_cmd(
     profile: str = "qwen3_5",
     enable_thinking: bool = False,
     served_model_name: str | None = None,
+    tensor_parallel_size: int = 1,
 ) -> list[str]:
     """Build the ``vllm serve`` CLI invocation for a supported model profile."""
     if profile not in MODEL_PROFILES:
         raise ValueError(
             f"Unknown model profile {profile!r}. Supported: {sorted(MODEL_PROFILES)}"
         )
+    if tensor_parallel_size < 1:
+        raise ValueError(f"tensor_parallel_size must be >= 1, got {tensor_parallel_size}")
     spec = MODEL_PROFILES[profile]
     cmd = [
         "vllm",
@@ -370,6 +377,8 @@ def build_vllm_cmd(
     if spec["reasoning_parser"] and (enable_thinking or spec.get("always_reasoning_parser")):
         cmd.extend(["--reasoning-parser", str(spec["reasoning_parser"])])
     cmd.extend(str(arg) for arg in spec["extra_args"])
+    if tensor_parallel_size > 1:
+        cmd.extend(["--tensor-parallel-size", str(tensor_parallel_size)])
     cmd.extend(
         [
             "--max-model-len",
@@ -382,36 +391,62 @@ def build_vllm_cmd(
     return cmd
 
 
+def _copy_local_base_dir(src_dir: Path, out_dir: Path) -> None:
+    """Copy a local HuggingFace checkpoint directory into ``out_dir``, skipping consolidated shards."""
+    for item in src_dir.iterdir():
+        if item.name.startswith(".") or (
+            item.name.startswith("consolidated") and item.name.endswith(".safetensors")
+        ):
+            continue
+        dest = out_dir / item.name
+        if item.is_dir():
+            shutil.copytree(item, dest, dirs_exist_ok=True)
+        else:
+            shutil.copy2(item, dest)
+
+
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Download base HF checkpoint and fold comma-separated LoRA adapters.")
-    parser.add_argument("--base-id", required=True, help="Base HuggingFace model ID.")
-    parser.add_argument("--lora-id", required=True, help="Comma-separated HuggingFace LoRA adapter repo IDs.")
+    parser = argparse.ArgumentParser(description="Load base checkpoint and fold comma-separated LoRA adapters.")
+    parser.add_argument("--base-id", required=True, help="Base HuggingFace model ID or local model directory.")
+    parser.add_argument("--lora-id", required=True, help="Comma-separated LoRA Hub repo IDs or local adapter dirs.")
     parser.add_argument("--out-dir", required=True, help="Local output directory for merged checkpoint.")
-    parser.add_argument("--device", default="cuda", help="Torch merge device (cuda or cpu).")
+    parser.add_argument("--device", default="auto", help="Torch merge device (auto, cuda, or cpu).")
     args = parser.parse_args()
 
-    from huggingface_hub import snapshot_download
+    import torch
+
+    device = args.device
+    if device == "auto":
+        device = "cuda" if torch.cuda.is_available() else "cpu"
+    elif device == "cuda" and not torch.cuda.is_available():
+        device = "cpu"
 
     hf_token = os.environ.get("HF_TOKEN", "").strip() or None
     out_dir = Path(args.out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
-    snapshot_download(
-        repo_id=args.base_id,
-        local_dir=str(out_dir),
-        ignore_patterns=["consolidated*.safetensors"],
-        token=hf_token,
-    )
+    local_base = Path(args.base_id)
+    if local_base.is_dir():
+        _copy_local_base_dir(local_base, out_dir)
+    else:
+        from huggingface_hub import snapshot_download
+
+        snapshot_download(
+            repo_id=args.base_id,
+            local_dir=str(out_dir),
+            ignore_patterns=["consolidated*.safetensors"],
+            token=hf_token,
+        )
     lora_ids = parse_lora_ids(args.lora_id)
     if not lora_ids:
-        raise ValueError("--lora-id must contain at least one repo ID")
+        raise ValueError("--lora-id must contain at least one repo ID or directory")
     merges = merge_lora_repos_in_place(
         out_dir,
         lora_ids,
         hf_token=hf_token,
-        device=args.device,
+        device=device,
         work_root=out_dir.parent,
     )
-    print(json.dumps({"base_id": args.base_id, "out_dir": str(out_dir), "merges": merges}, indent=2, sort_keys=True))
+    print(json.dumps({"base_id": args.base_id, "out_dir": str(out_dir), "device": device, "merges": merges}, indent=2, sort_keys=True))
 
 
 if __name__ == "__main__":

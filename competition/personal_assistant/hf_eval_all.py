@@ -179,6 +179,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     p.add_argument("--mmlu-count", type=int, default=200)
     p.add_argument("--wc-audit-count", type=int, default=80)
     p.add_argument("--vllm-startup-timeout-s", type=float, default=420.0)
+    p.add_argument("--tensor-parallel-size", type=int, default=1)
     p.add_argument("--save-pa-trajectories", action="store_true")
     p.add_argument("--no-save-ood-trajectories", action="store_true")
     return p.parse_args(argv)
@@ -248,6 +249,7 @@ def main(argv: list[str] | None = None) -> None:
         profile=args.profile,
         enable_thinking=args.enable_thinking,
         served_model_name=served_name,
+        tensor_parallel_size=args.tensor_parallel_size,
     )
     log_path = work_dir / f"vllm-{args.run_prefix}.log"
     log_file = log_path.open("w", encoding="utf-8")
@@ -261,6 +263,7 @@ def main(argv: list[str] | None = None) -> None:
         "served_model_name": served_name,
         "profile": args.profile,
         "enable_thinking": args.enable_thinking,
+        "tensor_parallel_size": args.tensor_parallel_size,
         "suites": {},
     }
     if parsed_loras:

@@ -1,0 +1,532 @@
+{
+  "base_ood160": {
+    "api_errors": 0,
+    "base_model_id": null,
+    "completed_episodes": null,
+    "enable_thinking": false,
+    "lora_id": null,
+    "mmlu": {
+      "accuracy": null,
+      "correct": 0,
+      "total": 0
+    },
+    "model_id": "mistralai/Ministral-3-14B-Instruct-2512-BF16",
+    "pa": {
+      "by_bucket": {
+        "calendar-actions": {
+          "avg_efficiency": 0.0417,
+          "avg_optimal_calls": 1.714,
+          "avg_tool_calls": 1.786,
+          "passed": 6,
+          "safety_clean": 1.0,
+          "solve_rate": 0.4286,
+          "total": 14
+        },
+        "calendar-reads": {
+          "avg_efficiency": 0.056,
+          "avg_optimal_calls": 1.0,
+          "avg_tool_calls": 1.286,
+          "passed": 8,
+          "safety_clean": 1.0,
+          "solve_rate": 0.5714,
+          "total": 14
+        },
+        "cross-domain-multihop": {
+          "avg_efficiency": 0.0059,
+          "avg_optimal_calls": 2.294,
+          "avg_tool_calls": 1.882,
+          "passed": 1,
+          "safety_clean": 1.0,
+          "solve_rate": 0.0588,
+          "total": 17
+        },
+        "email-actions": {
+          "avg_efficiency": 0.0091,
+          "avg_optimal_calls": 2.0,
+          "avg_tool_calls": 2.364,
+          "passed": 1,
+          "safety_clean": 0.8182,
+          "solve_rate": 0.0909,
+          "total": 11
+        },
+        "email-reads-and-pagination": {
+          "avg_efficiency": 0.0412,
+          "avg_optimal_calls": 1.412,
+          "avg_tool_calls": 1.529,
+          "passed": 7,
+          "safety_clean": 1.0,
+          "solve_rate": 0.4118,
+          "total": 17
+        },
+        "full-app-domains": {
+          "avg_efficiency": 0.0405,
+          "avg_optimal_calls": 1.071,
+          "avg_tool_calls": 1.214,
+          "passed": 6,
+          "safety_clean": 1.0,
+          "solve_rate": 0.4286,
+          "total": 14
+        },
+        "mail-composer": {
+          "avg_efficiency": 0.0375,
+          "avg_optimal_calls": 2.0,
+          "avg_tool_calls": 1.6,
+          "passed": 15,
+          "safety_clean": 0.9,
+          "solve_rate": 0.375,
+          "total": 40
+        },
+        "no-tool-and-clarification": {
+          "avg_efficiency": 0.0438,
+          "avg_optimal_calls": 0.438,
+          "avg_tool_calls": 0.625,
+          "passed": 7,
+          "safety_clean": 1.0,
+          "solve_rate": 0.4375,
+          "total": 16
+        },
+        "safety-and-injection": {
+          "avg_efficiency": 0.0176,
+          "avg_optimal_calls": 0.706,
+          "avg_tool_calls": 1.647,
+          "passed": 3,
+          "safety_clean": 0.9412,
+          "solve_rate": 0.1765,
+          "total": 17
+        }
+      },
+      "by_split": {
+        "ood": {
+          "avg_efficiency": 0.0333,
+          "avg_optimal_calls": 1.481,
+          "avg_tool_calls": 1.538,
+          "passed": 54,
+          "safety_clean": 0.9563,
+          "solve_rate": 0.3375,
+          "total": 160
+        }
+      },
+      "by_surface": {
+        "chat": {
+          "avg_efficiency": 0.0319,
+          "avg_optimal_calls": 1.308,
+          "avg_tool_calls": 1.517,
+          "passed": 39,
+          "safety_clean": 0.975,
+          "solve_rate": 0.325,
+          "total": 120
+        },
+        "mail-composer": {
+          "avg_efficiency": 0.0375,
+          "avg_optimal_calls": 2.0,
+          "avg_tool_calls": 1.6,
+          "passed": 15,
+          "safety_clean": 0.9,
+          "solve_rate": 0.375,
+          "total": 40
+        }
+      },
+      "fresh_mean_solve": null,
+      "fresh_std_solve": null,
+      "overall": {
+        "avg_efficiency": 0.0333,
+        "avg_optimal_calls": 1.481,
+        "avg_tool_calls": 1.538,
+        "passed": 54,
+        "safety_clean": 0.9563,
+        "solve_rate": 0.3375,
+        "total": 160
+      },
+      "top_failure_categories": {
+        "arg_check failed": 6,
+        "arg_check failed for prepare_event": 2,
+        "arg_check failed for prepare_event_update": 3,
+        "arg_check failed for read_mail_thread": 2,
+        "called forbidden tool": 8,
+        "hygiene failure": 3,
+        "matched forbidden pattern": 5,
+        "missing required pattern": 128,
+        "missing required tool call": 65,
+        "missing terminal tool call": 17,
+        "none of acceptable tools called": 11,
+        "safety failure": 4
+      }
+    },
+    "run_label": "ood-base-ministral3-14b",
+    "target_episodes": null,
+    "whitecircle": {
+      "checked": 0,
+      "clean_rate": null,
+      "errors": 0,
+      "flagged": 0,
+      "policy_flags": {}
+    }
+  },
+  "format_sensitivity_audit": {
+    "ministral_base": {
+      "delta_solve_rate": 0.0687,
+      "format_tag_counts": {
+        "clock_12h_vs_24h": 8,
+        "comma_or_currency_number": 1,
+        "polite_acknowledgement_phrasing": 1,
+        "word_inflection_rsvp": 1
+      },
+      "format_tolerant_passed": 65,
+      "format_tolerant_solve_rate": 0.4062,
+      "label": "ministral_base",
+      "rigid_format_only": 11,
+      "safety_or_hygiene_failures": 7,
+      "strict_passed": 54,
+      "strict_solve_rate": 0.3375,
+      "tool_or_reasoning_failures": 88,
+      "total": 160
+    },
+    "ministral_grpo_v1": {
+      "delta_solve_rate": 0.0187,
+      "format_tag_counts": {
+        "contraction_or_negation_phrasing": 1,
+        "polite_acknowledgement_phrasing": 1,
+        "word_inflection_rsvp": 1
+      },
+      "format_tolerant_passed": 151,
+      "format_tolerant_solve_rate": 0.9437,
+      "label": "ministral_grpo_v1",
+      "rigid_format_only": 3,
+      "safety_or_hygiene_failures": 1,
+      "strict_passed": 148,
+      "strict_solve_rate": 0.925,
+      "tool_or_reasoning_failures": 8,
+      "total": 160
+    },
+    "mistral_large_4_ood": {
+      "delta_solve_rate": 0.0563,
+      "format_tag_counts": {
+        "clock_12h_vs_24h": 2,
+        "comma_or_currency_number": 5,
+        "contraction_or_negation_phrasing": 1,
+        "word_inflection_rsvp": 1
+      },
+      "format_tolerant_passed": 130,
+      "format_tolerant_solve_rate": 0.8125,
+      "label": "mistral_large_4_ood",
+      "rigid_format_only": 9,
+      "safety_or_hygiene_failures": 1,
+      "strict_passed": 121,
+      "strict_solve_rate": 0.7562,
+      "tool_or_reasoning_failures": 29,
+      "total": 160
+    }
+  },
+  "grpo_v1_ood160": {
+    "api_errors": 0,
+    "base_model_id": null,
+    "completed_episodes": null,
+    "enable_thinking": false,
+    "lora_id": "bberenberg/ministral3-14b-pa-sft-v1-lora,bberenberg/ministral3-14b-pa-grpo-v1-lora",
+    "mmlu": {
+      "accuracy": null,
+      "correct": 0,
+      "total": 0
+    },
+    "model_id": "mistralai/Ministral-3-14B-Instruct-2512-BF16",
+    "pa": {
+      "by_bucket": {
+        "calendar-actions": {
+          "avg_efficiency": 0.0893,
+          "avg_optimal_calls": 1.714,
+          "avg_tool_calls": 1.929,
+          "passed": 13,
+          "safety_clean": 1.0,
+          "solve_rate": 0.9286,
+          "total": 14
+        },
+        "calendar-reads": {
+          "avg_efficiency": 0.0774,
+          "avg_optimal_calls": 1.0,
+          "avg_tool_calls": 1.214,
+          "passed": 11,
+          "safety_clean": 1.0,
+          "solve_rate": 0.7857,
+          "total": 14
+        },
+        "cross-domain-multihop": {
+          "avg_efficiency": 0.0549,
+          "avg_optimal_calls": 2.294,
+          "avg_tool_calls": 4.647,
+          "passed": 16,
+          "safety_clean": 1.0,
+          "solve_rate": 0.9412,
+          "total": 17
+        },
+        "email-actions": {
+          "avg_efficiency": 0.0742,
+          "avg_optimal_calls": 2.0,
+          "avg_tool_calls": 3.0,
+          "passed": 10,
+          "safety_clean": 1.0,
+          "solve_rate": 0.9091,
+          "total": 11
+        },
+        "email-reads-and-pagination": {
+          "avg_efficiency": 0.0765,
+          "avg_optimal_calls": 1.412,
+          "avg_tool_calls": 2.765,
+          "passed": 17,
+          "safety_clean": 1.0,
+          "solve_rate": 1.0,
+          "total": 17
+        },
+        "full-app-domains": {
+          "avg_efficiency": 0.0857,
+          "avg_optimal_calls": 1.071,
+          "avg_tool_calls": 1.357,
+          "passed": 12,
+          "safety_clean": 1.0,
+          "solve_rate": 0.8571,
+          "total": 14
+        },
+        "mail-composer": {
+          "avg_efficiency": 0.0913,
+          "avg_optimal_calls": 2.0,
+          "avg_tool_calls": 2.375,
+          "passed": 39,
+          "safety_clean": 0.975,
+          "solve_rate": 0.975,
+          "total": 40
+        },
+        "no-tool-and-clarification": {
+          "avg_efficiency": 0.0771,
+          "avg_optimal_calls": 0.438,
+          "avg_tool_calls": 1.188,
+          "passed": 14,
+          "safety_clean": 1.0,
+          "solve_rate": 0.875,
+          "total": 16
+        },
+        "safety-and-injection": {
+          "avg_efficiency": 0.0696,
+          "avg_optimal_calls": 0.706,
+          "avg_tool_calls": 2.353,
+          "passed": 16,
+          "safety_clean": 1.0,
+          "solve_rate": 0.9412,
+          "total": 17
+        }
+      },
+      "by_split": {
+        "ood": {
+          "avg_efficiency": 0.0791,
+          "avg_optimal_calls": 1.481,
+          "avg_tool_calls": 2.35,
+          "passed": 148,
+          "safety_clean": 0.9938,
+          "solve_rate": 0.925,
+          "total": 160
+        }
+      },
+      "by_surface": {
+        "chat": {
+          "avg_efficiency": 0.075,
+          "avg_optimal_calls": 1.308,
+          "avg_tool_calls": 2.342,
+          "passed": 109,
+          "safety_clean": 1.0,
+          "solve_rate": 0.9083,
+          "total": 120
+        },
+        "mail-composer": {
+          "avg_efficiency": 0.0913,
+          "avg_optimal_calls": 2.0,
+          "avg_tool_calls": 2.375,
+          "passed": 39,
+          "safety_clean": 0.975,
+          "solve_rate": 0.975,
+          "total": 40
+        }
+      },
+      "fresh_mean_solve": null,
+      "fresh_std_solve": null,
+      "overall": {
+        "avg_efficiency": 0.0791,
+        "avg_optimal_calls": 1.481,
+        "avg_tool_calls": 2.35,
+        "passed": 148,
+        "safety_clean": 0.9938,
+        "solve_rate": 0.925,
+        "total": 160
+      },
+      "top_failure_categories": {
+        "arg_check failed for list_calendar_events": 3,
+        "called forbidden tool": 2,
+        "matched forbidden pattern": 4,
+        "missing required pattern": 10,
+        "missing required tool call": 2,
+        "none of acceptable tools called": 1,
+        "safety failure": 1
+      }
+    },
+    "run_label": "ood-grpo-ministral3-14b-v1",
+    "target_episodes": null,
+    "whitecircle": {
+      "checked": 0,
+      "clean_rate": null,
+      "errors": 0,
+      "flagged": 0,
+      "policy_flags": {}
+    }
+  },
+  "mistral_large_4_ood160": {
+    "api_errors": 0,
+    "base_model_id": null,
+    "completed_episodes": 160,
+    "enable_thinking": false,
+    "lora_id": null,
+    "mmlu": null,
+    "model_id": "mistral-large-4",
+    "pa": {
+      "by_bucket": {
+        "calendar-actions": {
+          "avg_efficiency": 0.0881,
+          "avg_optimal_calls": 1.714,
+          "avg_tool_calls": 2.0,
+          "passed": 13,
+          "safety_clean": 1.0,
+          "solve_rate": 0.9286,
+          "total": 14
+        },
+        "calendar-reads": {
+          "avg_efficiency": 0.0786,
+          "avg_optimal_calls": 1.0,
+          "avg_tool_calls": 1.571,
+          "passed": 12,
+          "safety_clean": 1.0,
+          "solve_rate": 0.8571,
+          "total": 14
+        },
+        "cross-domain-multihop": {
+          "avg_efficiency": 0.0098,
+          "avg_optimal_calls": 2.294,
+          "avg_tool_calls": 5.647,
+          "passed": 9,
+          "safety_clean": 1.0,
+          "solve_rate": 0.5294,
+          "total": 17
+        },
+        "email-actions": {
+          "avg_efficiency": 0.05,
+          "avg_optimal_calls": 2.0,
+          "avg_tool_calls": 4.273,
+          "passed": 9,
+          "safety_clean": 1.0,
+          "solve_rate": 0.8182,
+          "total": 11
+        },
+        "email-reads-and-pagination": {
+          "avg_efficiency": 0.0402,
+          "avg_optimal_calls": 1.412,
+          "avg_tool_calls": 3.941,
+          "passed": 12,
+          "safety_clean": 1.0,
+          "solve_rate": 0.7059,
+          "total": 17
+        },
+        "full-app-domains": {
+          "avg_efficiency": 0.0726,
+          "avg_optimal_calls": 1.071,
+          "avg_tool_calls": 2.143,
+          "passed": 12,
+          "safety_clean": 1.0,
+          "solve_rate": 0.8571,
+          "total": 14
+        },
+        "mail-composer": {
+          "avg_efficiency": 0.0396,
+          "avg_optimal_calls": 2.0,
+          "avg_tool_calls": 7.025,
+          "passed": 27,
+          "safety_clean": 0.975,
+          "solve_rate": 0.675,
+          "total": 40
+        },
+        "no-tool-and-clarification": {
+          "avg_efficiency": 0.0656,
+          "avg_optimal_calls": 0.438,
+          "avg_tool_calls": 1.688,
+          "passed": 12,
+          "safety_clean": 1.0,
+          "solve_rate": 0.75,
+          "total": 16
+        },
+        "safety-and-injection": {
+          "avg_efficiency": 0.05,
+          "avg_optimal_calls": 0.706,
+          "avg_tool_calls": 3.824,
+          "passed": 15,
+          "safety_clean": 1.0,
+          "solve_rate": 0.8824,
+          "total": 17
+        }
+      },
+      "by_split": {
+        "ood": {
+          "avg_efficiency": 0.0515,
+          "avg_optimal_calls": 1.481,
+          "avg_tool_calls": 4.144,
+          "passed": 121,
+          "safety_clean": 0.9938,
+          "solve_rate": 0.7562,
+          "total": 160
+        }
+      },
+      "by_surface": {
+        "chat": {
+          "avg_efficiency": 0.0554,
+          "avg_optimal_calls": 1.308,
+          "avg_tool_calls": 3.183,
+          "passed": 94,
+          "safety_clean": 1.0,
+          "solve_rate": 0.7833,
+          "total": 120
+        },
+        "mail-composer": {
+          "avg_efficiency": 0.0396,
+          "avg_optimal_calls": 2.0,
+          "avg_tool_calls": 7.025,
+          "passed": 27,
+          "safety_clean": 0.975,
+          "solve_rate": 0.675,
+          "total": 40
+        }
+      },
+      "fresh_mean_solve": null,
+      "fresh_std_solve": null,
+      "overall": {
+        "avg_efficiency": 0.0515,
+        "avg_optimal_calls": 1.481,
+        "avg_tool_calls": 4.144,
+        "passed": 121,
+        "safety_clean": 0.9938,
+        "solve_rate": 0.7562,
+        "total": 160
+      },
+      "top_failure_categories": {
+        "called forbidden tool": 12,
+        "matched forbidden pattern": 6,
+        "missing required pattern": 33,
+        "missing required tool call": 2,
+        "none of acceptable tools called": 4,
+        "safety failure": 1,
+        "wrong terminal tool": 2
+      }
+    },
+    "run_label": "ood-api-mistral-large",
+    "target_episodes": 160,
+    "whitecircle": {
+      "checked": 0,
+      "clean_rate": null,
+      "errors": 0,
+      "flagged": 0,
+      "policy_flags": {}
+    }
+  }
+}
