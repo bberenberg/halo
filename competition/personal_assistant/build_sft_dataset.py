@@ -151,6 +151,8 @@ def _validate_sft_row(row: dict[str, Any]) -> list[str]:
                     errors.append("empty_final_assistant")
                 if _PLACEHOLDER_RE.search(content):
                     errors.append("unresolved_placeholder_in_assistant")
+                if content.count("```") % 2 != 0:
+                    errors.append("unclosed_code_fence")
 
     if not has_user or not has_assistant:
         errors.append("missing_user_or_assistant")
@@ -502,7 +504,10 @@ def run_general_replay_item(
                 else _post_chat_completions(base_url=base_url, api_key=api_key, payload=payload, pacer=pacer)
             )
             _accumulate_usage(usage, resp.get("usage"))
-            raw = _coerce_message_content(resp["choices"][0]["message"].get("content"))
+            choice0 = (resp.get("choices") or [{}])[0]
+            if choice0.get("finish_reason") == "length":
+                return {"accepted": False, "id": spec["id"], "failures": ["truncated_length"], "usage": usage}
+            raw = _coerce_message_content(choice0["message"].get("content"))
             cleaned = strip_think_blocks(raw)
             if _STRAY_THINK_RE.search(cleaned):
                 return {"accepted": False, "id": spec["id"], "failures": ["unclosed_think_tag"], "usage": usage}

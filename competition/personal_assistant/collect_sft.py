@@ -560,7 +560,11 @@ def run_episode_against_api(
                     )
                 )
                 _accumulate_usage(usage, resp.get("usage"))
-                msg = resp["choices"][0]["message"]
+                choice0 = (resp.get("choices") or [{}])[0]
+                if choice0.get("finish_reason") == "length":
+                    turn_error = "truncated_length"
+                    break
+                msg = choice0["message"]
             except Exception as exc:
                 turn_error = f"completion_error: {exc}"
                 break

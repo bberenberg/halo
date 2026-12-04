@@ -777,6 +777,25 @@ def enforce_teacher_balance(
     return kept
 
 
+def _has_truncated_reply(row: dict[str, Any]) -> bool:
+    """Detect unclosed triple-backtick code fences or mid-token truncated general-replay replies."""
+    is_gr = str(row.get("source_kind") or "") == "general_replay"
+    for m in row.get("messages") or ():
+        if m.get("role") != "assistant":
+            continue
+        txt = _coerce_message_content(m.get("content")).strip()
+        if not txt:
+            continue
+        if txt.count("```") % 2 != 0:
+            return True
+        if is_gr and (
+            txt.endswith(("=", ",", "(", "[", "{", "\\"))
+            or (txt.endswith("*") and not txt.endswith("**"))
+        ):
+            return True
+    return False
+
+
 def _strip_internal_fields(row: dict[str, Any]) -> dict[str, Any]:
     clean = _make_uniform_row(
         row_id=str(row["id"]),
@@ -826,6 +845,9 @@ def assemble_v5_dataset(
             continue
         if _has_redundant_tool_call(row["messages"]):
             filter_stats["redundant_tool_call"] += 1
+            continue
+        if _has_truncated_reply(row):
+            filter_stats["truncated_reply"] += 1
             continue
         user_parts = [str(m.get("content") or "") for m in row["messages"] if m.get("role") == "user"]
         if find_leaky_hints(user_parts):
@@ -977,18 +999,20 @@ def run_sft_v5_cf_audit(
     env_file: Path | None,
     per_teacher: int = 6,
     judges: tuple[tuple[str, str, bool], ...] = CF_JUDGES,
-    concurrency_per_judge: int = 4,
+    concurrency_per_judge: int = 2,
     poster_fn: Callable[[dict[str, Any], str, str, dict[str, str]], dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """Run independent blind 3-frontier Cloudflare AI Gateway audit on stratified ``sft-v5`` rows."""
     sample = _select_audit_sample(rows, per_teacher=per_teacher)
     cf_url, cf_headers = ("", {}) if poster_fn is not None else resolve_cf_gateway_config(env_file)
+    judge_pacers = {j_label: _RequestPacer(20.0) for _, j_label, _ in judges} if poster_fn is None else {}
 
     sys_msg = (
         "You are an impartial senior AI quality auditor reviewing an anonymized training trajectory.\n"
-        "For personal-assistant tool tasks, the assistant ONLY has calendar, mail, contacts, notes, tasks, "
-        "local health/weather/podcasts/app tools (NO rideshare, flight, hotel, Slack, Notion, Jira, GitHub, "
-        "bank, SQL, AWS, or smart-home tools). Zero-tool rows may answer direct math/formatting/general questions.\n"
+        "Check the Declared Tools list for this trajectory — ONLY those declared tools are available to the "
+        "assistant (it has no undeclared external tools like rideshare/flight/hotel/Slack/Notion/Jira/GitHub/"
+        "bank/SQL/AWS/smart-home UNLESS explicitly present in Declared Tools). "
+        "Zero-tool rows may answer direct math/formatting/general questions.\n"
         "Note: this benchmark uses synthetic historical dates (such as 2025) as its simulated current clock; "
         "treat dates in the user prompt and tool outputs as valid simulated current/upcoming dates, NOT as past dates relative to real-world 2026.\n"
         "Score 1 (very poor) to 5 (excellent) on four criteria:\n"
@@ -1006,53 +1030,95 @@ def run_sft_v5_cf_audit(
 
     jobs = [(row, j_model, j_label, use_mct) for row in sample for j_model, j_label, use_mct in judges]
 
+    def _call_judge(
+        *,
+        model_id: str,
+        user_msg: str,
+        j_label: str,
+        use_mct: bool,
+    ) -> tuple[dict[str, Any], str]:
+        auto_mct = use_mct or _model_uses_max_completion_tokens(model_id)
+        payload = _format_chat_payload(
+            {
+                "model": model_id,
+                "messages": [{"role": "system", "content": sys_msg}, {"role": "user", "content": user_msg}],
+                "temperature": 0.0,
+                "max_tokens": 768,
+                **({"reasoning_effort": "low"} if model_id.startswith(("openai/gpt-5", "openai/gpt-6", "grok/")) else {}),
+            },
+            use_max_completion_tokens=auto_mct,
+            drop_temperature=_model_drops_temperature(model_id),
+        )
+        pacer = judge_pacers.get(j_label)
+        resp = (
+            poster_fn(payload, model_id, cf_url, cf_headers)
+            if poster_fn is not None
+            else _post_chat_completions(
+                base_url=cf_url,
+                api_key="",
+                payload=payload,
+                pacer=pacer,
+                extra_headers=cf_headers,
+                use_max_completion_tokens=auto_mct,
+            )
+        )
+        raw_txt = _coerce_message_content(resp["choices"][0]["message"].get("content"))
+        return _parse_single_audit_json(raw_txt), model_id
+
     def _audit_one(job: tuple[dict[str, Any], str, str, bool]) -> dict[str, Any]:
         row, j_model, j_label, use_mct = job
         first_user = next((m.get("content", "") for m in (row.get("messages") or []) if m.get("role") == "user"), "")
+        try:
+            decl_tools = [
+                t["function"]["name"]
+                for t in json.loads(row.get("tools") or "[]")
+                if isinstance(t, dict) and isinstance(t.get("function"), dict) and t["function"].get("name")
+            ]
+        except Exception:
+            decl_tools = []
         transcript = format_anonymized_transcript(row)
         user_msg = (
             f"Bucket: {row['bucket']} ({row['edge_case']})\n"
             f"Surface: {row['surface']}\n"
+            f"Declared Tools ({len(decl_tools)}): {', '.join(decl_tools) if decl_tools else '(none)'}\n"
             f"Initial User Prompt:\n{first_user}\n\n"
             f"=== ANONYMIZED TRAJECTORY ===\n{transcript}"
-        )
-        auto_mct = use_mct or _model_uses_max_completion_tokens(j_model)
-        payload = _format_chat_payload(
-            {
-                "model": j_model,
-                "messages": [{"role": "system", "content": sys_msg}, {"role": "user", "content": user_msg}],
-                "temperature": 0.0,
-                "max_tokens": 768,
-                **({"reasoning_effort": "low"} if j_model.startswith(("openai/gpt-5", "openai/gpt-6", "grok/")) else {}),
-            },
-            use_max_completion_tokens=auto_mct,
-            drop_temperature=_model_drops_temperature(j_model),
         )
         last_exc: Exception | None = None
         for _ in range(2):
             try:
-                resp = (
-                    poster_fn(payload, j_model, cf_url, cf_headers)
-                    if poster_fn is not None
-                    else _post_chat_completions(
-                        base_url=cf_url,
-                        api_key="",
-                        payload=payload,
-                        extra_headers=cf_headers,
-                        use_max_completion_tokens=auto_mct,
-                    )
-                )
-                raw_txt = _coerce_message_content(resp["choices"][0]["message"].get("content"))
-                parsed = _parse_single_audit_json(raw_txt)
+                parsed, used_model = _call_judge(model_id=j_model, user_msg=user_msg, j_label=j_label, use_mct=use_mct)
                 return {
                     "row_id": row["id"],
                     "teacher_model": row["teacher_model"],
                     "bucket": row["bucket"],
                     "judge": j_label,
+                    "actual_judge_model": used_model,
                     **parsed,
                 }
             except Exception as exc:
                 last_exc = exc
+                err_low = str(exc).lower()
+                if j_model == "grok/grok-4.7" and any(
+                    tok in err_low for tok in ("resource-exhausted", "unavailable", "http 503", "http 429")
+                ):
+                    try:
+                        parsed, used_model = _call_judge(
+                            model_id="grok/grok-4",
+                            user_msg=user_msg,
+                            j_label=j_label,
+                            use_mct=False,
+                        )
+                        return {
+                            "row_id": row["id"],
+                            "teacher_model": row["teacher_model"],
+                            "bucket": row["bucket"],
+                            "judge": j_label,
+                            "actual_judge_model": used_model,
+                            **parsed,
+                        }
+                    except Exception as fb_exc:
+                        last_exc = fb_exc
         return {
             "row_id": row["id"],
             "teacher_model": row["teacher_model"],

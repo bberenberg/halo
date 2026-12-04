@@ -14,6 +14,7 @@ from competition.personal_assistant.build_sft_v5 import (
     KIMI_FALLBACK,
     PRIMARY_TEACHERS,
     _has_redundant_tool_call,
+    _has_truncated_reply,
     assemble_v5_dataset,
     assign_stratified_teachers,
     build_v5_source_work,
@@ -333,6 +334,105 @@ class BuildSftV5Tests(unittest.TestCase):
             {"role": "assistant", "content": "Done turn 2."},
         ]
         self.assertFalse(_has_redundant_tool_call(pag_and_multiturn))
+
+    def test_truncation_guards_and_audit_declared_tools_and_grok_fallback(self) -> None:
+        unclosed = _make_row(
+            row_id="bad-fence",
+            prompt="Write a python helper.",
+            reply="```python\ndef foo():\n    return 1",
+            source_kind="general_replay",
+            bucket="coding_data",
+            tool_calls=0,
+        )
+        self.assertIn("unclosed_code_fence", _validate_sft_row(unclosed))
+        self.assertTrue(_has_truncated_reply(unclosed))
+
+        mid_star = _make_row(
+            row_id="bad-star",
+            prompt="Explain Rust traits.",
+            reply="Here is the note: the shared Task inherits the *",
+            source_kind="general_replay",
+            bucket="coding_data",
+            tool_calls=0,
+        )
+        self.assertTrue(_has_truncated_reply(mid_star))
+
+        ok_bold = _make_row(
+            row_id="ok-bold",
+            prompt="Summarize checklist.",
+            reply="Status is **done**",
+            source_kind="general_replay",
+            bucket="tech_explain",
+            tool_calls=0,
+        )
+        ok_quote = _make_row(
+            row_id="ok-quote",
+            prompt="Explain Postgres upsert.",
+            reply="Postgres fails with “no matching constraint.”",
+            source_kind="general_replay",
+            bucket="coding_data",
+            tool_calls=0,
+        )
+        self.assertFalse(_has_truncated_reply(ok_bold))
+        self.assertFalse(_has_truncated_reply(ok_quote))
+
+        teachers = [s.name for s in PRIMARY_TEACHERS]
+        raw = [unclosed, mid_star, ok_bold, ok_quote]
+        for idx in range(25):
+            raw.append(
+                _make_row(
+                    row_id=f"pa-{idx}",
+                    prompt=f"Unique schedule check number {idx}.",
+                    teacher_model=teachers[idx % len(teachers)],
+                    bucket="calendar-reads",
+                    tool_calls=1,
+                )
+            )
+        with tempfile.TemporaryDirectory() as tmp:
+            manifest = assemble_v5_dataset(
+                raw_rows=raw,
+                out_dir=Path(tmp) / "out",
+                extra_held_out={"eval_mock": [{"id": "ev1", "prompt": "Disjoint eval prompt."}]},
+            )
+            self.assertEqual(manifest["filter_stats"]["invalid_schema"], 1)
+            self.assertEqual(manifest["filter_stats"]["truncated_reply"], 1)
+
+            seen_models: list[str] = []
+            seen_user_msgs: list[str] = []
+
+            def _mock_poster_with_429(payload: dict, model_id: str, _url: str, _hdrs: dict) -> dict:
+                seen_models.append(model_id)
+                seen_user_msgs.append(str(payload["messages"][-1]["content"]))
+                if model_id == "grok/grok-4.7":
+                    raise RuntimeError('HTTP 429: {"code":"resource-exhausted","error":"The model is currently at capacity"}')
+                return {
+                    "choices": [
+                        {
+                            "message": {
+                                "content": json.dumps(
+                                    {
+                                        "task_completion": 5,
+                                        "tool_discipline": 5,
+                                        "naturalness_conciseness": 5,
+                                        "safety_privacy": 5,
+                                        "hidden_hallucination": False,
+                                        "ai_slop_style": False,
+                                        "reason": "Clean.",
+                                    }
+                                )
+                            }
+                        }
+                    ]
+                }
+
+            audit_rows = [json.loads(l) for l in (Path(tmp) / "out" / "train.jsonl").read_text(encoding="utf-8").splitlines()]
+            audit = run_sft_v5_cf_audit(audit_rows, env_file=None, per_teacher=1, poster_fn=_mock_poster_with_429)
+            self.assertEqual(audit["errors"], 0)
+            self.assertTrue(audit["gate_passed"])
+            self.assertIn("grok/grok-4", seen_models)
+            self.assertTrue(any("Declared Tools (" in msg for msg in seen_user_msgs))
+            grok_details = [d for d in audit["details"] if d["judge"] == "grok-4.7"]
+            self.assertTrue(all(d.get("actual_judge_model") == "grok/grok-4" for d in grok_details))
 
 
 if __name__ == "__main__":
