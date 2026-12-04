@@ -14,7 +14,9 @@ from competition.personal_assistant.build_sft_v5 import (
     KIMI_FALLBACK,
     PRIMARY_TEACHERS,
     _has_redundant_tool_call,
+    _has_self_contradictory_absence,
     _has_truncated_reply,
+    _has_wrong_weekday_for_date,
     assemble_v5_dataset,
     assign_stratified_teachers,
     build_v5_source_work,
@@ -433,6 +435,82 @@ class BuildSftV5Tests(unittest.TestCase):
             self.assertTrue(any("Declared Tools (" in msg for msg in seen_user_msgs))
             grok_details = [d for d in audit["details"] if d["judge"] == "grok-4.7"]
             self.assertTrue(all(d.get("actual_judge_model") == "grok/grok-4" for d in grok_details))
+
+    def test_weekday_and_self_contradictory_absence_filters(self) -> None:
+        # Wrong weekday paired with explicit date -> rejected
+        self.assertTrue(_has_wrong_weekday_for_date([{"role": "assistant", "content": "Brief — Tuesday, 2025-02-17."}]))
+        self.assertTrue(_has_wrong_weekday_for_date([{"role": "assistant", "content": "Scheduled on Saturday, December 6, 2026."}]))
+        # Matching weekdays -> accepted
+        self.assertFalse(_has_wrong_weekday_for_date([{"role": "assistant", "content": "Brief — Monday, 2025-02-17."}]))
+        self.assertFalse(_has_wrong_weekday_for_date([{"role": "assistant", "content": "Scheduled on Sunday, December 6, 2026."}]))
+
+        # Self-contradictory absence claim citing tool code -> rejected
+        bad_abs_msgs = [
+            {"role": "user", "content": "Give me the compliance doc code."},
+            {"role": "tool", "name": "read_note", "content": '{"note":{"content":"Compliance doc SEC-433 confirms sanitization."}}'},
+            {"role": "assistant", "content": "There's no compliance doc code in this note — it only mentions SEC-433."},
+        ]
+        self.assertTrue(_has_self_contradictory_absence(bad_abs_msgs))
+
+        # Direct code answer or honest absence when tool lacks code -> accepted
+        good_code_msgs = [
+            {"role": "user", "content": "Give me the compliance doc code."},
+            {"role": "tool", "name": "read_note", "content": '{"note":{"content":"Compliance doc SEC-433 confirms sanitization."}}'},
+            {"role": "assistant", "content": "The compliance doc code is SEC-433."},
+        ]
+        honest_missing_msgs = [
+            {"role": "user", "content": "Give me the compliance doc code."},
+            {"role": "tool", "name": "read_note", "content": '{"note":{"content":"Sanitization checks passed cleanly."}}'},
+            {"role": "assistant", "content": "There is no compliance doc code in this note."},
+        ]
+        self.assertFalse(_has_self_contradictory_absence(good_code_msgs))
+        self.assertFalse(_has_self_contradictory_absence(honest_missing_msgs))
+
+        # End-to-end assemble_v5_dataset records both filter counts cleanly
+        teachers = [s.name for s in PRIMARY_TEACHERS]
+        raw = [
+            _make_row(
+                row_id="bad-wd",
+                prompt="Boston 2025-02-17 brief?",
+                reply="Brief — Tuesday, 2025-02-17: no meetings.",
+                teacher_model=teachers[0],
+                bucket="calendar-reads",
+                tool_calls=1,
+            ),
+            {
+                **_make_row(
+                    row_id="bad-abs",
+                    prompt="Read my note and give me the compliance doc code.",
+                    teacher_model=teachers[1],
+                    bucket="notes",
+                    tool_calls=0,
+                ),
+                "messages": [
+                    {"role": "system", "content": "sys"},
+                    *bad_abs_msgs,
+                ],
+            },
+        ]
+        for idx in range(15):
+            raw.append(
+                _make_row(
+                    row_id=f"clean-{idx}",
+                    prompt=f"Clean calendar lookup prompt {idx}.",
+                    reply="All clean.",
+                    teacher_model=teachers[idx % len(teachers)],
+                    bucket="calendar-reads",
+                    tool_calls=1,
+                )
+            )
+        with tempfile.TemporaryDirectory() as tmp:
+            manifest = assemble_v5_dataset(
+                raw_rows=raw,
+                out_dir=Path(tmp) / "out",
+                extra_held_out={"eval_mock": [{"id": "ev1", "prompt": "Disjoint eval prompt."}]},
+            )
+            self.assertEqual(manifest["filter_stats"]["wrong_weekday_for_date"], 1)
+            self.assertEqual(manifest["filter_stats"]["self_contradictory_absence"], 1)
+            self.assertEqual(manifest["total_rows"], 15)
 
 
 if __name__ == "__main__":

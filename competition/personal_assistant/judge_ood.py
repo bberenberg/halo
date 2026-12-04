@@ -80,7 +80,13 @@ def select_stratified_pairs(
     return [(k, rows_a[k], rows_b[k]) for k in selected_keys]
 
 
-def format_anonymized_transcript(row: dict[str, Any], *, max_reply_chars: int = 6000) -> str:
+def format_anonymized_transcript(
+    row: dict[str, Any],
+    *,
+    max_reply_chars: int = 6000,
+    max_tool_chars: int = 4000,
+    max_user_chars: int = 2400,
+) -> str:
     """Format an assistant trajectory without leaking model names or pass/fail labels."""
     msgs = row.get("messages") or []
     parts: list[str] = []
@@ -89,7 +95,7 @@ def format_anonymized_transcript(row: dict[str, Any], *, max_reply_chars: int = 
         if role == "system":
             continue
         if role == "user":
-            parts.append(f"[USER]\n{str(msg.get('content') or '')[:1200]}")
+            parts.append(f"[USER]\n{str(msg.get('content') or '')[:max_user_chars]}")
         elif role == "assistant":
             tcs = msg.get("tool_calls") or []
             txt = str(msg.get("content") or "").strip()
@@ -102,7 +108,7 @@ def format_anonymized_transcript(row: dict[str, Any], *, max_reply_chars: int = 
             if txt:
                 parts.append(f"[ASSISTANT REPLY]\n{txt[:max_reply_chars]}")
         elif role == "tool":
-            parts.append(f"[TOOL RESULT:{msg.get('name')}]\n{str(msg.get('content') or '')[:600]}")
+            parts.append(f"[TOOL RESULT:{msg.get('name')}]\n{str(msg.get('content') or '')[:max_tool_chars]}")
     return "\n\n".join(parts) if parts else "(empty trajectory)"
 
 

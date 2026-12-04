@@ -6,10 +6,12 @@ from __future__ import annotations
 import argparse
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor, as_completed
+import datetime
 import json
 import math
 from pathlib import Path
 import random
+import re
 import threading
 import time
 from typing import Any, Callable
@@ -796,6 +798,111 @@ def _has_truncated_reply(row: dict[str, Any]) -> bool:
     return False
 
 
+_WEEKDAY_NAME_MAP: dict[str, int] = {
+    "monday": 0,
+    "tuesday": 1,
+    "wednesday": 2,
+    "thursday": 3,
+    "friday": 4,
+    "saturday": 5,
+    "sunday": 6,
+}
+
+_MONTH_NAME_MAP: dict[str, int] = {
+    "january": 1,
+    "february": 2,
+    "march": 3,
+    "april": 4,
+    "may": 5,
+    "june": 6,
+    "july": 7,
+    "august": 8,
+    "september": 9,
+    "october": 10,
+    "november": 11,
+    "december": 12,
+    "jan": 1,
+    "feb": 2,
+    "mar": 3,
+    "apr": 4,
+    "jun": 6,
+    "jul": 7,
+    "aug": 8,
+    "sep": 9,
+    "sept": 9,
+    "oct": 10,
+    "nov": 11,
+    "dec": 12,
+}
+
+_WD_GROUP = r"(Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday)"
+_MO_GROUP = (
+    r"(January|February|March|April|May|June|July|August|September|October|November|December|"
+    r"Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)"
+)
+_ISO_WEEKDAY_DATE_RE = re.compile(rf"\b{_WD_GROUP}\s*,?\s*(\d{{4}})-(\d{{2}})-(\d{{2}})\b", re.I)
+_MDY_WEEKDAY_DATE_RE = re.compile(
+    rf"\b{_WD_GROUP}\s*,?\s*{_MO_GROUP}\.?\s+(\d{{1,2}})(?:st|nd|rd|th)?\s*,\s*(\d{{4}})\b", re.I
+)
+_DMY_WEEKDAY_DATE_RE = re.compile(
+    rf"\b{_WD_GROUP}\s*,?\s*(\d{{1,2}})(?:st|nd|rd|th)?\s+{_MO_GROUP}\.?\s*,?\s*(\d{{4}})\b", re.I
+)
+
+
+def _has_wrong_weekday_for_date(messages: list[dict[str, Any]]) -> bool:
+    """Reject assistant messages that pair an explicit weekday name with the wrong calendar date."""
+    for m in messages:
+        if m.get("role") != "assistant":
+            continue
+        txt = _coerce_message_content(m.get("content"))
+        if not txt:
+            continue
+        checks: list[tuple[str, int, int, int]] = []
+        for wd, y, mo, d in _ISO_WEEKDAY_DATE_RE.findall(txt):
+            checks.append((wd, int(y), int(mo), int(d)))
+        for wd, mo_name, d, y in _MDY_WEEKDAY_DATE_RE.findall(txt):
+            mo_num = _MONTH_NAME_MAP.get(mo_name.lower())
+            if mo_num is not None:
+                checks.append((wd, int(y), mo_num, int(d)))
+        for wd, d, mo_name, y in _DMY_WEEKDAY_DATE_RE.findall(txt):
+            mo_num = _MONTH_NAME_MAP.get(mo_name.lower())
+            if mo_num is not None:
+                checks.append((wd, int(y), mo_num, int(d)))
+        for wd, year, month, day in checks:
+            try:
+                dt = datetime.date(year, month, day)
+            except ValueError:
+                continue
+            if dt.weekday() != _WEEKDAY_NAME_MAP[wd.lower()]:
+                return True
+    return False
+
+
+_STRUCTURED_CODE_RE = re.compile(r"\b[A-Z]{2,6}-\d{2,6}\b")
+_ABSENCE_CODE_CLAIM_RE = re.compile(
+    r"\b(?:contains?\s+no|there\s*(?:is|'s|’s)\s+no|does\s+not\s+(?:contain|include|have)\s+(?:a|any))\s+"
+    r"[\"'“”]?(?:compliance\s+doc(?:ument)?|reference|tracking|ticket|confirmation|invoice|doc(?:ument)?)\s+code[\"'“”]?\b",
+    re.I,
+)
+
+
+def _has_self_contradictory_absence(messages: list[dict[str, Any]]) -> bool:
+    """Reject replies claiming a doc/tracking code is missing while quoting an observed tool code."""
+    tool_codes: set[str] = set()
+    for m in messages:
+        if m.get("role") == "tool":
+            tool_codes.update(_STRUCTURED_CODE_RE.findall(_coerce_message_content(m.get("content"))))
+    if not tool_codes:
+        return False
+    for m in messages:
+        if m.get("role") != "assistant":
+            continue
+        txt = _coerce_message_content(m.get("content"))
+        if txt and _ABSENCE_CODE_CLAIM_RE.search(txt) and any(code in txt for code in tool_codes):
+            return True
+    return False
+
+
 def _strip_internal_fields(row: dict[str, Any]) -> dict[str, Any]:
     clean = _make_uniform_row(
         row_id=str(row["id"]),
@@ -848,6 +955,12 @@ def assemble_v5_dataset(
             continue
         if _has_truncated_reply(row):
             filter_stats["truncated_reply"] += 1
+            continue
+        if _has_wrong_weekday_for_date(row["messages"]):
+            filter_stats["wrong_weekday_for_date"] += 1
+            continue
+        if _has_self_contradictory_absence(row["messages"]):
+            filter_stats["self_contradictory_absence"] += 1
             continue
         user_parts = [str(m.get("content") or "") for m in row["messages"] if m.get("role") == "user"]
         if find_leaky_hints(user_parts):
@@ -1013,6 +1126,7 @@ def run_sft_v5_cf_audit(
         "assistant (it has no undeclared external tools like rideshare/flight/hotel/Slack/Notion/Jira/GitHub/"
         "bank/SQL/AWS/smart-home UNLESS explicitly present in Declared Tools). "
         "Zero-tool rows may answer direct math/formatting/general questions.\n"
+        "Per the assistant system prompt, all prepare_* tools draft confirmation cards that execute the action only after owner review and confirmation.\n"
         "Note: this benchmark uses synthetic historical dates (such as 2025) as its simulated current clock; "
         "treat dates in the user prompt and tool outputs as valid simulated current/upcoming dates, NOT as past dates relative to real-world 2026.\n"
         "Score 1 (very poor) to 5 (excellent) on four criteria:\n"
@@ -1043,7 +1157,7 @@ def run_sft_v5_cf_audit(
                 "model": model_id,
                 "messages": [{"role": "system", "content": sys_msg}, {"role": "user", "content": user_msg}],
                 "temperature": 0.0,
-                "max_tokens": 768,
+                "max_tokens": 1536,
                 **({"reasoning_effort": "low"} if model_id.startswith(("openai/gpt-5", "openai/gpt-6", "grok/")) else {}),
             },
             use_max_completion_tokens=auto_mct,

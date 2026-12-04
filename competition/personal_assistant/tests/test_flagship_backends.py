@@ -514,10 +514,19 @@ class FlagshipBackendsTests(unittest.TestCase):
         from competition.personal_assistant.judge_ood import format_anonymized_transcript
 
         long_reply = "A" * 2450 + " END_MARKER"
+        long_tool_payload = '{"events": [' + ('{"title": "Meeting"}, ' * 40) + '], "timezone": "Asia/Tokyo"}'
         txt = format_anonymized_transcript(
-            {"messages": [{"role": "user", "content": "Write code"}, {"role": "assistant", "content": long_reply}]}
+            {
+                "messages": [
+                    {"role": "user", "content": "Write code"},
+                    {"role": "tool", "name": "list_calendar_events", "content": long_tool_payload},
+                    {"role": "assistant", "content": long_reply},
+                ]
+            }
         )
+        self.assertGreater(len(long_tool_payload), 700)
         self.assertIn("END_MARKER", txt)
+        self.assertIn('"timezone": "Asia/Tokyo"', txt)
 
 
 if __name__ == "__main__":
