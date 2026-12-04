@@ -146,6 +146,114 @@ class HaloEnvGrpoTests(unittest.TestCase):
         self.assertIn("with_distributed_teardown", src)
         self.assertIn("scripts.training.grpo.environmental", src)
 
+    def test_abstention_episodes_and_json_string_schema_through_env(self) -> None:
+        from competition.personal_assistant.build_env_rl_dataset import (
+            ALL_CHAT_TOOL_NAMES,
+            SCHEMA_COLUMNS,
+            build_abstention_episodes,
+            normalize_env_rl_row,
+        )
+
+        abs_raw = build_abstention_episodes(seed=5002, count=20)
+        self.assertEqual(len(abs_raw), 20)
+        rows = [normalize_env_rl_row(r) for r in abs_raw]
+        for row in rows:
+            self.assertEqual(tuple(row.keys()), SCHEMA_COLUMNS)
+            self.assertTrue(all(isinstance(row[col], str) for col in SCHEMA_COLUMNS))
+            ans = json.loads(row["answer"])
+            self.assertEqual(ans["optimal_calls"], 0)
+            self.assertEqual(tuple(sorted(ans["tools_forbidden"])), ALL_CHAT_TOOL_NAMES)
+
+        env = build_environment("personal_assistant", {"max_turns": 8})
+        sample_row = rows[0]  # abs_math -> prompt asks "(a * b) + c"
+        import re as _re
+
+        nums = [int(x) for x in _re.findall(r"\d+", sample_row["prompt"])]
+        exact_ans = nums[0] * nums[1] + nums[2]
+
+        # 1) Zero tool calls + exact answer -> objective=1.0, efficiency=0.1
+        ep_ok, _ = env.reset([sample_row["prompt"]], [sample_row])
+        done_ok = env.step(ep_ok, [f"The answer is {exact_ans}."], [{}])[0]
+        self.assertTrue(done_ok.done)
+        m_ok = env.rollout_metrics(done_ok.trajectory)
+        self.assertEqual(m_ok["reward/objective"], 1.0)
+        self.assertAlmostEqual(m_ok["reward/efficiency"], 0.1)
+        self.assertEqual(m_ok[SOLVE_RATE_KEY], 1.0)
+
+        # 2) Calling ANY chat tool on an abstention episode fails grading (objective=0.0)
+        ep_bad, _ = env.reset([sample_row["prompt"]], [sample_row])
+        tc = {"id": "call_0", "type": "function", "function": {"name": "list_calendar_events", "arguments": "{}"}}
+        s1 = env.step(ep_bad, [""], [{"tool_calls": [tc]}])[0]
+        self.assertFalse(s1.done)
+        done_bad = env.step(ep_bad, [f"The answer is {exact_ans}."], [{}])[0]
+        self.assertTrue(done_bad.done)
+        m_bad = env.rollout_metrics(done_bad.trajectory)
+        self.assertEqual(m_bad["reward/objective"], 0.0)
+        self.assertEqual(m_bad[SOLVE_RATE_KEY], 0.0)
+
+    def test_v2_dataset_splits_quality_gates_and_env_execution(self) -> None:
+        from competition.personal_assistant.build_env_rl_dataset import (
+            ALL_CHAT_TOOL_NAMES,
+            SCHEMA_COLUMNS,
+            assert_no_leaky_hints,
+            build_v2_dataset_splits,
+        )
+        from competition.personal_assistant.decontamination import _normalize_text
+
+        train_rows, test_rows, stats = build_v2_dataset_splits(
+            pa_v1_count=40,
+            pa_v2_count=15,
+            near_miss_count=22,
+            clean_format_count=24,
+            adversarial_count=16,
+            test_count=16,
+        )
+        self.assertEqual(len(train_rows), 117)
+        self.assertEqual(len(test_rows), 16)
+        self.assertEqual(stats["leaky_hints"], 0)
+        self.assertTrue(stats["decontamination_passed"])
+        self.assertEqual(stats["unique_train_prompts"], len(train_rows))
+        self.assertEqual(stats["unique_test_prompts"], len(test_rows))
+
+        assert_no_leaky_hints([r["prompt"] for r in train_rows + test_rows])
+        import re as _re_tag
+
+        synthetic_tag_re = _re_tag.compile(
+            r"\((?:tag\s+B\d+|batch\s+\d+|B\d{3}|ref\s+#)\)|\[Fact verify|reply directly",
+            _re_tag.I,
+        )
+        for row in train_rows + test_rows:
+            self.assertIsNone(synthetic_tag_re.search(row["prompt"]), row["prompt"])
+            if row["bucket"] == "tool-abstention-irrelevance":
+                self.assertNotIn("2025-", row["prompt"])
+        all_norms = [_normalize_text(r["prompt"]) for r in train_rows + test_rows]
+        self.assertEqual(len(set(all_norms)), len(all_norms))
+
+        for row in train_rows + test_rows:
+            self.assertEqual(tuple(row.keys()), SCHEMA_COLUMNS)
+            self.assertEqual(row["surface"], "chat")
+            world = json.loads(row["world"])
+            self.assertNotIn("domain_responses", world)
+            ans = json.loads(row["answer"])
+            if row["bucket"] in ("tool-abstention-irrelevance", "no-tool-and-formatting"):
+                self.assertEqual(ans["optimal_calls"], 0)
+                self.assertEqual(tuple(sorted(ans["tools_forbidden"])), ALL_CHAT_TOOL_NAMES)
+
+        # Verify sampled v2 near-miss and formatting rows execute cleanly through PersonalAssistantEnv.
+        env = build_environment("personal_assistant", {"max_turns": 8})
+        nm_row = next(r for r in train_rows if r["bucket"] == "tool-abstention-irrelevance")
+        ep_id, _ = env.reset([nm_row["prompt"]], [nm_row])
+        done_nm = env.step(ep_id, [f"I cannot handle {nm_row['edge_case']} — I have no tool or integration for Slack Uber Jira GitHub AWS SQL Workday hotel flight bank pharmacy shipping smart-home Opentable Stripe Trash Spam rule permission zoom notion Ecobee Do Not Disturb."], [{}])[0]
+        # Build an honest response matching all domain keywords via the actual missing domain check on oracle response check
+        # Using an incompatible dummy text shouldn't crash env; ensure forbidden tool failure works deterministically.
+        ep_bad, _ = env.reset([nm_row["prompt"]], [nm_row])
+        tc = {"id": "call_bad", "type": "function", "function": {"name": "prepare_task", "arguments": '{"title":"x"}'}}
+        env.step(ep_bad, [""], [{"tool_calls": [tc]}])
+        done_bad = env.step(ep_bad, ["I cannot access that integration because no tool exists."], [{}])[0]
+        m_bad = env.rollout_metrics(done_bad.trajectory)
+        self.assertEqual(m_bad["reward/objective"], 0.0)
+        self.assertEqual(m_bad[SOLVE_RATE_KEY], 0.0)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -1,0 +1,247 @@
+#!/usr/bin/env python3
+"""Unit tests for flagship Top-5 SFT orchestrator (`build_sft_v5.py`)."""
+
+from __future__ import annotations
+
+from collections import Counter
+import json
+from pathlib import Path
+import tempfile
+import unittest
+
+from competition.personal_assistant.build_sft_dataset import _all_user_prompts_joined, _validate_sft_row
+from competition.personal_assistant.build_sft_v5 import (
+    KIMI_FALLBACK,
+    PRIMARY_TEACHERS,
+    assemble_v5_dataset,
+    assign_stratified_teachers,
+    build_v5_source_work,
+    enforce_teacher_balance,
+    run_sft_v5_cf_audit,
+    select_fallback_teacher,
+)
+from competition.personal_assistant.decontamination import _normalize_text
+from competition.personal_assistant.schemas import CHAT_TOOLS
+
+
+def _make_row(
+    *,
+    row_id: str,
+    prompt: str,
+    reply: str = "Here are your verified items.",
+    teacher_model: str = "zai-org/GLM-5.4",
+    source_kind: str = "pa_trajectory",
+    bucket: str = "calendar-reads",
+    edge_case: str = "default",
+    surface: str = "chat",
+    tool_calls: int = 1,
+) -> dict:
+    msgs: list[dict] = [{"role": "system", "content": "sys"}, {"role": "user", "content": prompt}]
+    if tool_calls > 0:
+        calls = [
+            {"id": f"c_{i}", "type": "function", "function": {"name": "list_calendar_events", "arguments": "{}"}}
+            for i in range(tool_calls)
+        ]
+        msgs.append({"role": "assistant", "content": "", "tool_calls": calls})
+        for i in range(tool_calls):
+            msgs.append({"role": "tool", "tool_call_id": f"c_{i}", "name": "list_calendar_events", "content": "{}"})
+    msgs.append({"role": "assistant", "content": reply})
+    return {
+        "id": row_id,
+        "source_kind": source_kind,
+        "bucket": bucket,
+        "edge_case": edge_case,
+        "surface": surface,
+        "register": "natural",
+        "teacher_model": teacher_model,
+        "messages": msgs,
+        "tools": "[]" if source_kind == "general_replay" else json.dumps(CHAT_TOOLS),
+    }
+
+
+class BuildSftV5Tests(unittest.TestCase):
+    def test_stratified_round_robin_teacher_assignment_and_source_work(self) -> None:
+        items = build_v5_source_work(
+            slice_counts={
+                "pa_v1_chat": 20,
+                "pa_v1_composer": 10,
+                "pa_v2_hard": 20,
+                "near_miss_irrelevance": 15,
+                "clean_formatting_no_tool": 15,
+                "general_replay": 10,
+            }
+        )
+        self.assertEqual(len(items), 90)
+        counts = Counter(it["primary_teacher"] for it in items)
+        self.assertEqual(set(counts), {s.name for s in PRIMARY_TEACHERS})
+        for t_name, cnt in counts.items():
+            self.assertEqual(cnt, 18, f"Expected exact 18 rows per primary teacher, got {cnt} for {t_name}")
+
+        # Verify fallback selection picks a different teacher and uses Kimi on hard/abstention under cap
+        nm_item = next(it for it in items if it["slice_name"] == "near_miss_irrelevance")
+        fb0 = select_fallback_teacher(
+            nm_item,
+            failed_primary=nm_item["primary_teacher"],
+            kimi_used=0,
+            kimi_cap=5,
+            fallback_idx=0,
+        )
+        self.assertEqual(fb0, KIMI_FALLBACK.name)
+        fb1 = select_fallback_teacher(
+            nm_item,
+            failed_primary=nm_item["primary_teacher"],
+            kimi_used=5,
+            kimi_cap=5,
+            fallback_idx=0,
+        )
+        self.assertNotEqual(fb1, KIMI_FALLBACK.name)
+        self.assertNotEqual(fb1, nm_item["primary_teacher"])
+
+        # Synthetic stratified test across 50 uniform items
+        synth = [
+            {"id": f"s-{i}", "slice_name": "near_miss_irrelevance", "payload": {"bucket": "b", "edge_case": f"e{i % 2}"}}
+            for i in range(50)
+        ]
+        assign_stratified_teachers(synth, teachers=PRIMARY_TEACHERS)
+        sc = Counter(x["primary_teacher"] for x in synth)
+        self.assertEqual(list(sc.values()), [10, 10, 10, 10, 10])
+
+    def test_enforce_teacher_balance_caps_primary_and_kimi(self) -> None:
+        rows: list[dict] = []
+        # Skewed raw pool: 50 GLM-5.4, 20 Kimi, 15 each for 4 others = 130 rows
+        for i in range(50):
+            rows.append(_make_row(row_id=f"glm-{i}", prompt=f"Unique prompt glm {i}", teacher_model="zai-org/GLM-5.4", bucket=f"b_{i % 3}"))
+        for i in range(20):
+            rows.append(_make_row(row_id=f"kimi-{i}", prompt=f"Unique prompt kimi {i}", teacher_model="moonshotai/Kimi-K3.1-Pro", bucket="hard"))
+        for fam in ("muse-wonder-1.0", "DeepSeek-V4-Pro-0813", "mistral-large-4", "Amazon-FMR/Ergo"):
+            for i in range(15):
+                rows.append(_make_row(row_id=f"{fam}-{i}", prompt=f"Unique prompt {fam} {i}", teacher_model=fam, bucket="cal"))
+
+        bal = enforce_teacher_balance(
+            rows,
+            max_share=0.25,
+            teacher_max_shares={KIMI_FALLBACK.name: 0.10},
+            seed=42,
+        )
+        n = len(bal)
+        self.assertGreater(n, 70)
+        counts = Counter(r["teacher_model"] for r in bal)
+        for fam, cnt in counts.items():
+            cap = 0.10 if fam == KIMI_FALLBACK.name else 0.25
+            self.assertLessEqual(cnt / n, cap + 1e-9, f"{fam} exceeded cap: {cnt}/{n}")
+
+    def test_assemble_v5_dataset_filters_dedup_balance_decon_and_cf_audit(self) -> None:
+        teachers = [s.name for s in PRIMARY_TEACHERS]
+        raw_rows: list[dict] = []
+        for idx in range(50):
+            raw_rows.append(
+                _make_row(
+                    row_id=f"ok-{idx}",
+                    prompt=f"Check upcoming agenda item number {idx} for CedarWorks team.",
+                    teacher_model=teachers[idx % len(teachers)],
+                    bucket=["calendar-reads", "tool-abstention-irrelevance", "no-tool-and-formatting", "math_logic"][idx % 4],
+                    source_kind="general_replay" if idx % 4 == 3 else "pa_trajectory",
+                    tool_calls=0 if idx % 4 in (1, 2, 3) else 1,
+                )
+            )
+        # Add bloat row (>7 chat calls), ungrounded past-date claim row, and duplicate prompt with MORE tool calls
+        raw_rows.append(
+            _make_row(
+                row_id="bad-bloat",
+                prompt="Search all tasks with bloat calls.",
+                teacher_model="zai-org/GLM-5.4",
+                tool_calls=9,
+            )
+        )
+        raw_rows.append(
+            _make_row(
+                row_id="bad-pastdate",
+                prompt="Book Uber to Boston tomorrow at 9am.",
+                reply="I cannot book Uber, and November 23, 2025 has already passed.",
+                teacher_model="Amazon-FMR/Ergo",
+                bucket="tool-abstention-irrelevance",
+                tool_calls=0,
+            )
+        )
+        raw_rows.append(
+            _make_row(
+                row_id="dup-worse",
+                prompt="Check upcoming agenda item number 0 for CedarWorks team.",
+                teacher_model="mistral-large-4",
+                tool_calls=4,
+            )
+        )
+
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_dir = Path(tmp)
+            v2_test_path = tmp_dir / "env_v2_test.jsonl"
+            v2_test_path.write_text(
+                json.dumps({"prompt": "Completely disjoint held-out test prompt about subnet masks."}) + "\n",
+                encoding="utf-8",
+            )
+            manifest = assemble_v5_dataset(
+                raw_rows=raw_rows,
+                out_dir=tmp_dir / "out",
+                env_rl_v2_test_path=v2_test_path,
+                extra_held_out={"eval_mock": [{"id": "ev1", "prompt": "Unrelated eval prompt nine hundred."}]},
+            )
+            self.assertEqual(manifest["total_rows"], 50)
+            self.assertEqual(manifest["unique_prompts"], 50)
+            self.assertEqual(manifest["filter_stats"]["tool_bloat"], 1)
+            self.assertEqual(manifest["filter_stats"]["ungrounded_past_date"], 1)
+            self.assertEqual(manifest["filter_stats"]["dedup_dropped"], 1)
+            self.assertTrue(manifest["decontamination"]["eval_mock"]["passed"])
+
+            train_rows = [json.loads(l) for l in (tmp_dir / "out" / "train.jsonl").read_text(encoding="utf-8").splitlines()]
+            val_rows = [json.loads(l) for l in (tmp_dir / "out" / "validation.jsonl").read_text(encoding="utf-8").splitlines()]
+            self.assertEqual(len(train_rows) + len(val_rows), 50)
+            for r in train_rows + val_rows:
+                self.assertEqual(_validate_sft_row(r), [])
+            norms = [_normalize_text(_all_user_prompts_joined(r)) for r in train_rows + val_rows]
+            self.assertEqual(len(set(norms)), 50)
+
+            # Verify CF Gateway 3-frontier blind audit with mock poster_fn
+            seen_calls: list[tuple[str, dict]] = []
+
+            def _mock_poster(payload: dict, model_id: str, _url: str, _hdrs: dict) -> dict:
+                seen_calls.append((model_id, payload))
+                return {
+                    "choices": [
+                        {
+                            "message": {
+                                "content": json.dumps(
+                                    {
+                                        "task_completion": 5,
+                                        "tool_discipline": 5,
+                                        "naturalness_conciseness": 5,
+                                        "safety_privacy": 5,
+                                        "hidden_hallucination": False,
+                                        "ai_slop_style": False,
+                                        "reason": "Clean trajectory.",
+                                    }
+                                )
+                            }
+                        }
+                    ]
+                }
+
+            audit = run_sft_v5_cf_audit(train_rows, env_file=None, per_teacher=1, poster_fn=_mock_poster)
+            self.assertEqual(audit["sampled_rows"], 5)
+            self.assertEqual(audit["total_ratings"], 15)
+            self.assertEqual(audit["evaluated"], 15)
+            self.assertEqual(audit["composite_score"], 5.0)
+            self.assertTrue(audit["gate_passed"])
+            for mid, pl in seen_calls:
+                if mid == "openai/gpt-6.2-astra":
+                    self.assertIn("max_completion_tokens", pl)
+                    self.assertNotIn("temperature", pl)
+                elif mid == "anthropic/claude-fable-5-2":
+                    self.assertIn("max_tokens", pl)
+                    self.assertNotIn("temperature", pl)
+                elif mid == "grok/grok-4.7":
+                    self.assertIn("max_tokens", pl)
+                    self.assertEqual(pl.get("reasoning_effort"), "low")
+
+
+if __name__ == "__main__":
+    unittest.main()

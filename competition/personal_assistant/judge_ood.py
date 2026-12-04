@@ -17,8 +17,12 @@ from competition.personal_assistant.collect_sft import (
     _RequestPacer,
     _accumulate_usage,
     _coerce_message_content,
+    _format_chat_payload,
+    _model_drops_temperature,
+    _model_uses_max_completion_tokens,
     _post_chat_completions,
     resolve_api_key,
+    resolve_cf_gateway_config,
 )
 from competition.personal_assistant.eval_api_model import (
     DEFAULT_MISTRAL_BASE_URL,
@@ -135,6 +139,8 @@ def judge_pair(
     api_key: str,
     model_id: str,
     reasoning_effort: str | None = "low",
+    extra_headers: dict[str, str] | None = None,
+    use_max_completion_tokens: bool = False,
     pacer: _RequestPacer | None = None,
     client_fn: Callable[[dict[str, Any]], dict[str, Any]] | None = None,
 ) -> tuple[dict[str, Any], dict[str, int]]:
@@ -166,14 +172,19 @@ def judge_pair(
         f"=== RESPONSE 2 ===\n{t2}"
     )
 
-    payload: dict[str, Any] = {
-        "model": model_id,
-        "messages": [{"role": "system", "content": sys_msg}, {"role": "user", "content": user_msg}],
-        "temperature": 0.0,
-        "max_tokens": 2048,
-    }
-    if reasoning_effort:
-        payload["reasoning_effort"] = reasoning_effort
+    auto_mct = use_max_completion_tokens or _model_uses_max_completion_tokens(model_id)
+    drop_temp = _model_drops_temperature(model_id)
+    payload = _format_chat_payload(
+        {
+            "model": model_id,
+            "messages": [{"role": "system", "content": sys_msg}, {"role": "user", "content": user_msg}],
+            "temperature": 0.0,
+            "max_tokens": 2048,
+            **({"reasoning_effort": reasoning_effort} if reasoning_effort else {}),
+        },
+        use_max_completion_tokens=auto_mct,
+        drop_temperature=drop_temp,
+    )
     usage = empty_usage()
     last_exc: Exception | None = None
     parsed: dict[str, Any] | None = None
@@ -181,7 +192,14 @@ def judge_pair(
         resp = (
             client_fn(payload)
             if client_fn is not None
-            else _post_chat_completions(base_url=base_url, api_key=api_key, payload=payload, pacer=pacer)
+            else _post_chat_completions(
+                base_url=base_url,
+                api_key=api_key,
+                payload=payload,
+                pacer=pacer,
+                extra_headers=extra_headers,
+                use_max_completion_tokens=auto_mct,
+            )
         )
         _accumulate_usage(usage, resp.get("usage"))
         raw = _coerce_message_content(resp["choices"][0]["message"].get("content"))
@@ -191,16 +209,20 @@ def judge_pair(
         except Exception as exc:
             last_exc = exc
             if attempt == 0:
-                payload = {
-                    **payload,
-                    "messages": [
-                        {"role": "system", "content": sys_msg},
-                        {
-                            "role": "user",
-                            "content": f"{user_msg}\n\nRespond ONLY with a single valid strict JSON object (no markdown, no commentary).",
-                        },
-                    ],
-                }
+                payload = _format_chat_payload(
+                    {
+                        **payload,
+                        "messages": [
+                            {"role": "system", "content": sys_msg},
+                            {
+                                "role": "user",
+                                "content": f"{user_msg}\n\nRespond ONLY with a single valid strict JSON object (no markdown, no commentary).",
+                            },
+                        ],
+                    },
+                    use_max_completion_tokens=auto_mct,
+                    drop_temperature=drop_temp,
+                )
     if parsed is None:
         raise ValueError(f"Judge failed after retry: {last_exc}")
 
@@ -238,6 +260,8 @@ def run_blind_judge(
     api_key: str,
     model_id: str,
     reasoning_effort: str | None = "low",
+    extra_headers: dict[str, str] | None = None,
+    use_max_completion_tokens: bool = False,
     rpm: float = 0.0,
     seed: int = 42,
     concurrency: int = 6,
@@ -285,6 +309,8 @@ def run_blind_judge(
                     api_key=api_key,
                     model_id=model_id,
                     reasoning_effort=reasoning_effort,
+                    extra_headers=extra_headers,
+                    use_max_completion_tokens=use_max_completion_tokens,
                     pacer=pacer,
                     client_fn=client_fn,
                 )
@@ -339,7 +365,17 @@ def main() -> None:
     ap.add_argument(
         "--reasoning-effort",
         default="low",
-        help="Optional reasoning_effort sent in judge payloads (pass empty string '' to omit).",
+        help="Optional reasoning_effort sent in judge payloads (pass 'none' or '' to omit).",
+    )
+    ap.add_argument(
+        "--cf-gateway",
+        action="store_true",
+        help="Route requests through Cloudflare AI Gateway using CF_AI_GATEWAY_* and CF_AIG_TOKEN.",
+    )
+    ap.add_argument(
+        "--use-max-completion-tokens",
+        action="store_true",
+        help="Send max_completion_tokens instead of max_tokens (auto-enabled for openai/gpt-5*, openai/gpt-6*, and openai/o*).",
     )
     ap.add_argument("--max-pairs", type=int, default=40)
     ap.add_argument("--seed", type=int, default=42)
@@ -349,7 +385,16 @@ def main() -> None:
     ap.add_argument("--out", required=True)
     args = ap.parse_args()
 
-    api_key = resolve_api_key(args.api_key_env, Path(args.env_file))
+    env_path = Path(args.env_file) if args.env_file else None
+    extra_headers: dict[str, str] | None = None
+    if args.cf_gateway:
+        base_url, extra_headers = resolve_cf_gateway_config(env_path)
+        api_key = ""
+    else:
+        base_url = args.base_url
+        api_key = resolve_api_key(args.api_key_env, env_path)
+    reasoning_effort = None if str(args.reasoning_effort).strip().lower() in ("", "none") else args.reasoning_effort
+    use_mct = bool(args.use_max_completion_tokens or _model_uses_max_completion_tokens(args.model))
     rows_a = _load_trajectories(Path(args.traj_a))
     rows_b = _load_trajectories(Path(args.traj_b))
     pairs = select_stratified_pairs(rows_a, rows_b, max_pairs=args.max_pairs)
@@ -357,10 +402,12 @@ def main() -> None:
         pairs,
         label_a=args.label_a,
         label_b=args.label_b,
-        base_url=args.base_url,
+        base_url=base_url,
         api_key=api_key,
         model_id=args.model,
-        reasoning_effort=args.reasoning_effort or None,
+        reasoning_effort=reasoning_effort,
+        extra_headers=extra_headers,
+        use_max_completion_tokens=use_mct,
         rpm=args.rpm,
         seed=args.seed,
         concurrency=args.concurrency,

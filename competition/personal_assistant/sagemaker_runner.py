@@ -206,7 +206,7 @@ def _build_halo_vllm_serve_cmd(
             "processed_logprobs",
         ]
     )
-    if "--moe-backend" not in out:
+    if profile in ("gemma4", "nemotron_h", "gpt_oss", "muse_glimmer") and "--moe-backend" not in out:
         out.extend(["--moe-backend", "triton"])
     return out
 
@@ -351,11 +351,16 @@ def execute_task(
                 port=8000,
             )
             vllm_log_path = scratch / "halo-vllm-serve.log"
+            # Run halo-vllm-serve outside repo root with PYTHONSAFEPATH=1 so /opt/nccl_compat shadows repo halo/.
+            vllm_workdir = scratch / "vllm-cwd"
+            vllm_workdir.mkdir(parents=True, exist_ok=True)
             vllm_env = dict(env)
             vllm_env["CUDA_VISIBLE_DEVICES"] = vllm_gpus
             vllm_env["PYTHONPATH"] = "/opt/vllm_patches:/opt/nccl_compat"
+            vllm_env["PYTHONSAFEPATH"] = "1"
             vllm_env["NCCL_IB_DISABLE"] = "1"
             vllm_env["NCCL_SOCKET_IFNAME"] = "^docker,veth"
+            vllm_env["VLLM_ENFORCE_STRICT_TOOL_CALLING"] = "0"
 
             out_dir = scratch / "out"
             log_file = vllm_log_path.open("w", encoding="utf-8")
@@ -363,7 +368,7 @@ def execute_task(
             t_srv = time.monotonic()
             proc = subprocess.Popen(
                 vllm_cmd,
-                cwd=str(root),
+                cwd=str(vllm_workdir),
                 env=vllm_env,
                 stdout=log_file,
                 stderr=subprocess.STDOUT,

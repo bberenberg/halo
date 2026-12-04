@@ -16,6 +16,7 @@ from competition.personal_assistant.collect_sft import (
     DEFAULT_BASETEN_BASE_URL,
     _RequestPacer,
     _accumulate_usage,
+    _coerce_message_content,
     _post_chat_completions,
     resolve_api_key,
     strip_think_blocks,
@@ -254,7 +255,7 @@ def generate_firecrawl_qa_item(
             else _post_chat_completions(base_url=base_url, api_key=api_key, payload=payload, pacer=pacer)
         )
         _accumulate_usage(usage, resp.get("usage"))
-        raw = str(resp["choices"][0]["message"].get("content") or "")
+        raw = _coerce_message_content(resp["choices"][0]["message"].get("content"))
         cleaned = strip_think_blocks(raw)
         if _STRAY_THINK_RE.search(cleaned):
             return {"accepted": False, "id": row_id, "failures": ["unclosed_think_tag"], "usage": usage}
@@ -501,7 +502,7 @@ def run_general_replay_item(
                 else _post_chat_completions(base_url=base_url, api_key=api_key, payload=payload, pacer=pacer)
             )
             _accumulate_usage(usage, resp.get("usage"))
-            raw = str(resp["choices"][0]["message"].get("content") or "")
+            raw = _coerce_message_content(resp["choices"][0]["message"].get("content"))
             cleaned = strip_think_blocks(raw)
             if _STRAY_THINK_RE.search(cleaned):
                 return {"accepted": False, "id": spec["id"], "failures": ["unclosed_think_tag"], "usage": usage}

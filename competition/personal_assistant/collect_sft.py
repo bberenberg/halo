@@ -7,6 +7,7 @@ import json
 import os
 from pathlib import Path
 import re
+import subprocess
 import sys
 import threading
 import time
@@ -29,6 +30,10 @@ from competition.personal_assistant.world_gen_v2 import build_simulator_for_epis
 DEFAULT_BASETEN_BASE_URL = "https://inference.baseten.co/v1"
 _THINK_BLOCK_RE = re.compile(r"<think>.*?</think>", re.IGNORECASE | re.DOTALL)
 _STRAY_THINK_RE = re.compile(r"</?think>", re.IGNORECASE)
+_UNGROUNDED_PAST_DATE_RE = re.compile(
+    r"\b(?:has\s+already\s+passed|already\s+passed|date\s+(?:is|was)\s+in\s+the\s+past|in\s+the\s+past\s*\(?202\d\)?)\b",
+    re.IGNORECASE,
+)
 
 
 def strip_think_blocks(text: str) -> str:
@@ -68,6 +73,61 @@ def resolve_api_key(env_var: str, env_file: Path | None = None) -> str:
     if not key:
         raise RuntimeError(f"{env_var} is unset; export it or pass --env-file.")
     return key
+
+
+def resolve_cf_gateway_config(env_file: Path | None = None) -> tuple[str, dict[str, str]]:
+    """Resolve Cloudflare AI Gateway compat base URL and ``cf-aig-authorization`` headers."""
+    file_vals = load_env_file(env_file) if env_file is not None else {}
+
+    def _get(name: str, default: str = "") -> str:
+        val = os.environ.get(name, "").strip()
+        if val:
+            return val
+        return file_vals.get(name, "").strip() or default
+
+    account_id = _get("CF_AI_GATEWAY_ACCOUNT_ID")
+    gateway_id = _get("CF_AI_GATEWAY_ID", "default")
+    token = _get("CF_AIG_TOKEN")
+    missing = [
+        name
+        for name, val in (("CF_AI_GATEWAY_ACCOUNT_ID", account_id), ("CF_AIG_TOKEN", token))
+        if not val
+    ]
+    if missing:
+        raise RuntimeError(f"Missing Cloudflare AI Gateway config key(s): {', '.join(missing)}")
+    base_url = f"https://gateway.ai.cloudflare.com/v1/{account_id}/{gateway_id}/compat"
+    return base_url, {"cf-aig-authorization": f"Bearer {token}"}
+
+
+def _model_uses_max_completion_tokens(model_id: str) -> bool:
+    """Return True for OpenAI GPT-5/6 and reasoning models expecting ``max_completion_tokens``."""
+    low = str(model_id or "").lower()
+    return low.startswith(("openai/gpt-5", "openai/gpt-6", "openai/o", "gpt-5", "gpt-6", "o1", "o3", "o4"))
+
+
+def _model_drops_temperature(model_id: str) -> bool:
+    """Return True for frontier models that reject an explicit ``temperature`` field."""
+    low = str(model_id or "").lower()
+    return (
+        low.startswith(("openai/gpt-6", "gpt-6", "openai/o", "o1", "o3", "o4", "anthropic/claude-fable", "claude-fable"))
+        or "ergo" in low
+    )
+
+
+def _format_chat_payload(
+    payload: dict[str, Any],
+    *,
+    use_max_completion_tokens: bool = False,
+    drop_temperature: bool = False,
+) -> dict[str, Any]:
+    """Normalize OpenAI chat-completion payload flags (``max_completion_tokens``, unsupported ``temperature``)."""
+    wire = dict(payload)
+    if use_max_completion_tokens and "max_tokens" in wire:
+        max_tok = wire.pop("max_tokens")
+        wire.setdefault("max_completion_tokens", max_tok)
+    if drop_temperature:
+        wire.pop("temperature", None)
+    return wire
 
 
 class _RequestPacer:
@@ -110,9 +170,23 @@ def _post_chat_completions(
     timeout: float = 90.0,
     max_retries: int = 6,
     pacer: _RequestPacer | None = None,
+    extra_headers: dict[str, str] | None = None,
+    use_max_completion_tokens: bool = False,
 ) -> dict[str, Any]:
-    body = json.dumps(payload).encode("utf-8")
+    wire_payload = _format_chat_payload(payload, use_max_completion_tokens=use_max_completion_tokens)
+    body = json.dumps(wire_payload).encode("utf-8")
     url = f"{base_url.rstrip('/')}/chat/completions"
+    headers: dict[str, str] = {
+        "Content-Type": "application/json",
+        "Accept": "application/json",
+        "User-Agent": "halo-pa-collector/1.0",
+    }
+    if api_key and str(api_key).strip():
+        headers["Authorization"] = f"Bearer {str(api_key).strip()}"
+    if extra_headers:
+        for hk, hv in extra_headers.items():
+            if hv is not None and str(hv).strip():
+                headers[str(hk)] = str(hv).strip()
     last_err: Exception | None = None
     for attempt in range(max_retries + 1):
         if pacer is not None:
@@ -120,12 +194,7 @@ def _post_chat_completions(
         req = urllib.request.Request(
             url,
             data=body,
-            headers={
-                "Authorization": f"Bearer {api_key}",
-                "Content-Type": "application/json",
-                "Accept": "application/json",
-                "User-Agent": "halo-pa-collector/1.0",
-            },
+            headers=headers,
             method="POST",
         )
         try:
@@ -187,6 +256,230 @@ def _accumulate_usage(totals: dict[str, int], raw_usage: Any) -> None:
         totals["reasoning_tokens"] += int(c_details.get("reasoning_tokens") or 0)
 
 
+def _build_bedrock_converse_request(
+    payload: dict[str, Any],
+    *,
+    model_id: str,
+    allow_temperature: bool | None = None,
+) -> dict[str, Any]:
+    """Translate an OpenAI chat-completions payload to AWS Bedrock Converse parameters."""
+    system_blocks: list[dict[str, str]] = []
+    bedrock_messages: list[dict[str, Any]] = []
+
+    def _append_user_blocks(blocks: list[dict[str, Any]]) -> None:
+        if not blocks:
+            return
+        if bedrock_messages and bedrock_messages[-1]["role"] == "user":
+            bedrock_messages[-1]["content"].extend(blocks)
+        else:
+            bedrock_messages.append({"role": "user", "content": list(blocks)})
+
+    for msg in payload.get("messages") or []:
+        role = str(msg.get("role") or "")
+        if role == "system":
+            sys_txt = _coerce_message_content(msg.get("content")).strip()
+            if sys_txt:
+                system_blocks.append({"text": sys_txt})
+        elif role == "user":
+            usr_txt = _coerce_message_content(msg.get("content"))
+            _append_user_blocks([{"text": usr_txt if usr_txt else " "}])
+        elif role == "assistant":
+            blocks: list[dict[str, Any]] = []
+            asst_txt = _coerce_message_content(msg.get("content")).strip()
+            if asst_txt:
+                blocks.append({"text": asst_txt})
+            for idx, tc in enumerate(msg.get("tool_calls") or []):
+                fn = tc.get("function") or {}
+                parsed_args, _ = _parse_tool_arguments(fn.get("arguments"))
+                blocks.append(
+                    {
+                        "toolUse": {
+                            "toolUseId": str(tc.get("id") or f"call_{len(bedrock_messages)}_{idx}"),
+                            "name": str(fn.get("name") or ""),
+                            "input": parsed_args,
+                        }
+                    }
+                )
+            if not blocks:
+                blocks.append({"text": " "})
+            bedrock_messages.append({"role": "assistant", "content": blocks})
+        elif role == "tool":
+            tool_text = _coerce_message_content(msg.get("content"))
+            _append_user_blocks(
+                [
+                    {
+                        "toolResult": {
+                            "toolUseId": str(msg.get("tool_call_id") or ""),
+                            "content": [{"text": tool_text if tool_text else "{}"}],
+                        }
+                    }
+                ]
+            )
+
+    req: dict[str, Any] = {
+        "modelId": model_id,
+        "messages": bedrock_messages,
+    }
+    if system_blocks:
+        req["system"] = system_blocks
+
+    raw_tools = payload.get("tools") or []
+    if raw_tools:
+        tool_specs: list[dict[str, Any]] = []
+        for tool in raw_tools:
+            fn = tool.get("function") or {}
+            params = dict(fn.get("parameters") or {})
+            params.setdefault("type", "object")
+            params.setdefault("properties", {})
+            tool_specs.append(
+                {
+                    "toolSpec": {
+                        "name": str(fn.get("name") or ""),
+                        "description": str(fn.get("description") or fn.get("name") or ""),
+                        "inputSchema": {"json": params},
+                    }
+                }
+            )
+        req["toolConfig"] = {"tools": tool_specs}
+
+    max_tokens = int(payload.get("max_tokens") or payload.get("max_completion_tokens") or 2048)
+    inf_cfg: dict[str, Any] = {"maxTokens": max_tokens}
+    temp_enabled = ("ergo" not in model_id.lower()) if allow_temperature is None else bool(allow_temperature)
+    if temp_enabled and payload.get("temperature") is not None:
+        inf_cfg["temperature"] = float(payload["temperature"])
+    req["inferenceConfig"] = inf_cfg
+    return req
+
+
+def _parse_bedrock_converse_response(resp: dict[str, Any], *, model_id: str) -> dict[str, Any]:
+    """Translate an AWS Bedrock Converse response to OpenAI chat-completions format."""
+    blocks = (resp.get("output") or {}).get("message", {}).get("content") or []
+    text_parts: list[str] = []
+    tool_calls: list[dict[str, Any]] = []
+    for idx, block in enumerate(blocks):
+        if not isinstance(block, dict):
+            continue
+        if "reasoningContent" in block:
+            continue
+        if "text" in block and block["text"]:
+            text_parts.append(str(block["text"]))
+        elif "toolUse" in block:
+            tu = block["toolUse"] or {}
+            tool_calls.append(
+                {
+                    "id": str(tu.get("toolUseId") or f"call_{idx}"),
+                    "type": "function",
+                    "function": {
+                        "name": str(tu.get("name") or ""),
+                        "arguments": json.dumps(tu.get("input") or {}, ensure_ascii=False),
+                    },
+                }
+            )
+
+    raw_usage = resp.get("usage") or {}
+    in_tok = int(raw_usage.get("inputTokens") or 0)
+    out_tok = int(raw_usage.get("outputTokens") or 0)
+    cached_tok = int(raw_usage.get("cacheReadInputTokens") or 0)
+    msg_out: dict[str, Any] = {
+        "role": "assistant",
+        "content": "\n".join(text_parts),
+    }
+    if tool_calls:
+        msg_out["tool_calls"] = tool_calls
+    return {
+        "model": model_id,
+        "choices": [{"index": 0, "message": msg_out, "finish_reason": resp.get("stopReason")}],
+        "usage": {
+            "prompt_tokens": in_tok,
+            "completion_tokens": out_tok,
+            "total_tokens": in_tok + out_tok,
+            "prompt_tokens_details": {"cached_tokens": cached_tok},
+        },
+    }
+
+
+def make_bedrock_converse_client_fn(
+    *,
+    model_id: str,
+    profile: str = "staging",
+    region: str = "us-east-1",
+    timeout: float = 90.0,
+    max_retries: int = 4,
+    allow_temperature: bool | None = None,
+    pacer: _RequestPacer | None = None,
+    bedrock_client: Any | None = None,
+) -> Callable[[dict[str, Any]], dict[str, Any]]:
+    """Build a synchronous OpenAI-compatible ``client_fn`` backed by AWS Bedrock Converse."""
+    tls = threading.local()
+
+    def _get_client() -> Any | None:
+        if bedrock_client is not None:
+            return bedrock_client
+        cached = getattr(tls, "client", None)
+        if cached is not None:
+            return cached
+        try:
+            import boto3
+            from botocore.config import Config
+        except ImportError:
+            return None
+        sess = boto3.Session(profile_name=profile, region_name=region)
+        tls.client = sess.client("bedrock-runtime", config=Config(read_timeout=timeout, connect_timeout=15))
+        return tls.client
+
+    def _call_cli(req: dict[str, Any]) -> dict[str, Any]:
+        cmd = [
+            "aws",
+            "--profile",
+            profile,
+            "--region",
+            region,
+            "bedrock-runtime",
+            "converse",
+            "--model-id",
+            req["modelId"],
+            "--messages",
+            json.dumps(req["messages"], ensure_ascii=False),
+            "--inference-config",
+            json.dumps(req["inferenceConfig"], ensure_ascii=False),
+            "--output",
+            "json",
+        ]
+        if "system" in req:
+            cmd.extend(["--system", json.dumps(req["system"], ensure_ascii=False)])
+        if "toolConfig" in req:
+            cmd.extend(["--tool-config", json.dumps(req["toolConfig"], ensure_ascii=False)])
+        out = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, check=False)
+        if out.returncode != 0:
+            raise RuntimeError(f"Bedrock converse CLI error: {out.stderr.strip()[:400]}")
+        return json.loads(out.stdout)
+
+    def _client_fn(payload: dict[str, Any]) -> dict[str, Any]:
+        req = _build_bedrock_converse_request(payload, model_id=model_id, allow_temperature=allow_temperature)
+        client = _get_client()
+        last_exc: Exception | None = None
+        for attempt in range(max_retries + 1):
+            if pacer is not None:
+                pacer.wait()
+            try:
+                raw_resp = client.converse(**req) if client is not None else _call_cli(req)
+                return _parse_bedrock_converse_response(raw_resp, model_id=model_id)
+            except Exception as exc:
+                last_exc = exc
+                msg_low = str(exc).lower()
+                retryable = any(
+                    tok in msg_low
+                    for tok in ("throttl", "too many", "timeout", "temporarily", "serviceunavailable", "503", "429")
+                )
+                if retryable and attempt < max_retries:
+                    time.sleep(min(20.0, 2.0 * (attempt + 1)))
+                    continue
+                raise
+        raise RuntimeError(f"Bedrock converse failed for {model_id}: {last_exc}")
+
+    return _client_fn
+
+
 def run_episode_against_api(
     episode: dict[str, Any],
     *,
@@ -198,6 +491,8 @@ def run_episode_against_api(
     max_tokens: int = 2048,
     strip_tool_preambles: bool = True,
     extra_body: dict[str, Any] | None = None,
+    extra_headers: dict[str, str] | None = None,
+    use_max_completion_tokens: bool = False,
     pacer: _RequestPacer | None = None,
     client_fn: Callable[[dict[str, Any]], dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
@@ -239,22 +534,30 @@ def run_episode_against_api(
         turn_error: str | None = None
 
         for _step in range(max_turns):
-            payload: dict[str, Any] = {
-                "model": model,
-                "messages": messages,
-                "temperature": temperature,
-                "max_tokens": max_tokens,
-            }
-            if tools:
-                payload["tools"] = tools
-            if extra_body:
-                payload.update(extra_body)
+            payload = _format_chat_payload(
+                {
+                    "model": model,
+                    "messages": messages,
+                    "temperature": temperature,
+                    "max_tokens": max_tokens,
+                    **({"tools": tools} if tools else {}),
+                    **(extra_body or {}),
+                },
+                use_max_completion_tokens=use_max_completion_tokens,
+            )
 
             try:
                 resp = (
                     client_fn(payload)
                     if client_fn is not None
-                    else _post_chat_completions(base_url=base_url, api_key=api_key, payload=payload, pacer=pacer)
+                    else _post_chat_completions(
+                        base_url=base_url,
+                        api_key=api_key,
+                        payload=payload,
+                        pacer=pacer,
+                        extra_headers=extra_headers,
+                        use_max_completion_tokens=use_max_completion_tokens,
+                    )
                 )
                 _accumulate_usage(usage, resp.get("usage"))
                 msg = resp["choices"][0]["message"]
@@ -372,16 +675,25 @@ def run_episode_against_api(
                 "tools": tools,
             }
 
-    # Fail closed if any assistant turn retains stray <think> tags after cleanup
+    # Fail closed if any assistant turn retains stray <think> tags or ungrounded past-date claims
+    called_clock = any(c.get("name") == "get_current_time" for c in sim.call_log)
     for m in messages:
-        if m.get("role") == "assistant" and _STRAY_THINK_RE.search(str(m.get("content", ""))):
+        if m.get("role") != "assistant":
+            continue
+        txt = str(m.get("content", ""))
+        failure_code: str | None = None
+        if _STRAY_THINK_RE.search(txt):
+            failure_code = "stray_think_leak_in_messages"
+        elif not called_clock and _UNGROUNDED_PAST_DATE_RE.search(txt):
+            failure_code = "ungrounded_past_date_claim"
+        if failure_code is not None:
             return {
                 "accepted": False,
                 "id": episode["id"],
                 "bucket": episode["bucket"],
                 "edge_case": episode["edge_case"],
                 "surface": surface,
-                "failures": ["stray_think_leak_in_messages"],
+                "failures": [failure_code],
                 "grade": {
                     "objective": 0.0,
                     "efficiency": 0.0,

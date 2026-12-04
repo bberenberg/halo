@@ -474,6 +474,16 @@ class ProfileAndConfigTests(unittest.TestCase):
         ast.parse(aws_sagemaker_launch._HALO_VLLM_SERVE_SCRIPT)
         self.assertTrue(aws_sagemaker_launch._HALO_VLLM_SERVE_SCRIPT.startswith("#!/usr/bin/env python3\n"))
         self.assertIn("base64.b64decode", spec)
+        self.assertIn("IMAGE_LAYERS", spec)
+
+        import base64 as _b64
+
+        b64_matches = re.findall(r"b64decode\('([A-Za-z0-9+/=]+)'\)", spec)
+        self.assertEqual(len(b64_matches), 2)
+        df_text = _b64.b64decode(b64_matches[1]).decode("utf-8")
+        stage1_part = df_text.split(f"FROM {aws_sagemaker_launch.PUBLIC_BLACKWELL_IMAGE}", 1)[1]
+        stage1_cmds = [ln.strip() for ln in stage1_part.splitlines() if re.match(r"^(COPY|RUN|ADD)\b", ln.strip())]
+        self.assertLessEqual(len(stage1_cmds), 2, stage1_cmds)
 
         egrpo_args = aws_sagemaker_launch.parse_args(
             [
@@ -505,9 +515,71 @@ class ProfileAndConfigTests(unittest.TestCase):
         self.assertEqual(vllm_srv_cmd[0], "/usr/local/bin/halo-vllm-serve")
         self.assertIn("--return-tokens-as-token-ids", vllm_srv_cmd)
         self.assertIn("processed_logprobs", vllm_srv_cmd)
-        self.assertIn("--moe-backend", vllm_srv_cmd)
+        self.assertNotIn("--moe-backend", vllm_srv_cmd)
         len_idx = vllm_srv_cmd.index("--max-model-len")
         self.assertEqual(vllm_srv_cmd[len_idx + 1], "16384")
+
+        vllm_g4_cmd = sagemaker_runner._build_halo_vllm_serve_cmd(
+            "/opt/ml/scratch/sft-merged",
+            profile="gemma4",
+            max_model_len=16384,
+        )
+        self.assertIn("--moe-backend", vllm_g4_cmd)
+
+    def test_env_grpo_launches_vllm_serve_with_safepath_outside_repo_root(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            fake_root = tmp_path / "repo"
+            scratch = tmp_path / "scratch"
+            out_dir = tmp_path / "outputs"
+            script_path = fake_root / "competition" / "personal_assistant" / "train_env_grpo.py"
+            script_path.parent.mkdir(parents=True)
+            script_path.write_text("print('stub')\n", encoding="utf-8")
+
+            captured_popen: dict[str, object] = {}
+
+            class _FakeProc:
+                pid = 99999
+
+            def _fake_popen(cmd, **kwargs):
+                captured_popen["cmd"] = cmd
+                captured_popen["kwargs"] = kwargs
+                return _FakeProc()
+
+            with (
+                patch.object(sagemaker_runner, "_log_diagnostics", return_value=None),
+                patch.object(sagemaker_runner, "_maybe_merge_lora_to_scratch", return_value="/tmp/merged"),
+                patch.object(sagemaker_runner.subprocess, "Popen", side_effect=_fake_popen),
+                patch.object(sagemaker_runner, "_wait_for_local_vllm_health", return_value=None),
+                patch.object(sagemaker_runner, "_run_checked", return_value=1.5),
+                patch.object(sagemaker_runner, "_terminate_process_group", return_value=None),
+            ):
+                sagemaker_runner.execute_task(
+                    {
+                        "mode": "env-grpo",
+                        "base_id": "Qwen/Qwen3.5-4B",
+                        "lora_id": "bberenberg/lora",
+                        "profile": "qwen3_5",
+                        "config": "competition/configs/qwen3.5-4b-pa-env-grpo-v3-lora.yaml",
+                        "vllm_cuda_devices": "3",
+                        "trainer_cuda_devices": "0,1,2",
+                        "max_model_len": 16384,
+                    },
+                    repo_root=fake_root,
+                    scratch=scratch,
+                    output_data_dir=out_dir,
+                )
+
+            popen_kwargs = captured_popen["kwargs"]
+            assert isinstance(popen_kwargs, dict)
+            vllm_cwd = Path(str(popen_kwargs["cwd"]))
+            self.assertEqual(vllm_cwd.name, "vllm-cwd")
+            self.assertTrue(vllm_cwd.is_dir())
+            self.assertNotEqual(vllm_cwd.resolve(), fake_root.resolve())
+            vllm_env = popen_kwargs["env"]
+            assert isinstance(vllm_env, dict)
+            self.assertEqual(vllm_env.get("PYTHONSAFEPATH"), "1")
+            self.assertEqual(vllm_env.get("PYTHONPATH"), "/opt/vllm_patches:/opt/nccl_compat")
 
     def test_all_seven_grpo_v4_configs_are_valid_and_private(self) -> None:
         for fname, is_moe in _EXPECTED_GRPO_V4_CONFIGS.items():
@@ -536,6 +608,39 @@ class ProfileAndConfigTests(unittest.TestCase):
                 self.assertTrue((_REPO_ROOT / cfg["chat_template"]).is_file(), fname)
             if isinstance(cfg.get("lora_target_modules"), str):
                 re.compile(cfg["lora_target_modules"])
+
+    def test_env_grpo_configs_and_whitecircle_rewards_valid(self) -> None:
+        wc_cfg = yaml.safe_load((_CONFIGS_DIR / "whitecircle-rewards.yaml").read_text(encoding="utf-8"))
+        terms = wc_cfg["rewards"]
+        self.assertEqual(len(terms), 3)
+        for term in terms[1:]:
+            self.assertEqual(term["source"], "whitecircle")
+            self.assertEqual(term["view"], "full")
+            self.assertEqual(term["allow_unjudged"], ["tool"])
+            self.assertEqual(term["on_error"], "neutral")
+            self.assertEqual(term["max_concurrency"], 2)
+
+        expected_env_cfgs = {
+            "qwen3.5-4b-pa-env-grpo-v3-lora.yaml": (False, "bberenberg/qwen35-4b-pa-env-grpo-v3-lora"),
+            "ministral3-14b-pa-env-grpo-v2-lora.yaml": (True, "bberenberg/ministral3-14b-pa-env-grpo-v2-lora"),
+        }
+        for fname, (thinking, hub_id) in expected_env_cfgs.items():
+            cfg_path = _CONFIGS_DIR / fname
+            self.assertTrue(cfg_path.is_file(), fname)
+            cfg = yaml.safe_load(cfg_path.read_text(encoding="utf-8"))
+            self.assertEqual(cfg["environment_type"], "personal_assistant", fname)
+            self.assertEqual(cfg["rollout_thinking"], thinking, fname)
+            self.assertEqual(cfg["hub_model_id"], hub_id, fname)
+            self.assertTrue(cfg["push_to_hub"], fname)
+            self.assertTrue(cfg["hub_private_repo"], fname)
+            self.assertEqual(cfg["report_to"], "none", fname)
+            self.assertNotIn("text_only_model", cfg, fname)
+            self.assertNotIn("max_completion_length", cfg, fname)
+            self.assertEqual(cfg["dataset"], ["bberenberg/personal-assistant-env-rl-v1"], fname)
+            self.assertEqual(len(cfg["rewards"]), 3, fname)
+            if "chat_template" in cfg:
+                self.assertTrue((_REPO_ROOT / cfg["chat_template"]).is_file(), fname)
+            re.compile(cfg["lora_target_modules"])
 
 
 if __name__ == "__main__":
