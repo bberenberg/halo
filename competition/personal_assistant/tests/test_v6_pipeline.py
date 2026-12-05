@@ -232,25 +232,77 @@ class V6PipelineTests(unittest.TestCase):
         self.assertEqual(nemotron["pad_token"], "<unk>")
         self.assertIs(nemotron["gradient_checkpointing_kwargs"]["use_reentrant"], True)
 
-        grpo_path = CONFIGS_DIR / "qwen3.5-4b-pa-offline-grpo-v6-lora.yaml"
-        self.assertTrue(grpo_path.is_file(), f"Missing {grpo_path}")
-        grpo = yaml.safe_load(grpo_path.read_text(encoding="utf-8"))
-        self.assertEqual(grpo["model_name_or_path"], "/tmp/sft-merged")
-        self.assertIs(grpo["text_only_model"], True)
-        self.assertEqual(grpo["attn_implementation"], "sdpa")
-        self.assertEqual(grpo["dataset"], ["bberenberg/personal-assistant-offline-grpo-qwen35-v6"])
-        self.assertEqual(grpo["per_device_train_batch_size"], 2)
-        self.assertEqual(grpo["per_device_eval_batch_size"], 2)
-        self.assertEqual(grpo["gradient_accumulation_steps"], 8)
-        self.assertEqual(grpo["learning_rate"], 1.0e-05)
-        self.assertEqual(grpo["kl_beta"], 0.04)
-        self.assertIs(grpo["hub_private_repo"], True)
-        self.assertIs(grpo["push_to_hub"], True)
-        self.assertNotIn(grpo["hub_model_id"], LOCKED_WAVE12_REPOS)
-        self.assertNotIn(grpo["hub_model_id"], v5_hubs)
-        v6_hubs.append(grpo["hub_model_id"])
+        grpo_v6_specs = {
+            "qwen3.5-4b-pa-offline-grpo-v6-lora.yaml": (
+                "bberenberg/personal-assistant-offline-grpo-qwen35-v6",
+                1.0e-05,
+                2,
+                8,
+            ),
+            "ministral3-14b-pa-offline-grpo-v6-lora.yaml": (
+                "bberenberg/personal-assistant-offline-grpo-ministral3-v6",
+                5.0e-06,
+                1,
+                16,
+            ),
+            "gemma4-26b-a4b-pa-offline-grpo-v6-lora.yaml": (
+                "bberenberg/personal-assistant-offline-grpo-gemma4-v6",
+                1.0e-05,
+                1,
+                16,
+            ),
+            "nemotron-3.5-lightning-pa-offline-grpo-v6-lora.yaml": (
+                "bberenberg/personal-assistant-offline-grpo-nemotron35-v6",
+                1.0e-05,
+                1,
+                16,
+            ),
+        }
+        loaded_grpo: dict[str, dict] = {}
+        for fname, (expected_ds, expected_lr, expected_bs, expected_ga) in grpo_v6_specs.items():
+            grpo_path = CONFIGS_DIR / fname
+            self.assertTrue(grpo_path.is_file(), f"Missing {grpo_path}")
+            grpo = yaml.safe_load(grpo_path.read_text(encoding="utf-8"))
+            loaded_grpo[fname] = grpo
+            self.assertEqual(grpo["model_name_or_path"], "/tmp/sft-merged")
+            self.assertEqual(grpo["attn_implementation"], "sdpa")
+            self.assertEqual(grpo["kl_beta"], 0.04)
+            self.assertEqual(grpo["dataset"], [expected_ds])
+            self.assertTrue(grpo["dataset"][0].endswith("-v6"))
+            self.assertEqual(grpo["per_device_train_batch_size"], expected_bs)
+            self.assertEqual(grpo["per_device_eval_batch_size"], expected_bs)
+            self.assertEqual(grpo["gradient_accumulation_steps"], expected_ga)
+            self.assertEqual(
+                grpo["per_device_train_batch_size"] * grpo["gradient_accumulation_steps"],
+                16,
+            )
+            self.assertEqual(grpo["learning_rate"], expected_lr)
+            self.assertIs(grpo["hub_private_repo"], True)
+            self.assertIs(grpo["push_to_hub"], True)
+            self.assertIs(grpo["save_only_model"], True)
+            hid = grpo["hub_model_id"]
+            self.assertNotIn(hid, LOCKED_WAVE12_REPOS)
+            self.assertNotIn(hid, v5_hubs)
+            v6_hubs.append(hid)
 
-        self.assertEqual(len(set(v6_hubs)), len(sft_v6_files) + 1)
+        qwen_g = loaded_grpo["qwen3.5-4b-pa-offline-grpo-v6-lora.yaml"]
+        self.assertIs(qwen_g["text_only_model"], True)
+
+        mistral_g = loaded_grpo["ministral3-14b-pa-offline-grpo-v6-lora.yaml"]
+        self.assertIs(mistral_g["use_liger_kernel"], False)
+
+        gemma_g = loaded_grpo["gemma4-26b-a4b-pa-offline-grpo-v6-lora.yaml"]
+        self.assertEqual(gemma_g["moe_balancing"], "none")
+        self.assertEqual(gemma_g["expert_parallel_size"], 1)
+        self.assertEqual(gemma_g["pad_token"], "<pad>")
+
+        nemotron_g = loaded_grpo["nemotron-3.5-lightning-pa-offline-grpo-v6-lora.yaml"]
+        self.assertEqual(nemotron_g["moe_balancing"], "none")
+        self.assertEqual(nemotron_g["expert_parallel_size"], 1)
+        self.assertEqual(nemotron_g["pad_token"], "<unk>")
+        self.assertIs(nemotron_g["gradient_checkpointing_kwargs"]["use_reentrant"], True)
+
+        self.assertEqual(len(set(v6_hubs)), len(sft_v6_files) + len(grpo_v6_specs))
 
 
 if __name__ == "__main__":
