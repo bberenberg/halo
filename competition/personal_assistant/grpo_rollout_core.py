@@ -453,6 +453,88 @@ def _extract_branched_post_tool_groups(
     return groups
 
 
+def _is_signal_group(group: dict[str, Any]) -> bool:
+    """Return True if a rollout group has non-efficiency contrast (fail, hygiene, forbidden-tool, or WC)."""
+    eps = group.get("eps") or ()
+    if any(not bool(ep.get("passed")) for ep in eps):
+        return True
+    non_eff_scores = {
+        round(
+            float(ep.get("det_obj", 0.0))
+            + float(ep.get("forb_pen", 0.0))
+            + float(ep.get("hyg_pen", 0.0))
+            + float(ep.get("wc_bonus", 0.0)),
+            4,
+        )
+        for ep in eps
+    }
+    return len(non_eff_scores) >= 2
+
+
+def filter_groups_by_contrast_quality(
+    groups: list[dict[str, Any]],
+    *,
+    max_pure_eff_fraction: float = 0.20,
+    min_total_groups: int = 60,
+    rng_seed: int = 202612,
+) -> tuple[list[dict[str, Any]], dict[str, int]]:
+    """Keep all signal groups and cap pure-efficiency all-pass groups with bucket-balanced round-robin."""
+    if not (0.0 <= max_pure_eff_fraction <= 1.0):
+        raise ValueError(f"max_pure_eff_fraction must be in [0.0, 1.0], got {max_pure_eff_fraction}")
+
+    signal_indices: list[int] = []
+    pure_eff_indices: list[int] = []
+    for idx, grp in enumerate(groups):
+        if _is_signal_group(grp):
+            signal_indices.append(idx)
+        else:
+            pure_eff_indices.append(idx)
+
+    if max_pure_eff_fraction >= 1.0:
+        keep_eff_indices = list(pure_eff_indices)
+    else:
+        ratio_cap = int(round(len(signal_indices) * max_pure_eff_fraction / (1.0 - max_pure_eff_fraction)))
+        floor_cap = max(0, min_total_groups - len(signal_indices))
+        keep_eff = min(len(pure_eff_indices), max(ratio_cap, floor_cap))
+        if keep_eff == len(pure_eff_indices):
+            keep_eff_indices = list(pure_eff_indices)
+        elif keep_eff <= 0:
+            keep_eff_indices = []
+        else:
+            rng = random.Random(rng_seed)
+            by_bucket: dict[str, list[int]] = {}
+            for idx in pure_eff_indices:
+                bkt = str(groups[idx].get("bucket") or "")
+                by_bucket.setdefault(bkt, []).append(idx)
+            buckets = sorted(by_bucket)
+            for bkt in buckets:
+                rng.shuffle(by_bucket[bkt])
+            keep_eff_indices = []
+            cursors = {bkt: 0 for bkt in buckets}
+            while len(keep_eff_indices) < keep_eff:
+                progressed = False
+                for bkt in buckets:
+                    pos = cursors[bkt]
+                    if pos < len(by_bucket[bkt]):
+                        keep_eff_indices.append(by_bucket[bkt][pos])
+                        cursors[bkt] = pos + 1
+                        progressed = True
+                        if len(keep_eff_indices) >= keep_eff:
+                            break
+                if not progressed:
+                    break
+
+    kept_set = set(signal_indices) | set(keep_eff_indices)
+    kept_groups = [groups[i] for i in range(len(groups)) if i in kept_set]
+    stats = {
+        "signal_groups": len(signal_indices),
+        "pure_eff_total": len(pure_eff_indices),
+        "pure_eff_kept": len(keep_eff_indices),
+        "pure_eff_dropped": len(pure_eff_indices) - len(keep_eff_indices),
+    }
+    return kept_groups, stats
+
+
 def _extract_turn_groups(rollouts_by_prompt: dict[int, list[dict[str, Any]]]) -> list[dict[str, Any]]:
     """Build single-assistant-turn Offline GRPO decision groups with non-zero reward contrast."""
     groups: list[dict[str, Any]] = []
@@ -803,6 +885,7 @@ def collect_grpo_rollouts_core(
     report_path: Path | None = None,
     branch_post_tool: bool = True,
     max_branch_prompts: int = 300,
+    max_pure_eff_fraction: float = 0.20,
     hf_token: str | None = None,
     wc_api_key: str | None = None,
     validation_chat_template: str | None = None,
@@ -999,10 +1082,20 @@ def collect_grpo_rollouts_core(
     bucket_counts: Counter[str] = Counter()
     all_rewards: list[float] = []
 
+    contrastive_groups: list[dict[str, Any]] = []
     for g in candidate_groups:
         rewards = [round(ep["base_reward"] + ep["wc_bonus"], 6) for ep in g["eps"]]
         if len(rewards) < 2 or (max(rewards) - min(rewards)) <= 1e-4:
             continue
+        contrastive_groups.append(g)
+
+    filtered_groups, contrast_stats = filter_groups_by_contrast_quality(
+        contrastive_groups,
+        max_pure_eff_fraction=max_pure_eff_fraction,
+    )
+
+    for g in filtered_groups:
+        rewards = [round(ep["base_reward"] + ep["wc_bonus"], 6) for ep in g["eps"]]
         row = {
             "prompt": g["prompt"],
             "completions": [[cand] for cand in g["cands"]],
@@ -1099,6 +1192,7 @@ def collect_grpo_rollouts_core(
         "train_groups": len(train_rows),
         "test_groups": len(test_rows),
         "total_groups": len(final_records),
+        "contrast_filter": contrast_stats,
         "total_completions": sum(len(r["completions"]) for r in train_rows + test_rows),
         "token_lengths": token_lengths,
         "turn_kind_counts": dict(sorted(turn_kind_counts.items())),
@@ -1153,6 +1247,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     p.add_argument("--vllm-startup-timeout-s", type=float, default=480.0)
     p.add_argument("--tensor-parallel-size", type=int, default=1)
     p.add_argument("--max-branch-prompts", type=int, default=300)
+    p.add_argument("--max-pure-eff-fraction", type=float, default=0.20)
     p.add_argument("--validation-chat-template", default="")
     group = p.add_mutually_exclusive_group()
     group.add_argument("--branch-post-tool", dest="branch_post_tool", action="store_true", default=True)
@@ -1187,6 +1282,7 @@ def main(argv: list[str] | None = None) -> None:
         backup_dir=None,
         branch_post_tool=args.branch_post_tool,
         max_branch_prompts=args.max_branch_prompts,
+        max_pure_eff_fraction=args.max_pure_eff_fraction,
         hf_token=hf_token,
         wc_api_key=wc_api_key,
         validation_chat_template=args.validation_chat_template or None,
