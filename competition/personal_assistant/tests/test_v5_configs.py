@@ -35,6 +35,13 @@ ENV_GRPO_V5_FILES = (
     "ministral3-14b-pa-env-grpo-v5-lora.yaml",
 )
 
+OFFLINE_GRPO_V5_FILES = (
+    "qwen3.5-4b-pa-offline-grpo-v5-lora.yaml",
+    "ministral3-14b-pa-offline-grpo-v5-lora.yaml",
+    "gemma4-26b-a4b-pa-offline-grpo-v5-lora.yaml",
+    "nemotron-3.5-lightning-pa-offline-grpo-v5-lora.yaml",
+)
+
 
 class V5ConfigTests(unittest.TestCase):
     def _load(self, name: str) -> dict:
@@ -93,6 +100,40 @@ class V5ConfigTests(unittest.TestCase):
 
         self.assertEqual(len(set(hub_ids)), len(ENV_GRPO_V5_FILES))
         self.assertIs(loaded["ministral3-14b-pa-env-grpo-v5-lora.yaml"]["use_liger_kernel"], False)
+
+    def test_offline_grpo_v5_configs_and_guards(self) -> None:
+        hub_ids: list[str] = []
+        loaded: dict[str, dict] = {}
+        for fname in OFFLINE_GRPO_V5_FILES:
+            cfg = self._load(fname)
+            loaded[fname] = cfg
+            self.assertEqual(cfg["model_name_or_path"], "/tmp/sft-merged")
+            self.assertEqual(cfg["attn_implementation"], "sdpa")
+            self.assertEqual(cfg["kl_beta"], 0.04)
+            self.assertIs(cfg["hub_private_repo"], True)
+            self.assertIs(cfg["push_to_hub"], True)
+            self.assertIs(cfg["save_only_model"], True)
+            self.assertIsInstance(cfg["dataset"], list)
+            self.assertEqual(len(cfg["dataset"]), 1)
+            self.assertTrue(cfg["dataset"][0].endswith("-v5"))
+            hid = cfg["hub_model_id"]
+            self.assertNotIn(hid, LOCKED_WAVE12_REPOS)
+            hub_ids.append(hid)
+
+        self.assertEqual(len(set(hub_ids)), len(OFFLINE_GRPO_V5_FILES))
+        self.assertIs(loaded["qwen3.5-4b-pa-offline-grpo-v5-lora.yaml"]["text_only_model"], True)
+        self.assertIs(loaded["ministral3-14b-pa-offline-grpo-v5-lora.yaml"]["use_liger_kernel"], False)
+
+        gemma = loaded["gemma4-26b-a4b-pa-offline-grpo-v5-lora.yaml"]
+        self.assertEqual(gemma["moe_balancing"], "none")
+        self.assertEqual(gemma["expert_parallel_size"], 1)
+        self.assertEqual(gemma["pad_token"], "<pad>")
+
+        nemotron = loaded["nemotron-3.5-lightning-pa-offline-grpo-v5-lora.yaml"]
+        self.assertEqual(nemotron["moe_balancing"], "none")
+        self.assertEqual(nemotron["expert_parallel_size"], 1)
+        self.assertEqual(nemotron["pad_token"], "<unk>")
+        self.assertIs(nemotron["gradient_checkpointing_kwargs"]["use_reentrant"], True)
 
 
 if __name__ == "__main__":
