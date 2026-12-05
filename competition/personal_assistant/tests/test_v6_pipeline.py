@@ -183,23 +183,74 @@ class V6PipelineTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             merge_sft_datasets([bad_row], [], [], [])
 
-    def test_qwen35_4b_sft_v6_config_guards(self) -> None:
-        path = CONFIGS_DIR / "qwen3.5-4b-pa-sft-v6-lora.yaml"
-        self.assertTrue(path.is_file(), f"Missing {path}")
-        cfg = yaml.safe_load(path.read_text(encoding="utf-8"))
-        self.assertEqual(cfg["dataset"], ["bberenberg/personal-assistant-sft-v6"])
-        self.assertIs(cfg["hub_private_repo"], True)
-        self.assertIs(cfg["push_to_hub"], True)
-        self.assertIs(cfg["train_on_completions_only"], True)
-
+    def test_all_v6_configs_and_guards(self) -> None:
+        sft_v6_files = (
+            "qwen3.5-4b-pa-sft-v6-lora.yaml",
+            "ministral3-14b-pa-sft-v6-lora.yaml",
+            "gemma4-26b-a4b-pa-sft-v6-lora.yaml",
+            "nemotron-3.5-lightning-pa-sft-v6-lora.yaml",
+        )
         v5_hubs = {
             yaml.safe_load((CONFIGS_DIR / f).read_text(encoding="utf-8"))["hub_model_id"]
             for f in SFT_V5_FILES + OFFLINE_GRPO_V5_FILES
         }
-        hid = cfg["hub_model_id"]
-        self.assertEqual(hid, "bberenberg/qwen35-4b-pa-sft-v6-lora")
-        self.assertNotIn(hid, LOCKED_WAVE12_REPOS)
-        self.assertNotIn(hid, v5_hubs)
+        v6_hubs: list[str] = []
+        loaded_sft: dict[str, dict] = {}
+        for fname in sft_v6_files:
+            path = CONFIGS_DIR / fname
+            self.assertTrue(path.is_file(), f"Missing {path}")
+            cfg = yaml.safe_load(path.read_text(encoding="utf-8"))
+            loaded_sft[fname] = cfg
+            self.assertEqual(cfg["dataset"], ["bberenberg/personal-assistant-sft-v6"])
+            self.assertEqual(cfg["num_train_epochs"], 1.5)
+            self.assertEqual(cfg["warmup_steps"], 20)
+            self.assertIs(cfg["hub_private_repo"], True)
+            self.assertIs(cfg["push_to_hub"], True)
+            self.assertIs(cfg["train_on_completions_only"], True)
+            hid = cfg["hub_model_id"]
+            self.assertNotIn(hid, LOCKED_WAVE12_REPOS)
+            self.assertNotIn(hid, v5_hubs)
+            v6_hubs.append(hid)
+
+        self.assertIs(loaded_sft["qwen3.5-4b-pa-sft-v6-lora.yaml"]["text_only_model"], True)
+        self.assertEqual(loaded_sft["qwen3.5-4b-pa-sft-v6-lora.yaml"]["attn_implementation"], "flash_attention_2")
+
+        mistral = loaded_sft["ministral3-14b-pa-sft-v6-lora.yaml"]
+        self.assertIs(mistral["use_liger_kernel"], False)
+        self.assertEqual(mistral["attn_implementation"], "flash_attention_2")
+
+        gemma = loaded_sft["gemma4-26b-a4b-pa-sft-v6-lora.yaml"]
+        self.assertEqual(gemma["moe_balancing"], "none")
+        self.assertEqual(gemma["attn_implementation"], "sdpa")
+        self.assertEqual(gemma["expert_parallel_size"], 1)
+        self.assertEqual(gemma["pad_token"], "<pad>")
+
+        nemotron = loaded_sft["nemotron-3.5-lightning-pa-sft-v6-lora.yaml"]
+        self.assertEqual(nemotron["moe_balancing"], "bias_update")
+        self.assertEqual(nemotron["expert_parallel_size"], 1)
+        self.assertEqual(nemotron["attn_implementation"], "sdpa")
+        self.assertEqual(nemotron["pad_token"], "<unk>")
+        self.assertIs(nemotron["gradient_checkpointing_kwargs"]["use_reentrant"], True)
+
+        grpo_path = CONFIGS_DIR / "qwen3.5-4b-pa-offline-grpo-v6-lora.yaml"
+        self.assertTrue(grpo_path.is_file(), f"Missing {grpo_path}")
+        grpo = yaml.safe_load(grpo_path.read_text(encoding="utf-8"))
+        self.assertEqual(grpo["model_name_or_path"], "/tmp/sft-merged")
+        self.assertIs(grpo["text_only_model"], True)
+        self.assertEqual(grpo["attn_implementation"], "sdpa")
+        self.assertEqual(grpo["dataset"], ["bberenberg/personal-assistant-offline-grpo-qwen35-v6"])
+        self.assertEqual(grpo["per_device_train_batch_size"], 2)
+        self.assertEqual(grpo["per_device_eval_batch_size"], 2)
+        self.assertEqual(grpo["gradient_accumulation_steps"], 8)
+        self.assertEqual(grpo["learning_rate"], 1.0e-05)
+        self.assertEqual(grpo["kl_beta"], 0.04)
+        self.assertIs(grpo["hub_private_repo"], True)
+        self.assertIs(grpo["push_to_hub"], True)
+        self.assertNotIn(grpo["hub_model_id"], LOCKED_WAVE12_REPOS)
+        self.assertNotIn(grpo["hub_model_id"], v5_hubs)
+        v6_hubs.append(grpo["hub_model_id"])
+
+        self.assertEqual(len(set(v6_hubs)), len(sft_v6_files) + 1)
 
 
 if __name__ == "__main__":
