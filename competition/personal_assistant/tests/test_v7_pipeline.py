@@ -6,9 +6,12 @@ from __future__ import annotations
 import json
 from pathlib import Path
 import random
+import tempfile
 import unittest
 
 from jinja2.sandbox import ImmutableSandboxedEnvironment
+import pyarrow as pa
+import pyarrow.parquet as pq
 import yaml
 
 from competition.personal_assistant import aws_sagemaker_launch, grpo_rollout_core
@@ -259,6 +262,69 @@ class V7PipelineTests(unittest.TestCase):
             ]
         )
         self.assertEqual(core_parsed.prompt_preset, "v2_wide")
+
+    def test_grpo_arrow_schema_parquet_handles_sparse_late_tool_calls(self) -> None:
+        long_text = "x" * 3000
+        plain_rows = [
+            {
+                "prompt": [{"role": "user", "content": long_text}],
+                "completions": [[{"role": "assistant", "content": "plain answer"}]],
+                "rewards": [1.0],
+                "tools": "[]",
+            }
+            for _ in range(500)
+        ]
+        tool_row = {
+            "prompt": [
+                {"role": "system", "content": "sys"},
+                {
+                    "role": "assistant",
+                    "content": "",
+                    "tool_calls": [
+                        {
+                            "id": "call_0",
+                            "type": "function",
+                            "function": {"name": "search_mail", "arguments": '{"query": "budget"}'},
+                        }
+                    ],
+                },
+                {"role": "tool", "tool_call_id": "call_0", "name": "search_mail", "content": "{}"},
+            ],
+            "completions": [
+                [
+                    {
+                        "role": "assistant",
+                        "content": "",
+                        "tool_calls": [
+                            {
+                                "id": "call_1",
+                                "type": "function",
+                                "function": {"name": "read_mail_thread", "arguments": '{"id": "t1"}'},
+                            }
+                        ],
+                    }
+                ]
+            ],
+            "rewards": [1.6],
+            "tools": json.dumps(SAMPLE_TOOLS),
+        }
+        norm_rows = grpo_rollout_core._normalize_grpo_rows(plain_rows + [tool_row])
+        schema = grpo_rollout_core._grpo_arrow_schema(norm_rows)
+        self.assertNotIn("timestamp", str(schema))
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            pq_path = Path(tmpdir) / "train.parquet"
+            table = pa.Table.from_pylist(norm_rows, schema=schema)
+            pq.write_table(table, str(pq_path))
+            loaded = pq.read_table(str(pq_path))
+            self.assertEqual(loaded.num_rows, 501)
+            self.assertNotIn("timestamp", str(loaded.schema))
+            recovered = loaded.slice(500, 1).to_pylist()[0]
+            self.assertEqual(recovered["prompt"][1]["tool_calls"][0]["function"]["name"], "search_mail")
+            self.assertEqual(
+                recovered["completions"][0][0]["tool_calls"][0]["function"]["arguments"],
+                '{"id": "t1"}',
+            )
 
 
 if __name__ == "__main__":

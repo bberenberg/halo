@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import argparse
 from collections import Counter
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from concurrent.futures import ThreadPoolExecutor, as_completed
 import copy
 import json
@@ -825,6 +825,54 @@ def _normalize_grpo_rows(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return normalized
 
 
+def _msg_arrow_type(keys: Sequence[str]) -> Any:
+    """Build an explicit PyArrow struct type for normalized chat messages."""
+    import pyarrow as pa
+
+    tool_call_type = pa.struct(
+        [
+            pa.field("id", pa.string()),
+            pa.field("type", pa.string()),
+            pa.field(
+                "function",
+                pa.struct([pa.field("name", pa.string()), pa.field("arguments", pa.string())]),
+            ),
+        ]
+    )
+    fields = [
+        pa.field(k, pa.list_(tool_call_type) if k == "tool_calls" else pa.string()) for k in keys
+    ]
+    return pa.struct(fields)
+
+
+def _grpo_arrow_schema(rows: Sequence[dict[str, Any]]) -> Any:
+    """Return an explicit PyArrow schema preventing multi-block JSONL timestamp inference bugs."""
+    import pyarrow as pa
+
+    prompt_keys: tuple[str, ...] = ("role", "content", "tool_calls", "tool_call_id", "name")
+    comp_keys: tuple[str, ...] = ("role", "content", "tool_calls")
+    for row in rows:
+        if row.get("prompt"):
+            prompt_keys = tuple(row["prompt"][0].keys())
+            break
+    for row in rows:
+        for comp in row.get("completions") or ():
+            if comp:
+                comp_keys = tuple(comp[0].keys())
+                break
+        else:
+            continue
+        break
+    return pa.schema(
+        [
+            pa.field("prompt", pa.list_(_msg_arrow_type(prompt_keys))),
+            pa.field("completions", pa.list_(pa.list_(_msg_arrow_type(comp_keys)))),
+            pa.field("rewards", pa.list_(pa.float64())),
+            pa.field("tools", pa.string()),
+        ]
+    )
+
+
 def _load_halo_validation_tokenizer(model_id: str, *, token: str | None = None) -> Any:
     """Return the Halo training tokenizer, bypassing serving-only MistralCommonBackend."""
     from transformers import AutoTokenizer
@@ -862,18 +910,20 @@ def _validate_rendered_prefixes(
 ) -> dict[str, int]:
     """Confirm HF datasets schema, map() coercion, chat template prefix invariant, and token bounds."""
     from datasets import load_dataset
+    import pyarrow as pa
+    import pyarrow.parquet as pq
 
+    norm_rows = _normalize_grpo_rows(rows)
     tokenizer = _load_halo_validation_tokenizer(model_id, token=os.environ.get("HF_TOKEN"))
     template_spec = chat_template_override or MODEL_PROFILES[profile]["chat_template"]
     if template_spec:
         resolved = _resolve_chat_template(str(template_spec))
         tokenizer.chat_template = Path(resolved).read_text(encoding="utf-8")
 
-    with tempfile.NamedTemporaryFile("w", suffix=".jsonl", encoding="utf-8") as tmp:
-        for row in rows:
-            tmp.write(json.dumps(row, ensure_ascii=False) + "\n")
-        tmp.flush()
-        ds = load_dataset("json", data_files={"train": tmp.name})["train"]
+    schema = _grpo_arrow_schema(norm_rows)
+    with tempfile.NamedTemporaryFile(suffix=".parquet") as tmp:
+        pq.write_table(pa.Table.from_pylist(norm_rows, schema=schema), tmp.name)
+        ds = load_dataset("parquet", data_files={"train": tmp.name})["train"]
         for col in ("prompt", "completions"):
             feat_str = str(ds.features[col])
             if "Json(" in feat_str:
@@ -958,7 +1008,8 @@ def collect_grpo_rollouts_core(
 
     from competition.personal_assistant.schemas import tools_for_surface
     from huggingface_hub import HfApi, snapshot_download
-    import pyarrow.json as paj
+    import pyarrow as pa
+    import pyarrow.parquet as pq
 
     hf_token_val = (hf_token if hf_token is not None else os.environ.get("HF_TOKEN", "")).strip()
     wc_key_val = (wc_api_key if wc_api_key is not None else os.environ.get("WHITECIRCLE_API_KEY", "")).strip()
@@ -1197,20 +1248,21 @@ def collect_grpo_rollouts_core(
     if upload_dir.exists():
         shutil.rmtree(upload_dir)
     upload_dir.mkdir(parents=True, exist_ok=True)
-    train_p = upload_dir / "train.jsonl"
-    test_p = upload_dir / "test.jsonl"
-    train_p.write_text("\n".join(json.dumps(r, ensure_ascii=False) for r in train_rows) + "\n", encoding="utf-8")
-    test_p.write_text("\n".join(json.dumps(r, ensure_ascii=False) for r in test_rows) + "\n", encoding="utf-8")
+    train_p = upload_dir / "train.parquet"
+    test_p = upload_dir / "test.parquet"
+    schema = _grpo_arrow_schema(norm_all)
+    pq.write_table(pa.Table.from_pylist(train_rows, schema=schema), str(train_p))
+    pq.write_table(pa.Table.from_pylist(test_rows, schema=schema), str(test_p))
 
-    pa_train = paj.read_json(str(train_p))
-    pa_test = paj.read_json(str(test_p))
+    pa_train = pq.read_table(str(train_p))
+    pa_test = pq.read_table(str(test_p))
     assert pa_train.num_rows == len(train_rows) >= 50
     assert pa_test.num_rows == len(test_rows) >= 5
 
     if backup_dir is not None:
         backup_dir.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(train_p, backup_dir / "train.jsonl")
-        shutil.copy2(test_p, backup_dir / "test.jsonl")
+        shutil.copy2(train_p, backup_dir / "train.parquet")
+        shutil.copy2(test_p, backup_dir / "test.parquet")
         if on_backup_saved is not None:
             on_backup_saved()
 
@@ -1273,7 +1325,7 @@ def collect_grpo_rollouts_core(
         repo_id=output_dataset_repo,
         repo_type="dataset",
         folder_path=str(upload_dir),
-        allow_patterns=["train.jsonl", "test.jsonl"],
+        allow_patterns=["train.parquet", "test.parquet"],
         commit_message=f"Upload Stage 2 PA Offline GRPO dataset ({report_name}) with WhiteCircle 9-policy rewards",
     )
     summary["dataset_commit_url"] = res.commit_url
