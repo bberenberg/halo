@@ -1,0 +1,210 @@
+#!/usr/bin/env python3
+"""Unit tests for v7 Gemma-4 template fix (#433), Nemotron shared_experts configs, and LoRA merge resolution."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+import re
+import unittest
+
+from jinja2.sandbox import ImmutableSandboxedEnvironment
+import yaml
+
+from competition.personal_assistant.lora_merge import resolve_lora_target_key
+from competition.personal_assistant.tests.test_v5_configs import (
+    CONFIGS_DIR,
+    LOCKED_WAVE12_REPOS,
+    OFFLINE_GRPO_V5_FILES,
+    SFT_V5_FILES,
+)
+
+REPO_ROOT = CONFIGS_DIR.parents[1]
+GEMMA4_TEMPLATE_PATH = REPO_ROOT / "competition" / "templates" / "gemma4-nonthinking.jinja"
+SAMPLE_TOOLS = [
+    {
+        "type": "function",
+        "function": {
+            "name": "search_mail",
+            "description": "Search mailbox threads.",
+            "parameters": {
+                "type": "object",
+                "properties": {"query": {"type": "string"}},
+                "required": ["query"],
+            },
+        },
+    }
+]
+
+
+def _load_gemma4_template():
+    jenv = ImmutableSandboxedEnvironment(trim_blocks=True, lstrip_blocks=True)
+    jenv.filters["tojson"] = lambda val, **kwargs: json.dumps(val)
+    return jenv.from_string(GEMMA4_TEMPLATE_PATH.read_text(encoding="utf-8"))
+
+
+class V7PipelineTests(unittest.TestCase):
+    def test_gemma4_nonthinking_template_prefix_alignment(self) -> None:
+        self.assertTrue(GEMMA4_TEMPLATE_PATH.is_file(), f"Missing {GEMMA4_TEMPLATE_PATH}")
+        tmpl = _load_gemma4_template()
+
+        single_prompt = [{"role": "user", "content": "Check my inbox"}]
+        single_full = single_prompt + [{"role": "assistant", "content": "No unread messages."}]
+        for think_kw in ({"enable_thinking": False}, {}):
+            gen = tmpl.render(messages=single_prompt, add_generation_prompt=True, bos_token="<bos>", **think_kw)
+            trn = tmpl.render(messages=single_full, add_generation_prompt=False, bos_token="<bos>", **think_kw)
+            self.assertIn("<|turn>model\n<|channel>thought\n<channel|>", trn)
+            self.assertTrue(trn.startswith(gen))
+
+        tool_turn0 = [{"role": "user", "content": "Find budget email"}]
+        tool_call_msg = {
+            "role": "assistant",
+            "content": "",
+            "tool_calls": [
+                {"id": "c1", "function": {"name": "search_mail", "arguments": {"query": "budget"}}}
+            ],
+        }
+        tool_resp_msg = {"role": "tool", "tool_call_id": "c1", "name": "search_mail", "content": '{"threads": []}'}
+        tool_prompt_1 = tool_turn0 + [tool_call_msg, tool_resp_msg]
+        tool_full = tool_prompt_1 + [{"role": "assistant", "content": "Nothing found."}]
+
+        gen0 = tmpl.render(
+            messages=tool_turn0, tools=SAMPLE_TOOLS, add_generation_prompt=True, bos_token="<bos>", enable_thinking=False
+        )
+        trn0 = tmpl.render(
+            messages=tool_turn0 + [tool_call_msg],
+            tools=SAMPLE_TOOLS,
+            add_generation_prompt=False,
+            bos_token="<bos>",
+            enable_thinking=False,
+        )
+        self.assertTrue(trn0.startswith(gen0))
+
+        gen1 = tmpl.render(
+            messages=tool_prompt_1,
+            tools=SAMPLE_TOOLS,
+            add_generation_prompt=True,
+            bos_token="<bos>",
+            enable_thinking=False,
+        )
+        trn_full = tmpl.render(
+            messages=tool_full, tools=SAMPLE_TOOLS, add_generation_prompt=False, bos_token="<bos>", enable_thinking=False
+        )
+        self.assertTrue(trn_full.startswith(gen1))
+        self.assertNotIn("<tool_response|><|channel>thought\n<channel|>", trn_full)
+
+        multi_user = [
+            {"role": "user", "content": "hi"},
+            {"role": "assistant", "content": "hello"},
+            {"role": "user", "content": "bye"},
+        ]
+        gen_m = tmpl.render(messages=multi_user, add_generation_prompt=True, bos_token="<bos>", enable_thinking=False)
+        trn_m = tmpl.render(
+            messages=multi_user + [{"role": "assistant", "content": "see you"}],
+            add_generation_prompt=False,
+            bos_token="<bos>",
+            enable_thinking=False,
+        )
+        self.assertTrue(trn_m.startswith(gen_m))
+
+        trn_think = tmpl.render(
+            messages=single_full, add_generation_prompt=False, bos_token="<bos>", enable_thinking=True
+        )
+        self.assertIn("<|think|>", trn_think)
+        self.assertNotIn("<|channel>thought\n<channel|>", trn_think)
+
+    def test_v7_configs_guards_and_nemotron_shared_experts_regex(self) -> None:
+        v6_files = (
+            "qwen3.5-4b-pa-sft-v6-lora.yaml",
+            "ministral3-14b-pa-sft-v6-lora.yaml",
+            "gemma4-26b-a4b-pa-sft-v6-lora.yaml",
+            "nemotron-3.5-lightning-pa-sft-v6-lora.yaml",
+            "qwen3.5-4b-pa-offline-grpo-v6-lora.yaml",
+            "ministral3-14b-pa-offline-grpo-v6-lora.yaml",
+            "gemma4-26b-a4b-pa-offline-grpo-v6-lora.yaml",
+            "nemotron-3.5-lightning-pa-offline-grpo-v6-lora.yaml",
+        )
+        prior_hubs = {
+            yaml.safe_load((CONFIGS_DIR / f).read_text(encoding="utf-8"))["hub_model_id"]
+            for f in (SFT_V5_FILES + OFFLINE_GRPO_V5_FILES + v6_files)
+        } | LOCKED_WAVE12_REPOS
+
+        v7_files = (
+            "gemma4-26b-a4b-pa-sft-v7-lora.yaml",
+            "gemma4-26b-a4b-pa-offline-grpo-v7-lora.yaml",
+            "nemotron-3.5-lightning-pa-sft-v7-lora.yaml",
+            "nemotron-3.5-lightning-pa-offline-grpo-v7-lora.yaml",
+        )
+        loaded: dict[str, dict] = {}
+        seen_hubs: list[str] = []
+        for fname in v7_files:
+            path = CONFIGS_DIR / fname
+            self.assertTrue(path.is_file(), f"Missing {path}")
+            cfg = yaml.safe_load(path.read_text(encoding="utf-8"))
+            loaded[fname] = cfg
+            self.assertIs(cfg["hub_private_repo"], True)
+            self.assertIs(cfg["push_to_hub"], True)
+            self.assertIs(cfg["save_only_model"], True)
+            hid = cfg["hub_model_id"]
+            self.assertNotIn(hid, prior_hubs)
+            seen_hubs.append(hid)
+        self.assertEqual(len(set(seen_hubs)), len(v7_files))
+
+        g_sft = loaded["gemma4-26b-a4b-pa-sft-v7-lora.yaml"]
+        g_grpo = loaded["gemma4-26b-a4b-pa-offline-grpo-v7-lora.yaml"]
+        for cfg in (g_sft, g_grpo):
+            self.assertEqual(cfg["chat_template"], "competition/templates/gemma4-nonthinking.jinja")
+            self.assertIs(cfg["force_chat_template"], True)
+            self.assertEqual(cfg["moe_balancing"], "none")
+            self.assertEqual(cfg["expert_parallel_size"], 1)
+            self.assertEqual(cfg["pad_token"], "<pad>")
+        self.assertEqual(g_sft["num_train_epochs"], 2.0)
+        self.assertEqual(g_grpo["dataset"], ["bberenberg/personal-assistant-offline-grpo-gemma4-v7"])
+
+        n_sft = loaded["nemotron-3.5-lightning-pa-sft-v7-lora.yaml"]
+        n_grpo = loaded["nemotron-3.5-lightning-pa-offline-grpo-v7-lora.yaml"]
+        self.assertEqual(n_sft["num_train_epochs"], 2.0)
+        self.assertEqual(n_sft["moe_balancing"], "bias_update")
+        self.assertEqual(n_grpo["moe_balancing"], "none")
+        self.assertEqual(n_grpo["dataset"], ["bberenberg/personal-assistant-offline-grpo-nemotron35-v7"])
+        self.assertEqual(n_grpo["kl_beta"], 0.03)
+        self.assertEqual(n_grpo["learning_rate"], 1.5e-05)
+
+        for cfg in (n_sft, n_grpo):
+            self.assertEqual(cfg["lora_r"], 64)
+            self.assertEqual(cfg["lora_alpha"], 128)
+            self.assertEqual(cfg["pad_token"], "<unk>")
+            self.assertIs(cfg["gradient_checkpointing_kwargs"]["use_reentrant"], True)
+            pat = re.compile(cfg["lora_target_modules"])
+            for should_match in (
+                "model.layers.1.mixer.shared_experts.up_proj",
+                "model.layers.1.mixer.shared_experts.down_proj",
+                "model.layers.0.mixer.in_proj",
+                "model.layers.0.mixer.out_proj",
+                "model.layers.5.mixer.q_proj",
+                "model.layers.5.mixer.k_proj",
+                "model.layers.5.mixer.v_proj",
+                "model.layers.5.mixer.o_proj",
+            ):
+                self.assertIsNotNone(pat.fullmatch(should_match), f"Pattern failed to match {should_match}")
+            for must_not_match in (
+                "model.layers.1.mixer.up_proj",
+                "model.layers.1.mixer.down_proj",
+                "model.layers.1.mixer.experts.0.up_proj",
+                "model.layers.1.mixer.experts.0.down_proj",
+                "model.layers.1.mixer.gate",
+            ):
+                self.assertIsNone(pat.fullmatch(must_not_match), f"Pattern erroneously matched {must_not_match}")
+
+        weight_map = {
+            "backbone.layers.1.mixer.shared_experts.up_proj.weight": "model-00001-of-00012.safetensors",
+            "backbone.layers.1.mixer.shared_experts.down_proj.weight": "model-00001-of-00012.safetensors",
+        }
+        self.assertEqual(
+            resolve_lora_target_key("base_model.model.model.layers.1.mixer.shared_experts.up_proj.lora_A.weight", weight_map),
+            "backbone.layers.1.mixer.shared_experts.up_proj.weight",
+        )
+
+
+if __name__ == "__main__":
+    unittest.main()
