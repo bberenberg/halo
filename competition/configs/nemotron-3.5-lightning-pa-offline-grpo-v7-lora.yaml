@@ -1,4 +1,4 @@
-# Halo 1.3.1 Stage 2 Offline GRPO LoRA v7 on pre-merged Nemotron-3.5-Lightning + SFT v7 LoRA
+# Halo 1.3.1 Stage 2 Offline GRPO LoRA v7 on pre-merged Nemotron-3.5-Lightning + SFT v7 LoRA (pure 2D PEFT)
 model_name_or_path: /tmp/sft-merged
 moe_balancing: none
 expert_parallel_size: 1
@@ -13,7 +13,13 @@ use_peft: true
 lora_r: 64
 lora_alpha: 128
 lora_dropout: 0.0
-lora_target_modules: '.*layers\.\d+\.mixer\.(q_proj|k_proj|v_proj|o_proj|in_proj|out_proj|shared_experts\.(up_proj|down_proj))'
+lora_target_modules:
+  - q_proj
+  - k_proj
+  - v_proj
+  - o_proj
+  - in_proj
+  - out_proj
 
 loss_type: dapo
 advantage_method: z_norm
@@ -27,14 +33,14 @@ max_prompt_length: 10240
 max_completion_length: 512
 per_device_train_batch_size: 1
 per_device_eval_batch_size: 1
-gradient_accumulation_steps: 16
+gradient_accumulation_steps: 4
 num_train_epochs: 1.0
 gradient_checkpointing: true
 gradient_checkpointing_kwargs:
   use_reentrant: true
 learning_rate: 1.5e-05
 lr_scheduler_type: cosine
-warmup_steps: 10
+warmup_steps: 4
 seed: 42
 
 output_dir: /tmp/out/nemotron35-lightning-pa-grpo-v7-lora

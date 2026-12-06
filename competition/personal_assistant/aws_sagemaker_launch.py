@@ -1166,6 +1166,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     p_roll.add_argument("--max-workers", type=int, default=32)
     p_roll.add_argument("--max-branch-prompts", type=int, default=300)
     p_roll.add_argument("--validation-chat-template", default="")
+    p_roll.add_argument("--prompt-preset", default="v2", choices=("v2", "v2_wide"))
 
     p_eval = sub.add_parser("eval", help="Launch single-boot vLLM multi-suite eval.")
     _add_common_launch_args(p_eval, default_instance="ml.g7e.4xlarge", default_volume=250)
@@ -1336,6 +1337,8 @@ def main(argv: list[str] | None = None) -> None:
             cli_args.extend(["--lora-id", args.lora_id])
         if args.validation_chat_template:
             cli_args.extend(["--validation-chat-template", args.validation_chat_template])
+        if args.prompt_preset != "v2":
+            cli_args.extend(["--prompt-preset", args.prompt_preset])
         _submit_sagemaker_task(
             args=args,
             mode="rollout",

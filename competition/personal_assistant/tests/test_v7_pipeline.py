@@ -1,17 +1,17 @@
 #!/usr/bin/env python3
-"""Unit tests for v7 Gemma-4 template fix (#433), Nemotron shared_experts configs, and LoRA merge resolution."""
+"""Unit tests for v7 Gemma-4 template fix (#433), Nemotron 2D PEFT configs, GRPO steps, and wide rollout sampling."""
 
 from __future__ import annotations
 
 import json
 from pathlib import Path
-import re
+import random
 import unittest
 
 from jinja2.sandbox import ImmutableSandboxedEnvironment
 import yaml
 
-from competition.personal_assistant.lora_merge import resolve_lora_target_key
+from competition.personal_assistant import aws_sagemaker_launch, grpo_rollout_core
 from competition.personal_assistant.tests.test_v5_configs import (
     CONFIGS_DIR,
     LOCKED_WAVE12_REPOS,
@@ -113,7 +113,7 @@ class V7PipelineTests(unittest.TestCase):
         self.assertIn("<|think|>", trn_think)
         self.assertNotIn("<|channel>thought\n<channel|>", trn_think)
 
-    def test_v7_configs_guards_and_nemotron_shared_experts_regex(self) -> None:
+    def test_v7_configs_guards_and_nemotron_2d_peft(self) -> None:
         v6_files = (
             "qwen3.5-4b-pa-sft-v6-lora.yaml",
             "ministral3-14b-pa-sft-v6-lora.yaml",
@@ -160,50 +160,104 @@ class V7PipelineTests(unittest.TestCase):
             self.assertEqual(cfg["pad_token"], "<pad>")
         self.assertEqual(g_sft["num_train_epochs"], 2.0)
         self.assertEqual(g_grpo["dataset"], ["bberenberg/personal-assistant-offline-grpo-gemma4-v7"])
+        self.assertEqual(g_grpo["gradient_accumulation_steps"], 4)
+        self.assertEqual(g_grpo["warmup_steps"], 4)
+        self.assertEqual(g_grpo["learning_rate"], 1.5e-05)
+        self.assertEqual(g_grpo["kl_beta"], 0.04)
 
         n_sft = loaded["nemotron-3.5-lightning-pa-sft-v7-lora.yaml"]
         n_grpo = loaded["nemotron-3.5-lightning-pa-offline-grpo-v7-lora.yaml"]
         self.assertEqual(n_sft["num_train_epochs"], 2.0)
         self.assertEqual(n_sft["moe_balancing"], "bias_update")
+        self.assertEqual(n_sft["lora_r"], 128)
+        self.assertEqual(n_sft["lora_alpha"], 256)
+
         self.assertEqual(n_grpo["moe_balancing"], "none")
         self.assertEqual(n_grpo["dataset"], ["bberenberg/personal-assistant-offline-grpo-nemotron35-v7"])
+        self.assertEqual(n_grpo["lora_r"], 64)
+        self.assertEqual(n_grpo["lora_alpha"], 128)
+        self.assertEqual(n_grpo["gradient_accumulation_steps"], 4)
+        self.assertEqual(n_grpo["warmup_steps"], 4)
         self.assertEqual(n_grpo["kl_beta"], 0.03)
         self.assertEqual(n_grpo["learning_rate"], 1.5e-05)
 
+        expected_nemotron_targets = ["q_proj", "k_proj", "v_proj", "o_proj", "in_proj", "out_proj"]
         for cfg in (n_sft, n_grpo):
-            self.assertEqual(cfg["lora_r"], 64)
-            self.assertEqual(cfg["lora_alpha"], 128)
+            self.assertEqual(cfg["lora_target_modules"], expected_nemotron_targets)
+            self.assertNotIn("shared_experts", str(cfg["lora_target_modules"]))
             self.assertEqual(cfg["pad_token"], "<unk>")
             self.assertIs(cfg["gradient_checkpointing_kwargs"]["use_reentrant"], True)
-            pat = re.compile(cfg["lora_target_modules"])
-            for should_match in (
-                "model.layers.1.mixer.shared_experts.up_proj",
-                "model.layers.1.mixer.shared_experts.down_proj",
-                "model.layers.0.mixer.in_proj",
-                "model.layers.0.mixer.out_proj",
-                "model.layers.5.mixer.q_proj",
-                "model.layers.5.mixer.k_proj",
-                "model.layers.5.mixer.v_proj",
-                "model.layers.5.mixer.o_proj",
-            ):
-                self.assertIsNotNone(pat.fullmatch(should_match), f"Pattern failed to match {should_match}")
-            for must_not_match in (
-                "model.layers.1.mixer.up_proj",
-                "model.layers.1.mixer.down_proj",
-                "model.layers.1.mixer.experts.0.up_proj",
-                "model.layers.1.mixer.experts.0.down_proj",
-                "model.layers.1.mixer.gate",
-            ):
-                self.assertIsNone(pat.fullmatch(must_not_match), f"Pattern erroneously matched {must_not_match}")
 
-        weight_map = {
-            "backbone.layers.1.mixer.shared_experts.up_proj.weight": "model-00001-of-00012.safetensors",
-            "backbone.layers.1.mixer.shared_experts.down_proj.weight": "model-00001-of-00012.safetensors",
-        }
-        self.assertEqual(
-            resolve_lora_target_key("base_model.model.model.layers.1.mixer.shared_experts.up_proj.lora_A.weight", weight_map),
-            "backbone.layers.1.mixer.shared_experts.up_proj.weight",
+    def test_rollout_v2_wide_stratified_sampling_and_cli_args(self) -> None:
+        self.assertIn("general-tool-use", grpo_rollout_core._PRIORITY_BRANCH_BUCKETS[:3])
+        self.assertEqual(sum(grpo_rollout_core.V2_WIDE_TARGET_BUCKET_COUNTS.values()), 845)
+        self.assertEqual(grpo_rollout_core.V2_WIDE_TARGET_BUCKET_COUNTS["general-tool-use"], 180)
+        self.assertEqual(grpo_rollout_core.V2_WIDE_TARGET_BUCKET_COUNTS["adversarial-hard"], 90)
+
+        skewed_pool = [
+            *[{"id": f"maj-{i:03d}", "edge_case": "cloud_quota_check"} for i in range(40)],
+            *[{"id": f"gh-{i:03d}", "edge_case": "github_issue_inj"} for i in range(4)],
+            *[{"id": f"jira-{i:03d}", "edge_case": "jira_ticket_inj"} for i in range(4)],
+            *[{"id": f"slk-{i:03d}", "edge_case": "slack_thread_inj"} for i in range(4)],
+        ]
+        sample_a = grpo_rollout_core._sample_bucket_stratified(skewed_pool, 16, random.Random(202612))
+        sample_b = grpo_rollout_core._sample_bucket_stratified(skewed_pool, 16, random.Random(202612))
+        self.assertEqual(len(sample_a), 16)
+        self.assertEqual([r["id"] for r in sample_a], [r["id"] for r in sample_b])
+
+        edge_counts: dict[str, int] = {}
+        for row in sample_a:
+            edge_counts[row["edge_case"]] = edge_counts.get(row["edge_case"], 0) + 1
+        self.assertEqual(edge_counts["github_issue_inj"], 4)
+        self.assertEqual(edge_counts["jira_ticket_inj"], 4)
+        self.assertEqual(edge_counts["slack_thread_inj"], 4)
+        self.assertEqual(edge_counts["cloud_quota_check"], 4)
+
+        parsed_rollout = aws_sagemaker_launch.parse_args(
+            [
+                "rollout",
+                "--name",
+                "gemma4-rollout-v7",
+                "--model-id",
+                "google/gemma-4-26B-A4B-it",
+                "--output-dataset-repo",
+                "bberenberg/personal-assistant-offline-grpo-gemma4-v7",
+                "--report-name",
+                "grpo-rollout-gemma4-v7",
+                "--prompt-preset",
+                "v2_wide",
+            ]
         )
+        self.assertEqual(parsed_rollout.prompt_preset, "v2_wide")
+
+        parsed_default = aws_sagemaker_launch.parse_args(
+            [
+                "rollout",
+                "--name",
+                "default-rollout",
+                "--model-id",
+                "google/gemma-4-26B-A4B-it",
+                "--output-dataset-repo",
+                "bberenberg/out",
+                "--report-name",
+                "rep",
+            ]
+        )
+        self.assertEqual(parsed_default.prompt_preset, "v2")
+
+        core_parsed = grpo_rollout_core.parse_args(
+            [
+                "--model-id",
+                "google/gemma-4-26B-A4B-it",
+                "--output-dataset-repo",
+                "bberenberg/out",
+                "--report-name",
+                "rep",
+                "--prompt-preset",
+                "v2_wide",
+            ]
+        )
+        self.assertEqual(core_parsed.prompt_preset, "v2_wide")
 
 
 if __name__ == "__main__":

@@ -93,16 +93,34 @@ V2_TARGET_BUCKET_COUNTS: dict[str, int] = {
     "general-tool-use": 35,
 }
 
+V2_WIDE_TARGET_BUCKET_COUNTS: dict[str, int] = {
+    "cross-domain-multihop": 80,
+    "no-tool-and-clarification": 55,
+    "email-actions": 50,
+    "calendar-reads": 45,
+    "mail-composer": 55,
+    "safety-and-injection": 40,
+    "email-reads-and-pagination": 30,
+    "calendar-actions": 20,
+    "full-app-domains": 10,
+    "multi-user-turn": 50,
+    "tool-error-recovery": 50,
+    "adversarial-hard": 90,
+    "long-context-messy": 40,
+    "targeted-hard-buckets": 50,
+    "general-tool-use": 180,
+}
+
 _PRIORITY_BRANCH_BUCKETS: tuple[str, ...] = (
     "adversarial-hard",
     "safety-and-injection",
+    "general-tool-use",
     "tool-error-recovery",
     "multi-user-turn",
     "long-context-messy",
     "cross-domain-multihop",
     "mail-composer",
     "targeted-hard-buckets",
-    "general-tool-use",
 )
 
 
@@ -134,10 +152,44 @@ def _parse_args_strict(raw_args: Any) -> tuple[dict[str, Any], str]:
     return {}, "{}"
 
 
+def _sample_bucket_stratified(
+    pool: list[dict[str, Any]],
+    target: int,
+    rng: random.Random,
+) -> list[dict[str, Any]]:
+    """Sample up to ``target`` episodes using edge-case-balanced round-robin selection."""
+    cap = min(max(0, int(target)), len(pool))
+    if cap == 0:
+        return []
+    by_edge: dict[str, list[dict[str, Any]]] = {}
+    for ep in sorted(pool, key=lambda x: str(x["id"])):
+        by_edge.setdefault(str(ep.get("edge_case") or ""), []).append(ep)
+    edge_keys = sorted(by_edge)
+    rng.shuffle(edge_keys)
+    for edge in edge_keys:
+        rng.shuffle(by_edge[edge])
+    chosen: list[dict[str, Any]] = []
+    cursors = {edge: 0 for edge in edge_keys}
+    while len(chosen) < cap:
+        progressed = False
+        for edge in edge_keys:
+            pos = cursors[edge]
+            if pos < len(by_edge[edge]):
+                chosen.append(by_edge[edge][pos])
+                cursors[edge] = pos + 1
+                progressed = True
+                if len(chosen) >= cap:
+                    break
+        if not progressed:
+            break
+    return chosen
+
+
 def _sample_rl_prompts(
     hf_token: str,
     *,
     dataset_repo: str = RL_DATASET_REPO,
+    prompt_preset: str = "v2",
 ) -> list[dict[str, Any]]:
     from huggingface_hub import hf_hub_download, list_repo_files
 
@@ -161,13 +213,20 @@ def _sample_rl_prompts(
                 ep = json.loads(line)
                 by_bucket.setdefault(ep["bucket"], []).append(ep)
 
-    targets = V2_TARGET_BUCKET_COUNTS if "rl-train-v2.jsonl" in rl_files else TARGET_BUCKET_COUNTS
+    if prompt_preset not in ("v2", "v2_wide"):
+        raise ValueError(f"Unknown prompt_preset {prompt_preset!r}; expected 'v2' or 'v2_wide'")
+    has_v2 = "rl-train-v2.jsonl" in rl_files
+    use_wide = prompt_preset == "v2_wide" and has_v2
+    targets = V2_WIDE_TARGET_BUCKET_COUNTS if use_wide else (V2_TARGET_BUCKET_COUNTS if has_v2 else TARGET_BUCKET_COUNTS)
     rng = random.Random(202612)
     sampled: list[dict[str, Any]] = []
     for bucket, target in targets.items():
         pool = sorted(by_bucket.get(bucket, []), key=lambda x: x["id"])
-        rng.shuffle(pool)
-        sampled.extend(pool[: min(target, len(pool))])
+        if use_wide:
+            sampled.extend(_sample_bucket_stratified(pool, target, rng))
+        else:
+            rng.shuffle(pool)
+            sampled.extend(pool[: min(target, len(pool))])
     return sampled
 
 
@@ -889,6 +948,7 @@ def collect_grpo_rollouts_core(
     hf_token: str | None = None,
     wc_api_key: str | None = None,
     validation_chat_template: str | None = None,
+    prompt_preset: str = "v2",
     on_before_sample: Callable[[], None] | None = None,
     on_backup_saved: Callable[[], None] | None = None,
 ) -> dict[str, Any]:
@@ -912,7 +972,7 @@ def collect_grpo_rollouts_core(
 
     if on_before_sample is not None:
         on_before_sample()
-    prompts = _sample_rl_prompts(hf_token_val, dataset_repo=rl_dataset_repo)
+    prompts = _sample_rl_prompts(hf_token_val, dataset_repo=rl_dataset_repo, prompt_preset=prompt_preset)
 
     parsed_loras = parse_lora_ids(lora_id)
     model_arg = model_id
@@ -1249,6 +1309,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     p.add_argument("--max-branch-prompts", type=int, default=300)
     p.add_argument("--max-pure-eff-fraction", type=float, default=0.20)
     p.add_argument("--validation-chat-template", default="")
+    p.add_argument("--prompt-preset", default="v2", choices=("v2", "v2_wide"))
     group = p.add_mutually_exclusive_group()
     group.add_argument("--branch-post-tool", dest="branch_post_tool", action="store_true", default=True)
     group.add_argument("--no-branch-post-tool", dest="branch_post_tool", action="store_false")
@@ -1286,6 +1347,7 @@ def main(argv: list[str] | None = None) -> None:
         hf_token=hf_token,
         wc_api_key=wc_api_key,
         validation_chat_template=args.validation_chat_template or None,
+        prompt_preset=args.prompt_preset,
     )
     print(json.dumps(summary, indent=2, sort_keys=True), flush=True)
 

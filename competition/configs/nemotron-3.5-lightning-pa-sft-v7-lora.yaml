@@ -1,4 +1,4 @@
-# Halo 1.3.1 Stage 1 SFT LoRA v7 on nvidia/NVIDIA-Nemotron-3.5-Lightning-30B-A3B-BF16 (r=64 + shared_experts)
+# Halo 1.3.1 Stage 1 SFT LoRA v7 on nvidia/NVIDIA-Nemotron-3.5-Lightning-30B-A3B-BF16 (r=128 pure 2D PEFT)
 model_name_or_path: nvidia/NVIDIA-Nemotron-3.5-Lightning-30B-A3B-BF16
 moe_balancing: bias_update
 expert_parallel_size: 1
@@ -13,9 +13,15 @@ assistant_message_template: "<|im_start|>assistant\n"
 pad_token: <unk>
 
 use_peft: true
-lora_r: 64
-lora_alpha: 128
-lora_target_modules: '.*layers\.\d+\.mixer\.(q_proj|k_proj|v_proj|o_proj|in_proj|out_proj|shared_experts\.(up_proj|down_proj))'
+lora_r: 128
+lora_alpha: 256
+lora_target_modules:
+  - q_proj
+  - k_proj
+  - v_proj
+  - o_proj
+  - in_proj
+  - out_proj
 
 per_device_train_batch_size: 1
 per_device_eval_batch_size: 1
