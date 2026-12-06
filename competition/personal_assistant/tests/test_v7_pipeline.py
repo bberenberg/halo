@@ -145,6 +145,7 @@ class V7PipelineTests(unittest.TestCase):
             self.assertIs(cfg["hub_private_repo"], True)
             self.assertIs(cfg["push_to_hub"], True)
             self.assertIs(cfg["save_only_model"], True)
+            self.assertIs(cfg["fsdp_reshard_after_forward"], True)
             hid = cfg["hub_model_id"]
             self.assertNotIn(hid, prior_hubs)
             seen_hubs.append(hid)

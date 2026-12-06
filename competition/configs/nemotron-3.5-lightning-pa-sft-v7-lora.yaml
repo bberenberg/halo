@@ -2,6 +2,7 @@
 model_name_or_path: nvidia/NVIDIA-Nemotron-3.5-Lightning-30B-A3B-BF16
 moe_balancing: bias_update
 expert_parallel_size: 1
+fsdp_reshard_after_forward: true
 attn_implementation: sdpa
 
 dataset:

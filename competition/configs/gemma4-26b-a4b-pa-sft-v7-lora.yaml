@@ -3,6 +3,7 @@ model_name_or_path: google/gemma-4-26B-A4B-it
 moe_balancing: none
 attn_implementation: sdpa
 expert_parallel_size: 1
+fsdp_reshard_after_forward: true
 chat_template: competition/templates/gemma4-nonthinking.jinja
 force_chat_template: true
 

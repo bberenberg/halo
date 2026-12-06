@@ -2,6 +2,7 @@
 model_name_or_path: /tmp/sft-merged
 moe_balancing: none
 expert_parallel_size: 1
+fsdp_reshard_after_forward: true
 attn_implementation: sdpa
 
 dataset:
