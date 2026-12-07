@@ -3,8 +3,11 @@
 
 from __future__ import annotations
 
+import ast
 from pathlib import Path
+import subprocess
 import unittest
+from unittest.mock import patch
 
 from competition.personal_assistant import colab_runner
 
@@ -205,6 +208,73 @@ class ColabRunnerTests(unittest.TestCase):
         self.assertEqual(parsed.session, "halo-q4b")
         self.assertEqual(parsed.mode, "eval")
         self.assertEqual(parsed.task_args, ["--", "--model-id", "Qwen/Qwen3.5-4B", "--run-pa720"])
+
+    def test_generated_remote_scripts_parse_and_probe_failover(self) -> None:
+        for env_name in ("halo", "vllm"):
+            src = colab_runner._bootstrap_worker_script(
+                env_name=env_name,
+                with_causal_conv1d=(env_name == "halo"),
+                job_dir=Path(f"/content/jobs/bootstrap-{env_name}"),
+                halo_venv=Path("/content/venvs/halo"),
+                vllm_venv=Path("/content/venvs/vllm"),
+                repo_dir=Path("/content/repo"),
+            )
+            ast.parse(src)
+
+        worker_src = colab_runner._build_remote_worker_source(
+            {
+                "job_name": "q4b-sft-v7",
+                "mode": "sft",
+                "job_dir": "/content/jobs/q4b-sft-v7",
+                "out_dir": "/content/jobs/q4b-sft-v7/out",
+                "scratch_dir": "/content/scratch",
+                "repo_dir": "/content/repo",
+                "task_cmd": ["/content/venvs/halo/bin/python", "-u", "/content/repo/scripts/training/sft.py", "cfg.yaml"],
+                "task_env": {"PYTHONPATH": "/content/repo"},
+                "merge_cmd": None,
+                "merge_env": None,
+            }
+        )
+        ast.parse(worker_src)
+
+        self.assertEqual(
+            colab_runner.probe_gpu_attempts(["G4", "A100", "H100", "L4"]),
+            [("G4", False), ("A100", True), ("A100", False), ("H100", False), ("L4", False)],
+        )
+
+        calls: list[tuple[list[str], float | None]] = []
+
+        def fake_run(cmd, **kwargs):
+            if cmd[:2] == ["colab", "new"]:
+                calls.append((list(cmd), kwargs.get("timeout")))
+                if "G4" in cmd:
+                    raise subprocess.TimeoutExpired(cmd=cmd, timeout=60.0)
+                if "--high-mem" in cmd:
+                    return subprocess.CompletedProcess(cmd, 1, stdout="", stderr="no high mem")
+                return subprocess.CompletedProcess(cmd, 0, stdout="ok", stderr="")
+            if cmd[:2] == ["colab", "usage"]:
+                return subprocess.CompletedProcess(cmd, 0, stdout="Current balance: 2660", stderr="")
+            raise AssertionError(f"Unexpected subprocess.run: {cmd}")
+
+        with (
+            patch.object(colab_runner.subprocess, "run", side_effect=fake_run),
+            patch.object(
+                colab_runner,
+                "_run_colab_script",
+                return_value=subprocess.CompletedProcess(["colab", "exec"], 0, stdout='{"gpu_query": "A100"}', stderr=""),
+            ),
+        ):
+            parsed_probe = colab_runner.parse_args(["probe", "--session", "halo-q4b", "--assign-timeout", "45"])
+            colab_runner._cmd_probe(parsed_probe)
+
+        self.assertEqual(
+            calls,
+            [
+                (["colab", "new", "-s", "halo-q4b", "--gpu", "G4"], 45.0),
+                (["colab", "new", "-s", "halo-q4b", "--gpu", "A100", "--high-mem"], 45.0),
+                (["colab", "new", "-s", "halo-q4b", "--gpu", "A100"], 45.0),
+            ],
+        )
 
 
 if __name__ == "__main__":

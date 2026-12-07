@@ -33,7 +33,8 @@ DEFAULT_REMOTE_JOBS_DIR = Path("/content/jobs")
 DEFAULT_HALO_VENV = Path("/content/venvs/halo")
 DEFAULT_VLLM_VENV = Path("/content/venvs/vllm")
 DEFAULT_REMOTE_PATH = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
-DEFAULT_PROBE_GPUS: tuple[str, ...] = ("H100", "G4", "A100", "L4")
+DEFAULT_PROBE_GPUS: tuple[str, ...] = ("G4", "A100", "H100", "L4")
+_HIGH_MEM_GPUS: frozenset[str] = frozenset({"A100", "T4"})
 
 HALO_TORCH_PACKAGES: tuple[str, ...] = (
     "torch~=2.11.0",
@@ -279,25 +280,41 @@ def _parse_gpu_list(raw: str) -> list[str]:
     return gpus
 
 
+def probe_gpu_attempts(gpus: Sequence[str]) -> list[tuple[str, bool]]:
+    """Build ``(gpu, high_mem)`` attempts, trying ``--high-mem`` only on multi-shape GPUs."""
+    attempts: list[tuple[str, bool]] = []
+    for gpu in gpus:
+        g = gpu.strip().upper()
+        if g in _HIGH_MEM_GPUS:
+            attempts.append((g, True))
+            attempts.append((g, False))
+        else:
+            attempts.append((g, False))
+    return attempts
+
+
 def _cmd_probe(args: argparse.Namespace) -> None:
     session = args.session
     gpus = _parse_gpu_list(args.gpus)
+    assign_timeout = max(5.0, float(args.assign_timeout))
     selected_gpu: str | None = None
     last_err = ""
 
-    for gpu in gpus:
-        attempts = [[gpu, True], [gpu, False]] if gpu != "L4" else [[gpu, False]]
-        for gpu_name, high_mem in attempts:
-            cmd = ["colab", "new", "-s", session, "--gpu", gpu_name]
-            if high_mem:
-                cmd.append("--high-mem")
-            res = subprocess.run(cmd, text=True, capture_output=True, check=False)
-            if res.returncode == 0:
-                selected_gpu = f"{gpu_name}{'+high-mem' if high_mem else ''}"
-                break
-            last_err = (res.stderr or res.stdout or "").strip()
-        if selected_gpu is not None:
+    for gpu_name, high_mem in probe_gpu_attempts(gpus):
+        cmd = ["colab", "new", "-s", session, "--gpu", gpu_name]
+        if high_mem:
+            cmd.append("--high-mem")
+        try:
+            res = subprocess.run(cmd, text=True, capture_output=True, check=False, timeout=assign_timeout)
+        except subprocess.TimeoutExpired:
+            last_err = f"{gpu_name}{'+high-mem' if high_mem else ''} timed out after {assign_timeout}s"
+            print(f"[colab_runner] {last_err}; trying next GPU...", flush=True)
+            continue
+        if res.returncode == 0:
+            selected_gpu = f"{gpu_name}{'+high-mem' if high_mem else ''}"
             break
+        last_err = (res.stderr or res.stdout or "").strip()
+        print(f"[colab_runner] {gpu_name}{'+high-mem' if high_mem else ''} failed: {last_err[:200]}", flush=True)
 
     if selected_gpu is None:
         raise RuntimeError(f"Failed to allocate Colab session {session!r} on {gpus}: {last_err}")
@@ -863,6 +880,7 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     p_probe = sub.add_parser("probe", help="Provision a Colab GPU VM and report GPU/CUDA/disk/CU stats.")
     p_probe.add_argument("--session", required=True)
     p_probe.add_argument("--gpus", default=",".join(DEFAULT_PROBE_GPUS))
+    p_probe.add_argument("--assign-timeout", type=float, default=60.0)
 
     p_sync = sub.add_parser("sync", help="Archive Halo source + competition configs and upload to /content/repo.")
     p_sync.add_argument("--session", required=True)
