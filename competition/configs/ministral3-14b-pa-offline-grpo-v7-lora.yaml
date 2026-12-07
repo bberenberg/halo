@@ -15,7 +15,7 @@ lora_target_modules: '.*language_model\.layers\.\d+\.(self_attn\.(q_proj|k_proj|
 
 loss_type: dapo
 advantage_method: z_norm
-kl_beta: 0.04
+kl_beta: 0.05
 min_log_prob: -3.0
 initial_min_log_prob: -0.5
 use_chunked_grpo_logprobs: true

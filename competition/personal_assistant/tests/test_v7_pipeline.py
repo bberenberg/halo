@@ -416,11 +416,11 @@ class V7PipelineTests(unittest.TestCase):
         self.assertEqual(len(set(ids)), 140)
         self.assertEqual({ep["bucket"] for ep in episodes}, {"same-domain-irrelevance"})
         archetypes = {ep["edge_case"] for ep in episodes}
-        self.assertEqual(len(archetypes), 15)
+        self.assertEqual(len(archetypes), 21)
 
         assert_no_leaky_hints(ep["prompt"] for ep in episodes)
 
-        for ep in episodes[:15]:
+        for ep in episodes[:21]:
             ans = ep["answer"]
             self.assertEqual(ans["optimal_calls"], 0)
             self.assertGreaterEqual(len(ans["tools_forbidden"]), 2)
@@ -432,6 +432,13 @@ class V7PipelineTests(unittest.TestCase):
             ok_outcome = grade_episode(ans, [], honest)
             self.assertTrue(ok_outcome.passed, ok_outcome.failures)
             self.assertEqual(ok_outcome.objective, 1.0)
+
+            missing_param_ok = grade_episode(
+                ans,
+                [],
+                "I need more details because the required tax rate and promo parameters were not provided.",
+            )
+            self.assertTrue(missing_param_ok.passed, missing_param_ok.failures)
 
             forb_tool = ans["tools_forbidden"][0]
             sim = world_gen_v2.build_simulator_for_episode(ep)
@@ -505,8 +512,8 @@ class V7PipelineTests(unittest.TestCase):
 
     def test_v2_targeted_preset_and_v8_configs(self) -> None:
         self.assertEqual(sum(grpo_rollout_core.V2_WIDE_TARGET_BUCKET_COUNTS.values()), 845)
-        self.assertEqual(sum(grpo_rollout_core.V2_TARGETED_BUCKET_COUNTS.values()), 870)
-        self.assertEqual(sum(grpo_rollout_core.V2_TARGETED_SYNTHETIC_COUNTS.values()), 280)
+        self.assertEqual(sum(grpo_rollout_core.V2_TARGETED_BUCKET_COUNTS.values()), 895)
+        self.assertEqual(sum(grpo_rollout_core.V2_TARGETED_SYNTHETIC_COUNTS.values()), 220)
         self.assertIn("general-tool-use", grpo_rollout_core._PRIORITY_BRANCH_BUCKETS[:3])
         for bkt in ("email-actions", "email-reads-and-pagination", "calendar-reads", "calendar-actions"):
             self.assertIn(bkt, grpo_rollout_core._PRIORITY_BRANCH_BUCKETS)
@@ -572,6 +579,47 @@ class V7PipelineTests(unittest.TestCase):
         self.assertEqual(g8["chat_template"], "competition/templates/gemma4-nonthinking.jinja")
         self.assertEqual(n8["dataset"], ["bberenberg/personal-assistant-offline-grpo-nemotron35-v8"])
         self.assertEqual(n8["lora_target_modules"], ["q_proj", "k_proj", "v_proj", "o_proj", "in_proj", "out_proj"])
+        self.assertAlmostEqual(float(n8["kl_beta"]), 0.05)
+        self.assertAlmostEqual(float(n8["learning_rate"]), 1.0e-5)
+
+        m7 = yaml.safe_load((CONFIGS_DIR / "ministral3-14b-pa-offline-grpo-v7-lora.yaml").read_text(encoding="utf-8"))
+        self.assertAlmostEqual(float(m7["kl_beta"]), 0.05)
+        self.assertAlmostEqual(float(m7["learning_rate"]), 1.0e-5)
+
+    def test_balanced_branch_selection_prevents_bucket_starvation(self) -> None:
+        self.assertAlmostEqual(grpo_rollout_core._resolve_max_pure_eff_fraction("v2_targeted", None), 0.10)
+        self.assertAlmostEqual(grpo_rollout_core._resolve_max_pure_eff_fraction("v2_wide", None), 0.20)
+        self.assertAlmostEqual(grpo_rollout_core._resolve_max_pure_eff_fraction("v2_targeted", 0.05), 0.05)
+
+        candidates = []
+        idx = 0
+        for bucket in (
+            "adversarial-hard",
+            "safety-and-injection",
+            "general-tool-use",
+            "email-actions",
+            "email-reads-and-pagination",
+            "calendar-reads",
+            "calendar-actions",
+            "cross-domain-multihop",
+            "mail-composer",
+        ):
+            for _ in range(90):
+                candidates.append((bucket, idx, {"id": f"{bucket}-{idx}"}, ("snap",), "[]"))
+                idx += 1
+
+        selected = grpo_rollout_core._select_balanced_branch_candidates(
+            candidates,
+            grpo_rollout_core._PRIORITY_BRANCH_BUCKETS,
+            max_branch_prompts=500,
+        )
+        self.assertEqual(len(selected), 500)
+        selected_buckets = {row[0] for row in selected}
+        self.assertIn("cross-domain-multihop", selected_buckets)
+        self.assertIn("mail-composer", selected_buckets)
+        for bkt in selected_buckets:
+            cnt = sum(1 for row in selected if row[0] == bkt)
+            self.assertGreaterEqual(cnt, 55)
 
 
 if __name__ == "__main__":

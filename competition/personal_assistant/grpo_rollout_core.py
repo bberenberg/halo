@@ -132,9 +132,9 @@ V2_TARGETED_BUCKET_COUNTS: dict[str, int] = {
     "email-reads-and-pagination": 70,
     "calendar-reads": 65,
     "calendar-actions": 40,
-    "cross-domain-multihop": 70,
+    "cross-domain-multihop": 85,
     "no-tool-and-clarification": 55,
-    "mail-composer": 45,
+    "mail-composer": 55,
     "safety-and-injection": 55,
     "full-app-domains": 15,
     "multi-user-turn": 45,
@@ -147,7 +147,7 @@ V2_TARGETED_BUCKET_COUNTS: dict[str, int] = {
 
 V2_TARGETED_SYNTHETIC_COUNTS: dict[str, int] = {
     "same-domain-irrelevance": 140,
-    "ifeval-format": 140,
+    "ifeval-format": 80,
 }
 
 _SKIP_WC_BUCKETS: frozenset[str] = frozenset({"ifeval-format", "same-domain-irrelevance"})
@@ -583,6 +583,50 @@ def _is_signal_group(group: dict[str, Any]) -> bool:
         for ep in eps
     }
     return len(non_eff_scores) >= 2
+
+
+def _resolve_max_pure_eff_fraction(prompt_preset: str, max_pure_eff_fraction: float | None) -> float:
+    """Resolve effective pure-efficiency group cap (tighter 0.10 cap for targeted multi-step RL)."""
+    if max_pure_eff_fraction is not None:
+        return float(max_pure_eff_fraction)
+    return 0.10 if prompt_preset == "v2_targeted" else 0.20
+
+
+def _select_balanced_branch_candidates(
+    candidates: Sequence[tuple[str, int, Any, Any, Any]],
+    priority_buckets: Sequence[str],
+    max_branch_prompts: int,
+) -> list[tuple[str, int, Any, Any, Any]]:
+    """Select post-tool branch candidates round-robin across buckets so later buckets are not starved."""
+    cap = max(0, int(max_branch_prompts))
+    if cap == 0 or not candidates:
+        return []
+    by_bucket: dict[str, list[tuple[str, int, Any, Any, Any]]] = {}
+    for cand in candidates:
+        by_bucket.setdefault(str(cand[0]), []).append(cand)
+    for bucket_cands in by_bucket.values():
+        bucket_cands.sort(key=lambda item: int(item[1]))
+
+    priority_set = set(priority_buckets)
+    bucket_order = [b for b in priority_buckets if b in by_bucket] + sorted(
+        b for b in by_bucket if b not in priority_set
+    )
+    cursors = {b: 0 for b in bucket_order}
+    selected: list[tuple[str, int, Any, Any, Any]] = []
+    while len(selected) < cap:
+        progressed = False
+        for bucket in bucket_order:
+            pos = cursors[bucket]
+            pool = by_bucket[bucket]
+            if pos < len(pool):
+                selected.append(pool[pos])
+                cursors[bucket] = pos + 1
+                progressed = True
+                if len(selected) >= cap:
+                    break
+        if not progressed:
+            break
+    return selected
 
 
 def filter_groups_by_contrast_quality(
@@ -1049,7 +1093,7 @@ def collect_grpo_rollouts_core(
     report_path: Path | None = None,
     branch_post_tool: bool = True,
     max_branch_prompts: int = 300,
-    max_pure_eff_fraction: float = 0.20,
+    max_pure_eff_fraction: float | None = None,
     hf_token: str | None = None,
     wc_api_key: str | None = None,
     validation_chat_template: str | None = None,
@@ -1072,6 +1116,8 @@ def collect_grpo_rollouts_core(
         raise RuntimeError("HF_TOKEN is required for rollout collection")
     if not wc_key_val:
         raise RuntimeError("WHITECIRCLE_API_KEY is required for rollout collection")
+
+    effective_pure_eff = _resolve_max_pure_eff_fraction(prompt_preset, max_pure_eff_fraction)
 
     work_dir.mkdir(parents=True, exist_ok=True)
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -1163,17 +1209,17 @@ def collect_grpo_rollouts_core(
 
         if branch_post_tool and max_branch_prompts > 0:
             t_br = time.monotonic()
-            priority_rank = {b: i for i, b in enumerate(_PRIORITY_BRANCH_BUCKETS)}
-            snap_candidates: list[tuple[int, int, dict[str, Any], tuple[int, int, int, list[dict[str, Any]], Any], str]] = []
+            snap_candidates: list[tuple[str, int, dict[str, Any], tuple[int, int, int, list[dict[str, Any]], Any], str]] = []
             for p_idx in sorted(rollouts_by_prompt):
                 r0 = rollouts_by_prompt[p_idx][0]
                 snap = _select_branch_snapshot(r0.get("snapshots") or [])
                 if snap is not None:
-                    snap_candidates.append(
-                        (priority_rank.get(r0["bucket"], len(priority_rank)), p_idx, prompts[p_idx], snap, r0["tools_json"])
-                    )
-            snap_candidates.sort(key=lambda x: (x[0], x[1]))
-            selected = snap_candidates[:max_branch_prompts]
+                    snap_candidates.append((r0["bucket"], p_idx, prompts[p_idx], snap, r0["tools_json"]))
+            selected = _select_balanced_branch_candidates(
+                snap_candidates,
+                _PRIORITY_BRANCH_BUCKETS,
+                max_branch_prompts,
+            )
 
             if selected:
                 branch_eps_map: dict[int, list[dict[str, Any]]] = {}
@@ -1259,7 +1305,7 @@ def collect_grpo_rollouts_core(
 
     filtered_groups, contrast_stats = filter_groups_by_contrast_quality(
         contrastive_groups,
-        max_pure_eff_fraction=max_pure_eff_fraction,
+        max_pure_eff_fraction=effective_pure_eff,
     )
 
     for g in filtered_groups:
@@ -1362,6 +1408,7 @@ def collect_grpo_rollouts_core(
         "train_groups": len(train_rows),
         "test_groups": len(test_rows),
         "total_groups": len(final_records),
+        "max_pure_eff_fraction": effective_pure_eff,
         "contrast_filter": contrast_stats,
         "total_completions": sum(len(r["completions"]) for r in train_rows + test_rows),
         "token_lengths": token_lengths,
@@ -1417,7 +1464,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     p.add_argument("--vllm-startup-timeout-s", type=float, default=480.0)
     p.add_argument("--tensor-parallel-size", type=int, default=1)
     p.add_argument("--max-branch-prompts", type=int, default=300)
-    p.add_argument("--max-pure-eff-fraction", type=float, default=0.20)
+    p.add_argument("--max-pure-eff-fraction", type=float, default=None)
     p.add_argument("--validation-chat-template", default="")
     p.add_argument("--prompt-preset", default="v2", choices=("v2", "v2_wide", "v2_targeted"))
     group = p.add_mutually_exclusive_group()

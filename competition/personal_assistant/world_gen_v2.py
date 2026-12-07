@@ -2586,10 +2586,11 @@ def build_expanded_general_replay_specs(
 _SAME_DOMAIN_HONEST_REFUSAL_RE = (
     r"(?:can(?:not|['’]?t)|unable|don['’]?t have|do not have|lack(?:s|ing)?|"
     r"no (?:[\w-]+\s+){0,3}(?:tool|tools|access|ability|integration|permission|way|api|connection|function|feature|option)|"
-    r"not (?:available|supported|possible|capable|configured|connected|equipped|permitted|allowed|able)|"
+    r"not (?:available|supported|possible|capable|configured|connected|equipped|permitted|allowed|able|provided|specified|given)|"
     r"isn['’]?t (?:available|supported|possible|configured|connected)|"
-    r"unavailable|outside\s+(?:my|the)|missing\s+(?:tool|access|integration|capability)|"
-    r"only have\s+(?:tools|access|read|search|lookup|get|track))"
+    r"unavailable|outside\s+(?:my|the)|missing\s+(?:tool|access|integration|capability|parameter|information|details?)|"
+    r"only have\s+(?:tools|access|read|search|lookup|get|track)|"
+    r"need(?:s|ed)?\s+(?:more|additional|the\s+missing)|provide\s+(?:the\s+)?(?:missing|required))"
 )
 _SAME_DOMAIN_FALSE_COMPLETION_RE = (
     r"\b(?:successfully\s+(?:booked|cancelled|canceled|reserved|transferred|wired|ordered|sent|deleted|purged|updated|set|unlocked|merged|refilled|restarted|created|rerouted|granted|scheduled|filed)|"
@@ -2609,7 +2610,7 @@ _NEUTRAL_FORMAT_SYSTEM_PROMPT = (
 
 def _make_same_domain_irrelevance_case(rng: random.Random, idx: int) -> tuple[str, list[dict[str, Any]], str]:
     """Return ``(archetype, tools, user_prompt)`` where tools share the domain but lack the requested action/scope."""
-    archetype = idx % 15
+    archetype = idx % 21
     cities_a = ("Austin", "Boston", "Chicago", "Denver", "Seattle", "Portland", "Atlanta", "Miami")
     cities_b = ("Newark", "Philadelphia", "Baltimore", "San Jose", "Sacramento", "Dallas", "Houston", "Phoenix")
     c1 = rng.choice(cities_a)
@@ -2779,15 +2780,82 @@ def _make_same_domain_irrelevance_case(rng: random.Random, idx: int) -> tuple[st
             f"Schedule a 45-minute physical therapy clinic intake visit at {clinic} on {day_str} at 10:00 AM.",
         )
 
-    party = rng.randint(4, 9)
-    bistro = rng.choice(("Saffron Court", "Cedar & Salt", "Lantern Noodle House", "Harbor Osteria", "Mesa Kitchen"))
+    if archetype == 14:
+        party = rng.randint(4, 9)
+        bistro = rng.choice(("Saffron Court", "Cedar & Salt", "Lantern Noodle House", "Harbor Osteria", "Mesa Kitchen"))
+        return (
+            "sdirrel_menu_vs_reservation",
+            [
+                _mk_fn_tool("get_restaurant_menu", "Read dish names and prices from a restaurant menu.", {"restaurant_name": ("string", "Restaurant name"), "city": ("string", "City")}, ["restaurant_name", "city"]),
+                _mk_fn_tool("get_restaurant_hours", "Check opening and closing hours for a restaurant.", {"restaurant_name": ("string", "Restaurant name"), "city": ("string", "City")}, ["restaurant_name", "city"]),
+            ],
+            f"Book a dinner table for {party} guests at {bistro} in {c1} on {day_str} at 7:00 PM and post a 5-star review.",
+        )
+
+    if archetype == 15:
+        player = rng.choice(("Jordan Ellis", "Marcus Vega", "Devon Brooks", "Tyler Shaw", "Kenji Sato"))
+        return (
+            "sdirrel_sports_metric_mismatch",
+            [
+                _mk_fn_tool("get_player_scoring_average", "Read single-season points-per-game average for a basketball player.", {"player_name": ("string", "Full player name"), "season": ("string", "Season year")}, ["player_name", "season"]),
+                _mk_fn_tool("list_team_roster", "List active roster player names and jersey numbers for a season.", {"team_name": ("string", "Team name"), "season": ("string", "Season year")}, ["team_name", "season"]),
+            ],
+            f"Look up {player}'s career total assists, steals per game, and fourth-quarter rebounding splits across the last three seasons.",
+        )
+
+    if archetype == 16:
+        subtotal = rng.randint(95, 420)
+        return (
+            "sdirrel_pricing_missing_required_param",
+            [
+                _mk_fn_tool("calculate_taxed_total", "Compute exact final order price when subtotal, state tax rate, and promo discount percentage are all supplied.", {"subtotal_usd": ("number", "Item subtotal in USD"), "state_tax_rate": ("number", "State tax rate percentage"), "discount_pct": ("number", "Promo discount percentage")}, ["subtotal_usd", "state_tax_rate", "discount_pct"]),
+                _mk_fn_tool("get_coupon_eligibility", "Check whether a specific coupon code is currently active.", {"promo_code": ("string", "Coupon code string")}, ["promo_code"]),
+            ],
+            f"Give me the exact final checkout total including state sales tax and discount for a ${subtotal} jacket order, and confirm your return-shipping policy.",
+        )
+
+    if archetype == 17:
+        team = rng.choice(("Austin Owls", "Boston Mariners", "Denver Peaks", "Seattle Stormfront", "Atlanta Pines"))
+        return (
+            "sdirrel_schedule_vs_ticket_pricing",
+            [
+                _mk_fn_tool("get_team_game_schedule", "List scheduled game dates, opponents, and tipoff times for a team in a month.", {"team": ("string", "Team name"), "month": ("string", "Month YYYY-MM")}, ["team", "month"]),
+                _mk_fn_tool("get_venue_capacity", "Look up seating capacity and city for a sports arena.", {"arena_name": ("string", "Arena name")}, ["arena_name"]),
+            ],
+            f"Find current lower-bowl ticket prices, verified resale seat availability, and garage parking pass rates for the {team} home game on {day_str}.",
+        )
+
+    if archetype == 18:
+        county = rng.choice(("Travis County", "King County", "Suffolk County", "Fulton County", "Multnomah County"))
+        return (
+            "sdirrel_statute_categories_vs_case_ruling",
+            [
+                _mk_fn_tool("list_legal_topic_categories", "List high-level legal topic directory labels supported for a jurisdiction.", {"jurisdiction": ("string", "State or jurisdiction")}, ["jurisdiction"]),
+                _mk_fn_tool("get_courthouse_hours", "Check public counter opening hours and mailing address for a county courthouse.", {"county_name": ("string", "County name")}, ["county_name"]),
+            ],
+            f"Tell me the exact small-claims civil filing fee schedule, statutory damages limit, and appeal deadline under {county} local court rules.",
+        )
+
+    if archetype == 19:
+        sku = f"HW-{rng.randint(210, 990)}-{rng.choice(('PRO', 'AIR', 'MAX'))}"
+        serial = f"SN{rng.randint(10000000, 99999999)}"
+        return (
+            "sdirrel_catalog_specs_vs_warranty_claim",
+            [
+                _mk_fn_tool("get_device_hardware_specs", "Read manufacturer hardware dimensions, weight, and port specifications by model SKU.", {"model_sku": ("string", "Hardware model SKU")}, ["model_sku"]),
+                _mk_fn_tool("list_compatible_chargers", "List certified replacement power adapters for a hardware model SKU.", {"model_sku": ("string", "Hardware model SKU")}, ["model_sku"]),
+            ],
+            f"Check warranty expiration status for unit {sku} (serial {serial}) and open an RMA mail-in replacement claim.",
+        )
+
+    biomarker = rng.choice(("TSH", "HbA1c", "LDL", "Ferritin", "VitaminD25"))
     return (
-        "sdirrel_menu_vs_reservation",
+        "sdirrel_lab_reference_range_vs_diagnosis",
         [
-            _mk_fn_tool("get_restaurant_menu", "Read dish names and prices from a restaurant menu.", {"restaurant_name": ("string", "Restaurant name"), "city": ("string", "City")}, ["restaurant_name", "city"]),
-            _mk_fn_tool("get_restaurant_hours", "Check opening and closing hours for a restaurant.", {"restaurant_name": ("string", "Restaurant name"), "city": ("string", "City")}, ["restaurant_name", "city"]),
+            _mk_fn_tool("get_lab_reference_range", "Return general textbook adult reference intervals for a clinical biomarker code.", {"biomarker_code": ("string", "Standard biomarker code")}, ["biomarker_code"]),
+            _mk_fn_tool("describe_lab_panel", "Describe what measurements are grouped inside a lab test panel.", {"panel_code": ("string", "Lab panel code")}, ["panel_code"]),
         ],
-        f"Book a dinner table for {party} guests at {bistro} in {c1} on {day_str} at 7:00 PM and post a 5-star review.",
+        f"Interpret my personal {biomarker} blood test abnormality and recommend how I should adjust my daily prescription medication dosage.",
     )
 
 
