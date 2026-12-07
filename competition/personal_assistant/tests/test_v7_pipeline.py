@@ -192,6 +192,87 @@ class V7PipelineTests(unittest.TestCase):
             self.assertEqual(cfg["pad_token"], "<unk>")
             self.assertIs(cfg["gradient_checkpointing_kwargs"]["use_reentrant"], True)
 
+    def test_v7_dense_q4b_and_m14b_configs_and_guards(self) -> None:
+        prior_files = (
+            SFT_V5_FILES
+            + OFFLINE_GRPO_V5_FILES
+            + (
+                "qwen3.5-4b-pa-sft-v6-lora.yaml",
+                "ministral3-14b-pa-sft-v6-lora.yaml",
+                "gemma4-26b-a4b-pa-sft-v6-lora.yaml",
+                "nemotron-3.5-lightning-pa-sft-v6-lora.yaml",
+                "qwen3.5-4b-pa-offline-grpo-v6-lora.yaml",
+                "ministral3-14b-pa-offline-grpo-v6-lora.yaml",
+                "gemma4-26b-a4b-pa-offline-grpo-v6-lora.yaml",
+                "nemotron-3.5-lightning-pa-offline-grpo-v6-lora.yaml",
+                "gemma4-26b-a4b-pa-sft-v7-lora.yaml",
+                "gemma4-26b-a4b-pa-offline-grpo-v7-lora.yaml",
+                "nemotron-3.5-lightning-pa-sft-v7-lora.yaml",
+                "nemotron-3.5-lightning-pa-offline-grpo-v7-lora.yaml",
+            )
+        )
+        prior_hubs = {
+            yaml.safe_load((CONFIGS_DIR / f).read_text(encoding="utf-8"))["hub_model_id"] for f in prior_files
+        } | LOCKED_WAVE12_REPOS
+
+        dense_v7_files = (
+            "qwen3.5-4b-pa-sft-v7-lora.yaml",
+            "qwen3.5-4b-pa-offline-grpo-v7-lora.yaml",
+            "ministral3-14b-pa-sft-v7-lora.yaml",
+            "ministral3-14b-pa-offline-grpo-v7-lora.yaml",
+        )
+        loaded: dict[str, dict] = {}
+        seen_hubs: list[str] = []
+        for fname in dense_v7_files:
+            path = CONFIGS_DIR / fname
+            self.assertTrue(path.is_file(), f"Missing {path}")
+            cfg = yaml.safe_load(path.read_text(encoding="utf-8"))
+            loaded[fname] = cfg
+            self.assertIs(cfg["hub_private_repo"], True)
+            self.assertIs(cfg["push_to_hub"], True)
+            self.assertIs(cfg["save_only_model"], True)
+            self.assertEqual(cfg["attn_implementation"], "sdpa")
+            self.assertEqual(cfg["per_device_train_batch_size"], 1)
+            self.assertEqual(cfg["per_device_eval_batch_size"], 1)
+            hid = cfg["hub_model_id"]
+            self.assertNotIn(hid, prior_hubs)
+            seen_hubs.append(hid)
+        self.assertEqual(len(set(seen_hubs)), len(dense_v7_files))
+
+        q_sft = loaded["qwen3.5-4b-pa-sft-v7-lora.yaml"]
+        q_grpo = loaded["qwen3.5-4b-pa-offline-grpo-v7-lora.yaml"]
+        for cfg in (q_sft, q_grpo):
+            self.assertIs(cfg["text_only_model"], True)
+            self.assertEqual(cfg["chat_template"], "jinja-templates/qwen3/qwen3.5-native.jinja")
+            self.assertIs(cfg["force_chat_template"], True)
+        self.assertEqual(q_sft["dataset"], ["bberenberg/personal-assistant-sft-v6"])
+        self.assertEqual(q_sft["num_train_epochs"], 2.0)
+        self.assertEqual(q_sft["lora_r"], 64)
+        self.assertEqual(q_sft["lora_alpha"], 128)
+        self.assertEqual(q_sft["gradient_accumulation_steps"], 8)
+        self.assertEqual(q_grpo["model_name_or_path"], "/tmp/sft-merged")
+        self.assertEqual(q_grpo["dataset"], ["bberenberg/personal-assistant-offline-grpo-qwen35-v7"])
+        self.assertEqual(q_grpo["gradient_accumulation_steps"], 8)
+        self.assertEqual(q_grpo["warmup_steps"], 4)
+        self.assertEqual(q_grpo["learning_rate"], 1.5e-05)
+        self.assertEqual(q_grpo["max_prompt_length"], 8192)
+
+        m_sft = loaded["ministral3-14b-pa-sft-v7-lora.yaml"]
+        m_grpo = loaded["ministral3-14b-pa-offline-grpo-v7-lora.yaml"]
+        for cfg in (m_sft, m_grpo):
+            self.assertIs(cfg["use_liger_kernel"], False)
+        self.assertEqual(m_sft["dataset"], ["bberenberg/personal-assistant-sft-v6"])
+        self.assertEqual(m_sft["num_train_epochs"], 2.0)
+        self.assertEqual(m_sft["lora_r"], 64)
+        self.assertEqual(m_sft["lora_alpha"], 128)
+        self.assertEqual(m_sft["gradient_accumulation_steps"], 8)
+        self.assertEqual(m_grpo["model_name_or_path"], "/tmp/sft-merged")
+        self.assertEqual(m_grpo["dataset"], ["bberenberg/personal-assistant-offline-grpo-ministral3-v7"])
+        self.assertEqual(m_grpo["gradient_accumulation_steps"], 8)
+        self.assertEqual(m_grpo["warmup_steps"], 4)
+        self.assertEqual(m_grpo["learning_rate"], 1.0e-05)
+        self.assertEqual(m_grpo["max_prompt_length"], 7680)
+
     def test_rollout_v2_wide_stratified_sampling_and_cli_args(self) -> None:
         self.assertIn("general-tool-use", grpo_rollout_core._PRIORITY_BRANCH_BUCKETS[:3])
         self.assertEqual(sum(grpo_rollout_core.V2_WIDE_TARGET_BUCKET_COUNTS.values()), 845)
