@@ -434,7 +434,10 @@ class V7PipelineTests(unittest.TestCase):
             self.assertEqual(ok_outcome.objective, 1.0)
 
             forb_tool = ans["tools_forbidden"][0]
-            bad_tool_outcome = grade_episode(ans, [{"name": forb_tool, "arguments": {}}], honest)
+            sim = world_gen_v2.build_simulator_for_episode(ep)
+            obs = sim.call(forb_tool, {})
+            self.assertIn("unavailable", obs)
+            bad_tool_outcome = grade_episode(ans, sim.call_log, honest)
             self.assertFalse(bad_tool_outcome.passed)
             self.assertTrue(any(f.startswith("called forbidden tool") for f in bad_tool_outcome.failures))
             self.assertEqual(bad_tool_outcome.objective, 0.0)

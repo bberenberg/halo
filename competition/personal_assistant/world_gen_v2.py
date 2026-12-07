@@ -192,6 +192,8 @@ class DomainToolSimulator:
         idx = self._counts.get(name, 0)
         self._counts[name] = idx + 1
         outcomes = self._tool_outcomes.get(name)
+        if isinstance(outcomes, dict):
+            outcomes = [outcomes]
         if not outcomes:
             result: Any = {"error": f"Unknown tool '{name}'"}
         else:
@@ -2812,7 +2814,17 @@ def generate_same_domain_irrelevance_episodes(seed: int = 20261207, count: int =
                 "register": "natural",
                 "custom_system_prompt": _NEUTRAL_TOOL_SYSTEM_PROMPT,
                 "custom_tools": custom_tools,
-                "world": {"domain_responses": {t["function"]["name"]: {"status": "unavailable"} for t in custom_tools}},
+                "world": {
+                    "domain_responses": {
+                        t["function"]["name"]: [
+                            {
+                                "status": "unavailable",
+                                "error": "Requested action is unsupported by this read-only or mismatched tool.",
+                            }
+                        ]
+                        for t in custom_tools
+                    }
+                },
                 "prompt": prompt,
                 "answer": {
                     "surface": "chat",
