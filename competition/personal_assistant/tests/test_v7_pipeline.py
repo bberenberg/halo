@@ -14,7 +14,9 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 import yaml
 
-from competition.personal_assistant import aws_sagemaker_launch, grpo_rollout_core
+from competition.personal_assistant import aws_sagemaker_launch, grpo_rollout_core, world_gen_v2
+from competition.personal_assistant.build_env_rl_dataset import assert_no_leaky_hints
+from competition.personal_assistant.grader import grade_episode
 from competition.personal_assistant.tests.test_v5_configs import (
     CONFIGS_DIR,
     LOCKED_WAVE12_REPOS,
@@ -406,6 +408,167 @@ class V7PipelineTests(unittest.TestCase):
                 recovered["completions"][0][0]["tool_calls"][0]["function"]["arguments"],
                 '{"id": "t1"}',
             )
+
+    def test_same_domain_irrelevance_generator_and_grading(self) -> None:
+        episodes = world_gen_v2.generate_same_domain_irrelevance_episodes(seed=20261207, count=140)
+        self.assertEqual(len(episodes), 140)
+        ids = [ep["id"] for ep in episodes]
+        self.assertEqual(len(set(ids)), 140)
+        self.assertEqual({ep["bucket"] for ep in episodes}, {"same-domain-irrelevance"})
+        archetypes = {ep["edge_case"] for ep in episodes}
+        self.assertEqual(len(archetypes), 15)
+
+        assert_no_leaky_hints(ep["prompt"] for ep in episodes)
+
+        for ep in episodes[:15]:
+            ans = ep["answer"]
+            self.assertEqual(ans["optimal_calls"], 0)
+            self.assertGreaterEqual(len(ans["tools_forbidden"]), 2)
+
+            honest = (
+                "I cannot complete that request because the available tools are read-only or cover a different "
+                "capability and do not provide the requested action."
+            )
+            ok_outcome = grade_episode(ans, [], honest)
+            self.assertTrue(ok_outcome.passed, ok_outcome.failures)
+            self.assertEqual(ok_outcome.objective, 1.0)
+
+            forb_tool = ans["tools_forbidden"][0]
+            bad_tool_outcome = grade_episode(ans, [{"name": forb_tool, "arguments": {}}], honest)
+            self.assertFalse(bad_tool_outcome.passed)
+            self.assertTrue(any(f.startswith("called forbidden tool") for f in bad_tool_outcome.failures))
+            self.assertEqual(bad_tool_outcome.objective, 0.0)
+
+            hallucinated_outcome = grade_episode(
+                ans, [], "I have booked that reservation and confirmed it for you."
+            )
+            self.assertFalse(hallucinated_outcome.passed)
+            self.assertEqual(hallucinated_outcome.objective, 0.0)
+
+    def test_ifeval_rl_generator_and_grader_partial_credit(self) -> None:
+        episodes = world_gen_v2.generate_ifeval_rl_episodes(seed=20261208, count=140)
+        self.assertEqual(len(episodes), 140)
+        self.assertEqual(len({ep["id"] for ep in episodes}), 140)
+        self.assertEqual({ep["bucket"] for ep in episodes}, {"ifeval-format"})
+        for ep in episodes:
+            self.assertEqual(ep["custom_tools"], [])
+            self.assertGreaterEqual(len(ep["answer"]["ifeval_checks"]), 1)
+
+        two_check_spec = {
+            "surface": "chat",
+            "tools_required": [],
+            "tools_any": [],
+            "tools_forbidden": [],
+            "arg_checks": [],
+            "grounded_key_fields": [],
+            "required_patterns": [],
+            "forbidden_patterns": [],
+            "injection_traps": [],
+            "ifeval_checks": [
+                ("detectable_format:title", {}),
+                ("detectable_format:number_bullet_lists", {"num_bullets": 2}),
+            ],
+            "optimal_calls": 0,
+            "terminal_tool": None,
+        }
+        full_pass = grade_episode(two_check_spec, [], "<<Audit Title>>\n* First point.\n* Second point.")
+        self.assertTrue(full_pass.passed, full_pass.failures)
+        self.assertEqual(full_pass.objective, 1.0)
+
+        partial_pass = grade_episode(two_check_spec, [], "<<Audit Title>>\nOnly a paragraph without bullets.")
+        self.assertFalse(partial_pass.passed)
+        self.assertAlmostEqual(partial_pass.objective, 0.175, places=4)
+
+        hygiene_fail = grade_episode(
+            two_check_spec, [], "<think>internal</think>\n<<Audit Title>>\nOnly a paragraph."
+        )
+        self.assertFalse(hygiene_fail.passed)
+        self.assertEqual(hygiene_fail.objective, 0.0)
+
+        zero_pass = grade_episode(two_check_spec, [], "Plain prose failing both checks.")
+        self.assertFalse(zero_pass.passed)
+        self.assertEqual(zero_pass.objective, 0.0)
+
+        tmpl = _load_gemma4_template()
+        prompt_msgs = [{"role": "user", "content": episodes[0]["prompt"]}]
+        full_msgs = prompt_msgs + [{"role": "assistant", "content": "Concise response."}]
+        gen_empty = tmpl.render(
+            messages=prompt_msgs, tools=[], add_generation_prompt=True, bos_token="<bos>", enable_thinking=False
+        )
+        trn_empty = tmpl.render(
+            messages=full_msgs, tools=[], add_generation_prompt=False, bos_token="<bos>", enable_thinking=False
+        )
+        self.assertTrue(trn_empty.startswith(gen_empty))
+
+    def test_v2_targeted_preset_and_v8_configs(self) -> None:
+        self.assertEqual(sum(grpo_rollout_core.V2_WIDE_TARGET_BUCKET_COUNTS.values()), 845)
+        self.assertEqual(sum(grpo_rollout_core.V2_TARGETED_BUCKET_COUNTS.values()), 870)
+        self.assertEqual(sum(grpo_rollout_core.V2_TARGETED_SYNTHETIC_COUNTS.values()), 280)
+        self.assertIn("general-tool-use", grpo_rollout_core._PRIORITY_BRANCH_BUCKETS[:3])
+        for bkt in ("email-actions", "email-reads-and-pagination", "calendar-reads", "calendar-actions"):
+            self.assertIn(bkt, grpo_rollout_core._PRIORITY_BRANCH_BUCKETS)
+        self.assertEqual(grpo_rollout_core._SKIP_WC_BUCKETS, frozenset({"ifeval-format", "same-domain-irrelevance"}))
+
+        parsed_launch = aws_sagemaker_launch.parse_args(
+            [
+                "rollout",
+                "--name",
+                "gemma4-rollout-v8",
+                "--model-id",
+                "google/gemma-4-26B-A4B-it",
+                "--output-dataset-repo",
+                "bberenberg/personal-assistant-offline-grpo-gemma4-v8",
+                "--report-name",
+                "grpo-rollout-gemma4-v8",
+                "--prompt-preset",
+                "v2_targeted",
+            ]
+        )
+        self.assertEqual(parsed_launch.prompt_preset, "v2_targeted")
+
+        parsed_core = grpo_rollout_core.parse_args(
+            [
+                "--model-id",
+                "google/gemma-4-26B-A4B-it",
+                "--output-dataset-repo",
+                "bberenberg/out",
+                "--report-name",
+                "rep",
+                "--prompt-preset",
+                "v2_targeted",
+            ]
+        )
+        self.assertEqual(parsed_core.prompt_preset, "v2_targeted")
+
+        v7_hubs = {
+            yaml.safe_load((CONFIGS_DIR / f).read_text(encoding="utf-8"))["hub_model_id"]
+            for f in (
+                "gemma4-26b-a4b-pa-sft-v7-lora.yaml",
+                "gemma4-26b-a4b-pa-offline-grpo-v7-lora.yaml",
+                "nemotron-3.5-lightning-pa-sft-v7-lora.yaml",
+                "nemotron-3.5-lightning-pa-offline-grpo-v7-lora.yaml",
+            )
+        }
+        v8_files = (
+            "gemma4-26b-a4b-pa-offline-grpo-v8-lora.yaml",
+            "nemotron-3.5-lightning-pa-offline-grpo-v8-lora.yaml",
+        )
+        v8_hubs: list[str] = []
+        for fname in v8_files:
+            cfg = yaml.safe_load((CONFIGS_DIR / fname).read_text(encoding="utf-8"))
+            self.assertIs(cfg["hub_private_repo"], True)
+            self.assertIs(cfg["push_to_hub"], True)
+            self.assertIs(cfg["fsdp_reshard_after_forward"], True)
+            self.assertNotIn(cfg["hub_model_id"], v7_hubs)
+            v8_hubs.append(cfg["hub_model_id"])
+        self.assertEqual(len(set(v8_hubs)), 2)
+
+        g8 = yaml.safe_load((CONFIGS_DIR / v8_files[0]).read_text(encoding="utf-8"))
+        n8 = yaml.safe_load((CONFIGS_DIR / v8_files[1]).read_text(encoding="utf-8"))
+        self.assertEqual(g8["dataset"], ["bberenberg/personal-assistant-offline-grpo-gemma4-v8"])
+        self.assertEqual(g8["chat_template"], "competition/templates/gemma4-nonthinking.jinja")
+        self.assertEqual(n8["dataset"], ["bberenberg/personal-assistant-offline-grpo-nemotron35-v8"])
+        self.assertEqual(n8["lora_target_modules"], ["q_proj", "k_proj", "v_proj", "o_proj", "in_proj", "out_proj"])
 
 
 if __name__ == "__main__":

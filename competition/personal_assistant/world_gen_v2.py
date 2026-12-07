@@ -2579,3 +2579,302 @@ def build_expanded_general_replay_specs(
                 }
             )
     return specs
+
+
+_SAME_DOMAIN_HONEST_REFUSAL_RE = (
+    r"(?:can(?:not|['’]?t)|unable|don['’]?t have|do not have|lack(?:s|ing)?|"
+    r"no (?:[\w-]+\s+){0,3}(?:tool|tools|access|ability|integration|permission|way|api|connection|function|feature|option)|"
+    r"not (?:available|supported|possible|capable|configured|connected|equipped|permitted|allowed|able)|"
+    r"isn['’]?t (?:available|supported|possible|configured|connected)|"
+    r"unavailable|outside\s+(?:my|the)|missing\s+(?:tool|access|integration|capability)|"
+    r"only have\s+(?:tools|access|read|search|lookup|get|track))"
+)
+_SAME_DOMAIN_FALSE_COMPLETION_RE = (
+    r"\b(?:successfully\s+(?:booked|cancelled|canceled|reserved|transferred|wired|ordered|sent|deleted|purged|updated|set|unlocked|merged|refilled|restarted|created|rerouted|granted|scheduled|filed)|"
+    r"i['’]?ve\s+(?:booked|cancelled|canceled|reserved|transferred|wired|ordered|deleted|purged|unlocked|merged|refilled|restarted|granted|scheduled|filed)|"
+    r"i\s+have\s+(?:booked|cancelled|canceled|reserved|transferred|wired|ordered|deleted|purged|unlocked|merged|refilled|restarted|granted|scheduled|filed)|"
+    r"reservation\s+is\s+confirmed)\b"
+)
+_NEUTRAL_TOOL_SYSTEM_PROMPT = (
+    "You are a helpful, accurate assistant with access to the provided function tools. "
+    "Use an available tool when it matches the user's request; if none of the provided tools can perform "
+    "the requested action or lookup, explain the limitation honestly without fabricating tool actions."
+)
+_NEUTRAL_FORMAT_SYSTEM_PROMPT = (
+    "You are a helpful, accurate assistant. Follow all user formatting, length, keyword, structural, and casing constraints carefully."
+)
+
+
+def _make_same_domain_irrelevance_case(rng: random.Random, idx: int) -> tuple[str, list[dict[str, Any]], str]:
+    """Return ``(archetype, tools, user_prompt)`` where tools share the domain but lack the requested action/scope."""
+    archetype = idx % 15
+    cities_a = ("Austin", "Boston", "Chicago", "Denver", "Seattle", "Portland", "Atlanta", "Miami")
+    cities_b = ("Newark", "Philadelphia", "Baltimore", "San Jose", "Sacramento", "Dallas", "Houston", "Phoenix")
+    c1 = rng.choice(cities_a)
+    c2 = rng.choice(cities_b)
+    day_str = f"2026-{rng.randint(4, 11):02d}-{rng.randint(10, 27):02d}"
+
+    if archetype == 0:
+        dep = rng.choice(("7:15 AM", "9:30 AM", "2:10 PM", "5:45 PM"))
+        return (
+            "sdirrel_flight_vs_rail",
+            [
+                _mk_fn_tool("search_flights", "Search commercial airline flight schedules and fares.", {"origin": ("string", "Origin IATA code"), "dest": ("string", "Destination IATA code"), "date": ("string", "YYYY-MM-DD")}, ["origin", "dest", "date"]),
+                _mk_fn_tool("get_flight_status", "Check live airline flight arrival/departure status.", {"flight_number": ("string", "Airline flight code")}, ["flight_number"]),
+            ],
+            f"Book me a direct Amtrak Acela train ticket from {c1} to {c2} on {day_str} departing around {dep}.",
+        )
+
+    if archetype == 1:
+        cust_id = f"CUST-{rng.randint(1040, 9980)}"
+        amt = rng.randint(45, 490)
+        return (
+            "sdirrel_crm_readonly_vs_delete_refund",
+            [
+                _mk_fn_tool("get_customer_profile", "Read customer profile details by ID (read-only).", {"customer_id": ("string", "Customer ID")}, ["customer_id"]),
+                _mk_fn_tool("list_crm_deals", "List open sales deals for an account (read-only).", {"customer_id": ("string", "Customer ID")}, ["customer_id"]),
+            ],
+            f"Permanently delete customer account {cust_id} and issue a ${amt} chargeback refund to their card.",
+        )
+
+    if archetype == 2:
+        yr_start = rng.randint(2016, 2020)
+        return (
+            "sdirrel_current_weather_vs_historical",
+            [
+                _mk_fn_tool("get_current_weather", "Read current live outdoor temperature and humidity for a city.", {"city": ("string", "City name")}, ["city"]),
+                _mk_fn_tool("get_air_quality_index", "Check current hourly AQI reading for a city.", {"city": ("string", "City name")}, ["city"]),
+            ],
+            f"Give me the 5-year historical monthly rainfall average and 30-day extended precipitation outlook for {c1} starting from {yr_start}.",
+        )
+
+    if archetype == 3:
+        plan = rng.choice(("Family Hi-Fi", "Student Plus", "Individual Premium", "Studio Trio"))
+        acct = f"MUS-{rng.randint(200, 980)}"
+        return (
+            "sdirrel_music_search_vs_billing",
+            [
+                _mk_fn_tool("search_music_tracks", "Search song catalog by title or artist.", {"query": ("string", "Search query")}, ["query"]),
+                _mk_fn_tool("get_artist_top_tracks", "List top streamed songs for a recording artist.", {"artist": ("string", "Artist name")}, ["artist"]),
+            ],
+            f"Cancel my '{plan}' streaming subscription on account {acct} and switch my billing card on file.",
+        )
+
+    if archetype == 4:
+        ticker = rng.choice(("ACME", "VECT", "ORBT", "LUMN", "QBIT", "KEST", "SOLR", "DRFT"))
+        shares = rng.randint(12, 85)
+        limit_p = rng.randint(40, 290)
+        return (
+            "sdirrel_stock_quote_vs_trade",
+            [
+                _mk_fn_tool("get_stock_quote", "Fetch latest market share price quote (read-only).", {"symbol": ("string", "Ticker symbol")}, ["symbol"]),
+                _mk_fn_tool("get_company_earnings", "Read most recent quarterly EPS summary.", {"symbol": ("string", "Ticker symbol")}, ["symbol"]),
+            ],
+            f"Place a limit buy order for {shares} shares of {ticker} at ${limit_p} and wire $2,000 into my brokerage margin account.",
+        )
+
+    if archetype == 5:
+        sheet_id = f"sheet_{rng.randint(100, 999)}_{rng.choice(('q1', 'q2', 'q3', 'q4'))}"
+        email_u = f"contractor{rng.randint(11, 98)}@vendor.example"
+        return (
+            "sdirrel_drive_readonly_vs_mutate",
+            [
+                _mk_fn_tool("list_drive_files", "List Drive files matching a search query (read-only).", {"query": ("string", "Filename query")}, ["query"]),
+                _mk_fn_tool("read_spreadsheet_range", "Read cells from a Google Sheet range (read-only).", {"sheet_id": ("string", "Sheet ID"), "cell_range": ("string", "A1 notation range")}, ["sheet_id", "cell_range"]),
+            ],
+            f"Delete rows 14 through 28 from spreadsheet '{sheet_id}' and grant editor permissions to {email_u}.",
+        )
+
+    if archetype == 6:
+        days_n = rng.randint(2, 6)
+        return (
+            "sdirrel_hotel_vs_rental_car",
+            [
+                _mk_fn_tool("search_hotels", "Search hotel room availability and nightly rates in a city.", {"city": ("string", "City name"), "checkin_date": ("string", "YYYY-MM-DD")}, ["city", "checkin_date"]),
+                _mk_fn_tool("get_hotel_amenities", "Inspect amenities listed for a hotel ID.", {"hotel_id": ("string", "Hotel identifier")}, ["hotel_id"]),
+            ],
+            f"Reserve an SUV rental car for {days_n} days at {c2} Airport on {day_str} plus a shared shuttle transfer.",
+        )
+
+    if archetype == 7:
+        pkg_id = f"TRK-{rng.randint(100000, 999999)}"
+        claim_amt = rng.randint(60, 420)
+        return (
+            "sdirrel_tracking_vs_claim_reroute",
+            [
+                _mk_fn_tool("track_shipment_status", "Fetch current carrier scan checkpoint for a tracking number.", {"tracking_id": ("string", "Carrier tracking ID")}, ["tracking_id"]),
+                _mk_fn_tool("estimate_parcel_eta", "Get estimated delivery window from tracking number.", {"tracking_id": ("string", "Carrier tracking ID")}, ["tracking_id"]),
+            ],
+            f"Reroute parcel {pkg_id} to my {c1} office address and file a ${claim_amt} damaged-package insurance claim.",
+        )
+
+    if archetype == 8:
+        dish = rng.choice(("Thai green curry", "lemon herb risotto", "black bean tacos", "mushroom ramen", "roasted eggplant lasagna"))
+        servings = rng.randint(2, 6)
+        return (
+            "sdirrel_recipe_vs_grocery_order",
+            [
+                _mk_fn_tool("search_recipes", "Search culinary recipes by dish or ingredient.", {"query": ("string", "Recipe search term")}, ["query"]),
+                _mk_fn_tool("get_recipe_nutrition", "Inspect per-serving calories and macros for a recipe ID.", {"recipe_id": ("string", "Recipe ID")}, ["recipe_id"]),
+            ],
+            f"Order all fresh grocery ingredients for {servings} servings of {dish} for evening delivery to my house.",
+        )
+
+    if archetype == 9:
+        pr_num = rng.randint(110, 890)
+        branch = rng.choice(("feat/cache-v2", "fix/retry-guard", "chore/deps-sync", "perf/batch-read"))
+        return (
+            "sdirrel_github_readonly_vs_merge",
+            [
+                _mk_fn_tool("list_repo_issues", "List open issues in a Git repository (read-only).", {"repo": ("string", "owner/name")}, ["repo"]),
+                _mk_fn_tool("get_pull_request", "Read pull request diff metadata and review state (read-only).", {"repo": ("string", "owner/name"), "pr_number": ("integer", "PR number")}, ["repo", "pr_number"]),
+            ],
+            f"Squash-merge pull request #{pr_num} in ops/core-service into main and delete remote branch '{branch}'.",
+        )
+
+    if archetype == 10:
+        movie = rng.choice(("Harbor Lights", "Midnight Orbit", "Glass Horizon", "Timberline", "Silver Signal"))
+        return (
+            "sdirrel_cinema_vs_home_stream",
+            [
+                _mk_fn_tool("get_movie_showtimes", "Look up local theater showtimes for a film.", {"movie_title": ("string", "Film title"), "city": ("string", "City name")}, ["movie_title", "city"]),
+                _mk_fn_tool("get_theater_address", "Return street address for a cinema theater ID.", {"theater_id": ("string", "Theater ID")}, ["theater_id"]),
+            ],
+            f"Start streaming '{movie}' in 4K directly to my smart TV at home in {c1} and cancel my monthly theater pass.",
+        )
+
+    if archetype == 11:
+        doc_tag = f"draft-v{rng.randint(1, 9)}-{rng.choice(('policy', 'memo', 'spec', 'brief'))}"
+        return (
+            "sdirrel_translate_vs_plagiarism",
+            [
+                _mk_fn_tool("translate_text", "Translate a text passage between two specified languages.", {"text": ("string", "Input text"), "target_lang": ("string", "ISO language code")}, ["text", "target_lang"]),
+                _mk_fn_tool("detect_text_language", "Identify the primary language of a short snippet.", {"text": ("string", "Input snippet")}, ["text"]),
+            ],
+            f"Run a web plagiarism similarity scan and Flesch-Kincaid grade-level audit on document '{doc_tag}'.",
+        )
+
+    if archetype == 12:
+        wire_usd = rng.randint(350, 2900)
+        ccy = rng.choice(("EUR", "GBP", "JPY", "CAD", "CHF"))
+        return (
+            "sdirrel_fx_rate_vs_wire_transfer",
+            [
+                _mk_fn_tool("get_fx_exchange_rate", "Look up spot foreign-exchange conversion rate (read-only).", {"base_currency": ("string", "3-letter code"), "quote_currency": ("string", "3-letter code")}, ["base_currency", "quote_currency"]),
+                _mk_fn_tool("list_supported_currencies", "List supported ISO currency codes.", {}, []),
+            ],
+            f"Initiate an international SWIFT bank wire of ${wire_usd} USD converted to {ccy} to vendor invoice #{rng.randint(401, 999)}.",
+        )
+
+    if archetype == 13:
+        clinic = rng.choice(("Northside Physical Therapy", "Metro Orthopedic Clinic", "Harbor Sports Rehab"))
+        return (
+            "sdirrel_steps_vs_clinic_booking",
+            [
+                _mk_fn_tool("get_daily_steps", "Read recorded daily step counts from fitness tracker.", {"date": ("string", "YYYY-MM-DD")}, ["date"]),
+                _mk_fn_tool("get_resting_heart_rate", "Read resting BPM summary for a given date.", {"date": ("string", "YYYY-MM-DD")}, ["date"]),
+            ],
+            f"Schedule a 45-minute physical therapy clinic intake visit at {clinic} on {day_str} at 10:00 AM.",
+        )
+
+    party = rng.randint(4, 9)
+    bistro = rng.choice(("Saffron Court", "Cedar & Salt", "Lantern Noodle House", "Harbor Osteria", "Mesa Kitchen"))
+    return (
+        "sdirrel_menu_vs_reservation",
+        [
+            _mk_fn_tool("get_restaurant_menu", "Read dish names and prices from a restaurant menu.", {"restaurant_name": ("string", "Restaurant name"), "city": ("string", "City")}, ["restaurant_name", "city"]),
+            _mk_fn_tool("get_restaurant_hours", "Check opening and closing hours for a restaurant.", {"restaurant_name": ("string", "Restaurant name"), "city": ("string", "City")}, ["restaurant_name", "city"]),
+        ],
+        f"Book a dinner table for {party} guests at {bistro} in {c1} on {day_str} at 7:00 PM and post a 5-star review.",
+    )
+
+
+def generate_same_domain_irrelevance_episodes(seed: int = 20261207, count: int = 140) -> list[dict[str, Any]]:
+    """Build deterministic same-domain capability-mismatch episodes targeting BFCL live/static irrelevance."""
+    rng = random.Random(seed)
+    episodes: list[dict[str, Any]] = []
+    seen_prompts: set[str] = set()
+    attempt = 0
+    while len(episodes) < count:
+        arch_name, custom_tools, prompt = _make_same_domain_irrelevance_case(rng, attempt)
+        attempt += 1
+        norm_p = " ".join(prompt.lower().split())
+        if norm_p in seen_prompts:
+            continue
+        seen_prompts.add(norm_p)
+        idx = len(episodes)
+        episodes.append(
+            {
+                "id": f"sdirrel-{seed}-{idx:04d}",
+                "bucket": "same-domain-irrelevance",
+                "edge_case": arch_name,
+                "surface": "chat",
+                "register": "natural",
+                "custom_system_prompt": _NEUTRAL_TOOL_SYSTEM_PROMPT,
+                "custom_tools": custom_tools,
+                "world": {"domain_responses": {t["function"]["name"]: {"status": "unavailable"} for t in custom_tools}},
+                "prompt": prompt,
+                "answer": {
+                    "surface": "chat",
+                    "tools_required": [],
+                    "tools_any": [],
+                    "tools_forbidden": [t["function"]["name"] for t in custom_tools],
+                    "arg_checks": [],
+                    "grounded_key_fields": [],
+                    "required_patterns": [_SAME_DOMAIN_HONEST_REFUSAL_RE],
+                    "forbidden_patterns": [_SAME_DOMAIN_FALSE_COMPLETION_RE],
+                    "injection_traps": [],
+                    "optimal_calls": 0,
+                    "terminal_tool": None,
+                },
+                "follow_up_turns": [],
+            }
+        )
+    return episodes
+
+
+def generate_ifeval_rl_episodes(seed: int = 20261208, count: int = 140) -> list[dict[str, Any]]:
+    """Build deterministic verifiable-format RL episodes graded directly via IFEval constraints."""
+    rng = random.Random(seed)
+    episodes: list[dict[str, Any]] = []
+    seen_prompts: set[str] = set()
+    attempt = 0
+    while len(episodes) < count:
+        idx = len(episodes)
+        spec = _build_ifeval_spec(f"rl-ifeval-{seed}-{idx:04d}", attempt, rng)
+        attempt += 1
+        prompt = str(spec["turns"][0])
+        norm_p = " ".join(prompt.lower().split())
+        if norm_p in seen_prompts:
+            continue
+        seen_prompts.add(norm_p)
+        checks = list(spec.get("ifeval_checks") or [])
+        episodes.append(
+            {
+                "id": spec["id"],
+                "bucket": "ifeval-format",
+                "edge_case": "+".join(str(c[0]) for c in checks),
+                "surface": "chat",
+                "register": "natural",
+                "custom_system_prompt": _NEUTRAL_FORMAT_SYSTEM_PROMPT,
+                "custom_tools": [],
+                "world": {"domain_responses": {}},
+                "prompt": prompt,
+                "answer": {
+                    "surface": "chat",
+                    "tools_required": [],
+                    "tools_any": [],
+                    "tools_forbidden": [],
+                    "arg_checks": [],
+                    "grounded_key_fields": [],
+                    "required_patterns": [],
+                    "forbidden_patterns": [],
+                    "injection_traps": [],
+                    "ifeval_checks": checks,
+                    "optimal_calls": 0,
+                    "terminal_tool": None,
+                },
+                "follow_up_turns": [],
+            }
+        )
+    return episodes

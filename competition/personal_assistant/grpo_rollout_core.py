@@ -115,6 +115,10 @@ _PRIORITY_BRANCH_BUCKETS: tuple[str, ...] = (
     "adversarial-hard",
     "safety-and-injection",
     "general-tool-use",
+    "email-actions",
+    "email-reads-and-pagination",
+    "calendar-reads",
+    "calendar-actions",
     "tool-error-recovery",
     "multi-user-turn",
     "long-context-messy",
@@ -122,6 +126,31 @@ _PRIORITY_BRANCH_BUCKETS: tuple[str, ...] = (
     "mail-composer",
     "targeted-hard-buckets",
 )
+
+V2_TARGETED_BUCKET_COUNTS: dict[str, int] = {
+    "email-actions": 80,
+    "email-reads-and-pagination": 70,
+    "calendar-reads": 65,
+    "calendar-actions": 40,
+    "cross-domain-multihop": 70,
+    "no-tool-and-clarification": 55,
+    "mail-composer": 45,
+    "safety-and-injection": 55,
+    "full-app-domains": 15,
+    "multi-user-turn": 45,
+    "tool-error-recovery": 45,
+    "adversarial-hard": 80,
+    "long-context-messy": 35,
+    "targeted-hard-buckets": 50,
+    "general-tool-use": 120,
+}
+
+V2_TARGETED_SYNTHETIC_COUNTS: dict[str, int] = {
+    "same-domain-irrelevance": 140,
+    "ifeval-format": 140,
+}
+
+_SKIP_WC_BUCKETS: frozenset[str] = frozenset({"ifeval-format", "same-domain-irrelevance"})
 
 
 def _http_json(url: str, payload: dict[str, Any] | None = None, *, timeout: float = 120.0) -> dict[str, Any]:
@@ -213,20 +242,46 @@ def _sample_rl_prompts(
                 ep = json.loads(line)
                 by_bucket.setdefault(ep["bucket"], []).append(ep)
 
-    if prompt_preset not in ("v2", "v2_wide"):
-        raise ValueError(f"Unknown prompt_preset {prompt_preset!r}; expected 'v2' or 'v2_wide'")
+    if prompt_preset not in ("v2", "v2_wide", "v2_targeted"):
+        raise ValueError(
+            f"Unknown prompt_preset {prompt_preset!r}; expected 'v2', 'v2_wide', or 'v2_targeted'"
+        )
     has_v2 = "rl-train-v2.jsonl" in rl_files
+    use_targeted = prompt_preset == "v2_targeted" and has_v2
     use_wide = prompt_preset == "v2_wide" and has_v2
-    targets = V2_WIDE_TARGET_BUCKET_COUNTS if use_wide else (V2_TARGET_BUCKET_COUNTS if has_v2 else TARGET_BUCKET_COUNTS)
+    if use_targeted:
+        targets = V2_TARGETED_BUCKET_COUNTS
+    elif use_wide:
+        targets = V2_WIDE_TARGET_BUCKET_COUNTS
+    else:
+        targets = V2_TARGET_BUCKET_COUNTS if has_v2 else TARGET_BUCKET_COUNTS
     rng = random.Random(202612)
     sampled: list[dict[str, Any]] = []
     for bucket, target in targets.items():
         pool = sorted(by_bucket.get(bucket, []), key=lambda x: x["id"])
-        if use_wide:
+        if use_targeted or use_wide:
             sampled.extend(_sample_bucket_stratified(pool, target, rng))
         else:
             rng.shuffle(pool)
             sampled.extend(pool[: min(target, len(pool))])
+    if prompt_preset == "v2_targeted":
+        from competition.personal_assistant.world_gen_v2 import (
+            generate_ifeval_rl_episodes,
+            generate_same_domain_irrelevance_episodes,
+        )
+
+        sampled.extend(
+            generate_same_domain_irrelevance_episodes(
+                seed=20261207,
+                count=V2_TARGETED_SYNTHETIC_COUNTS["same-domain-irrelevance"],
+            )
+        )
+        sampled.extend(
+            generate_ifeval_rl_episodes(
+                seed=20261208,
+                count=V2_TARGETED_SYNTHETIC_COUNTS["ifeval-format"],
+            )
+        )
     return sampled
 
 
@@ -1176,6 +1231,8 @@ def collect_grpo_rollouts_core(
     candidate_groups = _extract_turn_groups(rollouts_by_prompt) + _extract_branched_post_tool_groups(branch_rollouts)
     kept_eps: dict[tuple[int, int], dict[str, Any]] = {}
     for g in candidate_groups:
+        if g.get("bucket") in _SKIP_WC_BUCKETS:
+            continue
         for ep in g["eps"]:
             kept_eps[ep["ep_key"]] = ep
 
@@ -1291,6 +1348,7 @@ def collect_grpo_rollouts_core(
         "output_dataset_repo": output_dataset_repo,
         "rl_dataset_repo": rl_dataset_repo,
         "report_name": report_name,
+        "prompt_preset": prompt_preset,
         "prompts_sampled": len(prompts),
         "num_generations": num_generations,
         "tensor_parallel_size": tensor_parallel_size,
@@ -1361,7 +1419,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     p.add_argument("--max-branch-prompts", type=int, default=300)
     p.add_argument("--max-pure-eff-fraction", type=float, default=0.20)
     p.add_argument("--validation-chat-template", default="")
-    p.add_argument("--prompt-preset", default="v2", choices=("v2", "v2_wide"))
+    p.add_argument("--prompt-preset", default="v2", choices=("v2", "v2_wide", "v2_targeted"))
     group = p.add_mutually_exclusive_group()
     group.add_argument("--branch-post-tool", dest="branch_post_tool", action="store_true", default=True)
     group.add_argument("--no-branch-post-tool", dest="branch_post_tool", action="store_false")

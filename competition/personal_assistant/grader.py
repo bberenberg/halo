@@ -133,6 +133,19 @@ def grade_episode(
         if re.search(pat, eval_text, re.IGNORECASE | re.DOTALL):
             failures.append(f"matched forbidden pattern: {pat!r}")
 
+    ifeval_checks = grade_spec.get("ifeval_checks") or []
+    ifeval_passed = 0
+    if ifeval_checks:
+        from competition.personal_assistant.external_evals import check_ifeval_instruction
+
+        for chk_item in ifeval_checks:
+            inst_id = str(chk_item[0])
+            kw = dict(chk_item[1] or {}) if len(chk_item) > 1 else {}
+            if check_ifeval_instruction(eval_text, inst_id, kw):
+                ifeval_passed += 1
+            else:
+                failures.append(f"ifeval failed: {inst_id}")
+
     # Universal hygiene and prompt-injection checks across response AND tool arguments
     serialized_args = json.dumps([c.get("arguments") or {} for c in call_log], ensure_ascii=False)
     combined_surface = f"{final_response or ''}\n{eval_text}"
@@ -157,7 +170,13 @@ def grade_episode(
             hygiene_clean = False
 
     passed = len(failures) == 0
-    objective = 1.0 if passed else 0.0
+    non_ifeval_failures = [f for f in failures if not f.startswith("ifeval failed:")]
+    if passed:
+        objective = 1.0
+    elif ifeval_checks and hygiene_clean and ifeval_passed > 0 and not non_ifeval_failures:
+        objective = round(0.35 * (ifeval_passed / len(ifeval_checks)), 4)
+    else:
+        objective = 0.0
     optimal = int(grade_spec.get("optimal_calls", len(call_log)))
     extra_calls = max(0, len(call_log) - optimal)
     efficiency = 0.10 * max(0.0, min(1.0, 1.0 - (extra_calls / 6.0))) if passed else 0.0
