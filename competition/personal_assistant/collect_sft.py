@@ -109,7 +109,20 @@ def _model_drops_temperature(model_id: str) -> bool:
     """Return True for frontier models that reject an explicit ``temperature`` field."""
     low = str(model_id or "").lower()
     return (
-        low.startswith(("openai/gpt-6", "gpt-6", "openai/o", "o1", "o3", "o4", "anthropic/claude-fable", "claude-fable"))
+        low.startswith(
+            (
+                "openai/gpt-6",
+                "gpt-6",
+                "openai/o",
+                "o1",
+                "o3",
+                "o4",
+                "anthropic/claude-fable",
+                "claude-fable",
+                "anthropic/claude-opus-5",
+                "claude-opus-5",
+            )
+        )
         or "ergo" in low
     )
 

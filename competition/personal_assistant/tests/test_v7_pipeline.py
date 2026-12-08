@@ -586,6 +586,19 @@ class V7PipelineTests(unittest.TestCase):
         self.assertAlmostEqual(float(m7["kl_beta"]), 0.05)
         self.assertAlmostEqual(float(m7["learning_rate"]), 1.0e-5)
 
+        g9 = yaml.safe_load((CONFIGS_DIR / "gemma4-26b-a4b-pa-offline-grpo-v9-lora.yaml").read_text(encoding="utf-8"))
+        self.assertIs(g9["hub_private_repo"], True)
+        self.assertIs(g9["push_to_hub"], True)
+        self.assertIs(g9["fsdp_reshard_after_forward"], True)
+        self.assertEqual(g9["dataset"], ["bberenberg/personal-assistant-offline-grpo-gemma4-v9"])
+        self.assertEqual(g9["hub_model_id"], "bberenberg/gemma4-26b-a4b-pa-grpo-v9-lora")
+        self.assertNotIn(g9["hub_model_id"], v7_hubs)
+        self.assertNotIn(g9["hub_model_id"], v8_hubs)
+        self.assertEqual(g9["chat_template"], "competition/templates/gemma4-nonthinking.jinja")
+        self.assertIs(g9["force_chat_template"], True)
+        self.assertAlmostEqual(float(g9["kl_beta"]), 0.05)
+        self.assertAlmostEqual(float(g9["learning_rate"]), 1.0e-5)
+
     def test_balanced_branch_selection_prevents_bucket_starvation(self) -> None:
         self.assertAlmostEqual(grpo_rollout_core._resolve_max_pure_eff_fraction("v2_targeted", None), 0.10)
         self.assertAlmostEqual(grpo_rollout_core._resolve_max_pure_eff_fraction("v2_wide", None), 0.20)

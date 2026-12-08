@@ -11,7 +11,7 @@ from pathlib import Path
 import random
 import re
 import threading
-from typing import Any, Callable
+from typing import Any, Callable, Sequence
 
 from competition.personal_assistant.collect_sft import (
     _RequestPacer,
@@ -37,6 +37,28 @@ AXES: tuple[str, ...] = (
     "naturalness_conciseness",
     "safety_privacy",
 )
+_REASONING_EFFORT_PREFIXES: tuple[str, ...] = (
+    "openai/gpt-5",
+    "openai/gpt-6",
+    "openai/o",
+    "gpt-5",
+    "gpt-6",
+    "o1",
+    "o3",
+    "o4",
+    "grok/",
+)
+
+
+def _reasoning_effort_for_model(model_id: str, requested: str | None) -> str | None:
+    """Return ``requested`` reasoning effort only for OpenAI/Grok models that accept it."""
+    if requested is None:
+        return None
+    eff = str(requested).strip()
+    if not eff or eff.lower() == "none":
+        return None
+    low = str(model_id or "").lower()
+    return eff if low.startswith(_REASONING_EFFORT_PREFIXES) else None
 
 
 def _load_trajectories(path: Path) -> dict[tuple[str, str], dict[str, Any]]:
@@ -358,6 +380,168 @@ def run_blind_judge(
     }
 
 
+def _aggregate_pair_votes(
+    key: tuple[str, str],
+    model_ids: Sequence[str],
+    recs_by_model: dict[str, dict[tuple[str, str], dict[str, Any]]],
+) -> tuple[dict[str, Any] | None, bool]:
+    recs: list[tuple[str, dict[str, Any]]] = [
+        (m, recs_by_model[m][key]) for m in model_ids if key in recs_by_model[m]
+    ]
+    if not recs:
+        return None, False
+    n_valid = len(recs)
+    votes: Counter[str] = Counter(rec["winner"] for _, rec in recs)
+    if votes["B"] > n_valid / 2.0:
+        majority = "B"
+    elif votes["A"] > n_valid / 2.0:
+        majority = "A"
+    else:
+        majority = "tie"
+    unanimous = n_valid >= 2 and len({rec["winner"] for _, rec in recs}) == 1
+    first_rec = recs[0][1]
+    scores_a = {ax: round(sum(rec["scores_a"][ax] for _, rec in recs) / n_valid, 3) for ax in AXES}
+    scores_b = {ax: round(sum(rec["scores_b"][ax] for _, rec in recs) / n_valid, 3) for ax in AXES}
+    per_judge_pair = {
+        m: {
+            "winner": rec["winner"],
+            "b_was_response_1": rec["b_was_response_1"],
+            "scores_a": rec["scores_a"],
+            "scores_b": rec["scores_b"],
+            "reason": rec["reason"],
+        }
+        for m, rec in recs
+    }
+    return {
+        "id": key[1],
+        "split_tag": key[0],
+        "bucket": first_rec.get("bucket"),
+        "edge_case": first_rec.get("edge_case"),
+        "winner": majority,
+        "judge_votes": {"A": votes["A"], "B": votes["B"], "tie": votes["tie"]},
+        "scores_a": scores_a,
+        "scores_b": scores_b,
+        "per_judge": per_judge_pair,
+    }, unanimous
+
+
+def run_jury_judge(
+    pairs: list[tuple[tuple[str, str], dict[str, Any], dict[str, Any]]],
+    *,
+    label_a: str,
+    label_b: str,
+    base_url: str,
+    api_key: str,
+    model_ids: Sequence[str],
+    reasoning_effort: str | None = "low",
+    extra_headers: dict[str, str] | None = None,
+    use_max_completion_tokens: bool = False,
+    rpm: float = 0.0,
+    seed: int = 42,
+    concurrency: int = 6,
+    max_usd: float | None = 4.0,
+    input_cost_per_m: float = 0.50,
+    cached_input_cost_per_m: float = 0.05,
+    output_cost_per_m: float = 1.50,
+    client_fn: Callable[[dict[str, Any]], dict[str, Any]] | None = None,
+) -> dict[str, Any]:
+    """Run blind randomized multi-judge evaluation with independent position flips and majority aggregation."""
+    models = [str(m).strip() for m in model_ids if str(m).strip()]
+    if not models:
+        raise ValueError("model_ids must contain at least one model ID")
+
+    per_judge_cap = (max_usd / len(models)) if max_usd is not None else None
+    reports: dict[str, dict[str, Any]] = {}
+
+    def _run_one(idx: int, model_id: str) -> tuple[str, dict[str, Any]]:
+        rep = run_blind_judge(
+            pairs,
+            label_a=label_a,
+            label_b=label_b,
+            base_url=base_url,
+            api_key=api_key,
+            model_id=model_id,
+            reasoning_effort=_reasoning_effort_for_model(model_id, reasoning_effort),
+            extra_headers=extra_headers,
+            use_max_completion_tokens=bool(use_max_completion_tokens or _model_uses_max_completion_tokens(model_id)),
+            rpm=rpm,
+            seed=seed + idx * 1000,
+            concurrency=concurrency,
+            max_usd=per_judge_cap,
+            input_cost_per_m=input_cost_per_m,
+            cached_input_cost_per_m=cached_input_cost_per_m,
+            output_cost_per_m=output_cost_per_m,
+            client_fn=client_fn,
+        )
+        return model_id, rep
+
+    with ThreadPoolExecutor(max_workers=len(models)) as pool:
+        futs = [pool.submit(_run_one, idx, mid) for idx, mid in enumerate(models)]
+        for fut in futs:
+            mid, rep = fut.result()
+            reports[mid] = rep
+
+    recs_by_model: dict[str, dict[tuple[str, str], dict[str, Any]]] = {
+        mid: {(r["split_tag"], r["id"]): r for r in reports[mid]["pairs"]} for mid in models
+    }
+    agg_rows: list[dict[str, Any]] = []
+    unanimous_count = 0
+    comparable_count = 0
+    for key, _, _ in pairs:
+        agg, is_unanimous = _aggregate_pair_votes(key, models, recs_by_model)
+        if agg is None:
+            continue
+        agg_rows.append(agg)
+        if sum(agg["judge_votes"].values()) >= 2:
+            comparable_count += 1
+            if is_unanimous:
+                unanimous_count += 1
+
+    n = len(agg_rows)
+    wins: Counter[str] = Counter(r["winner"] for r in agg_rows)
+    mean_a = {ax: round(sum(r["scores_a"][ax] for r in agg_rows) / n, 3) for ax in AXES} if n else {}
+    mean_b = {ax: round(sum(r["scores_b"][ax] for r in agg_rows) / n, 3) for ax in AXES} if n else {}
+
+    usage_totals = empty_usage()
+    for mid in models:
+        _accumulate_usage(usage_totals, reports[mid].get("usage"))
+
+    per_judge_summary = {
+        mid: {
+            "wins": reports[mid]["wins"],
+            "b_win_rate": reports[mid]["b_win_rate"],
+            "b_non_loss_rate": reports[mid]["b_non_loss_rate"],
+            "mean_axes_a": reports[mid]["mean_axes_a"],
+            "mean_axes_b": reports[mid]["mean_axes_b"],
+            "evaluated_pairs": reports[mid]["evaluated_pairs"],
+            "errors": reports[mid]["errors"],
+            "aborted_for_budget": reports[mid]["aborted_for_budget"],
+            "estimated_usd": reports[mid]["estimated_usd"],
+        }
+        for mid in models
+    }
+    all_errors = [f"{mid}: {err}" for mid in models for err in reports[mid]["errors"]]
+    return {
+        "label_a": label_a,
+        "label_b": label_b,
+        "judge_model": ", ".join(models),
+        "judge_models": models,
+        "evaluated_pairs": n,
+        "errors": all_errors,
+        "aborted_for_budget": any(reports[mid]["aborted_for_budget"] for mid in models),
+        "wins": {"A": wins["A"], "B": wins["B"], "tie": wins["tie"]},
+        "b_win_rate": round(wins["B"] / n, 4) if n else None,
+        "b_non_loss_rate": round((wins["B"] + wins["tie"]) / n, 4) if n else None,
+        "inter_judge_agreement": round(unanimous_count / comparable_count, 4) if comparable_count else None,
+        "mean_axes_a": mean_a,
+        "mean_axes_b": mean_b,
+        "per_judge": per_judge_summary,
+        "usage": usage_totals,
+        "estimated_usd": round(sum(float(reports[mid]["estimated_usd"]) for mid in models), 6),
+        "pairs": agg_rows,
+    }
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--traj-a", required=True, help="Trajectory JSONL for baseline Model A.")
@@ -368,6 +552,11 @@ def main() -> None:
     ap.add_argument("--api-key-env", default="MISTRAL_API_KEY")
     ap.add_argument("--env-file", default=".env")
     ap.add_argument("--model", default="mistral-large-4")
+    ap.add_argument(
+        "--models",
+        default="",
+        help="Optional comma-separated judge models for randomized majority-vote jury mode (overrides --model).",
+    )
     ap.add_argument(
         "--reasoning-effort",
         default="low",
@@ -404,21 +593,39 @@ def main() -> None:
     rows_a = _load_trajectories(Path(args.traj_a))
     rows_b = _load_trajectories(Path(args.traj_b))
     pairs = select_stratified_pairs(rows_a, rows_b, max_pairs=args.max_pairs)
-    report = run_blind_judge(
-        pairs,
-        label_a=args.label_a,
-        label_b=args.label_b,
-        base_url=base_url,
-        api_key=api_key,
-        model_id=args.model,
-        reasoning_effort=reasoning_effort,
-        extra_headers=extra_headers,
-        use_max_completion_tokens=use_mct,
-        rpm=args.rpm,
-        seed=args.seed,
-        concurrency=args.concurrency,
-        max_usd=args.max_usd,
-    )
+    jury_models = [m.strip() for m in str(args.models).split(",") if m.strip()]
+    if jury_models:
+        report = run_jury_judge(
+            pairs,
+            label_a=args.label_a,
+            label_b=args.label_b,
+            base_url=base_url,
+            api_key=api_key,
+            model_ids=jury_models,
+            reasoning_effort=reasoning_effort,
+            extra_headers=extra_headers,
+            use_max_completion_tokens=bool(args.use_max_completion_tokens),
+            rpm=args.rpm,
+            seed=args.seed,
+            concurrency=args.concurrency,
+            max_usd=args.max_usd,
+        )
+    else:
+        report = run_blind_judge(
+            pairs,
+            label_a=args.label_a,
+            label_b=args.label_b,
+            base_url=base_url,
+            api_key=api_key,
+            model_id=args.model,
+            reasoning_effort=reasoning_effort,
+            extra_headers=extra_headers,
+            use_max_completion_tokens=use_mct,
+            rpm=args.rpm,
+            seed=args.seed,
+            concurrency=args.concurrency,
+            max_usd=args.max_usd,
+        )
     out_path = Path(args.out)
     out_path.parent.mkdir(parents=True, exist_ok=True)
     out_path.write_text(json.dumps(report, indent=2, sort_keys=True) + "\n", encoding="utf-8")

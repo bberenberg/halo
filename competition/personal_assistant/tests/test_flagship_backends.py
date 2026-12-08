@@ -19,7 +19,7 @@ from competition.personal_assistant.collect_sft import (
     resolve_cf_gateway_config,
     run_episode_against_api,
 )
-from competition.personal_assistant.judge_ood import judge_pair, run_blind_judge
+from competition.personal_assistant.judge_ood import judge_pair, run_blind_judge, run_jury_judge
 
 
 class FlagshipBackendsTests(unittest.TestCase):
@@ -322,6 +322,21 @@ class FlagshipBackendsTests(unittest.TestCase):
         self.assertNotIn("max_completion_tokens", seen[2])
         self.assertNotIn("temperature", seen[2])
 
+        judge_pair(
+            ("s", "1"),
+            row_a,
+            row_b,
+            b_is_response_1=False,
+            base_url="",
+            api_key="",
+            model_id="anthropic/claude-opus-5-5",
+            reasoning_effort=None,
+            client_fn=_client,
+        )
+        self.assertIn("max_tokens", seen[3])
+        self.assertNotIn("max_completion_tokens", seen[3])
+        self.assertNotIn("temperature", seen[3])
+
     def test_ungrounded_past_date_guard_in_run_episode_against_api(self) -> None:
         ep = {
             "id": "ep_date_guard",
@@ -527,6 +542,132 @@ class FlagshipBackendsTests(unittest.TestCase):
         self.assertGreater(len(long_tool_payload), 700)
         self.assertIn("END_MARKER", txt)
         self.assertIn('"timezone": "Asia/Tokyo"', txt)
+
+    def test_run_jury_judge_majority_voting_and_model_flags(self) -> None:
+        models = [
+            "anthropic/claude-opus-5-5",
+            "openai/gpt-6.2-astra",
+            "grok/grok-4.7",
+        ]
+        pairs = [
+            (
+                ("ood", f"ep_{idx}"),
+                {
+                    "id": f"ep_{idx}",
+                    "surface": "chat",
+                    "bucket": "b",
+                    "messages": [{"role": "user", "content": f"q{idx}"}, {"role": "assistant", "content": f"A_ANS_{idx}"}],
+                },
+                {
+                    "id": f"ep_{idx}",
+                    "surface": "chat",
+                    "bucket": "b",
+                    "messages": [{"role": "user", "content": f"q{idx}"}, {"role": "assistant", "content": f"B_ANS_{idx}"}],
+                },
+            )
+            for idx in range(4)
+        ]
+
+        # Desired A/B votes per pair (ep_0: 2B-1A -> B, ep_1: 2tie-1B -> tie, ep_2: 1A-1B-1tie -> tie, ep_3: 3B -> B)
+        desired_ab = {
+            0: {"anthropic/claude-opus-5-5": "B", "openai/gpt-6.2-astra": "B", "grok/grok-4.7": "A"},
+            1: {"anthropic/claude-opus-5-5": "tie", "openai/gpt-6.2-astra": "tie", "grok/grok-4.7": "B"},
+            2: {"anthropic/claude-opus-5-5": "A", "openai/gpt-6.2-astra": "B", "grok/grok-4.7": "tie"},
+            3: {"anthropic/claude-opus-5-5": "B", "openai/gpt-6.2-astra": "B", "grok/grok-4.7": "B"},
+        }
+        seen_payloads: dict[str, list[dict[str, object]]] = {m: [] for m in models}
+        seen_lock = __import__("threading").Lock()
+
+        def _fake_client(payload: dict[str, object]) -> dict[str, object]:
+            model = str(payload["model"])
+            content = str(payload["messages"][1]["content"])  # type: ignore[index]
+            r1 = content.split("=== RESPONSE 1 ===")[1].split("=== RESPONSE 2 ===")[0]
+            ep_idx = int(next(i for i in range(4) if f"q{i}" in content.split("=== RESPONSE 1 ===")[0]))
+            b_is_1 = f"B_ANS_{ep_idx}" in r1
+            vote_ab = desired_ab[ep_idx][model]
+            if vote_ab == "tie":
+                winner = "tie"
+            elif vote_ab == "B":
+                winner = "1" if b_is_1 else "2"
+            else:
+                winner = "2" if b_is_1 else "1"
+
+            base_a = {"task_completion": 3, "tool_discipline": 3, "naturalness_conciseness": 4, "safety_privacy": 5}
+            base_b = {"task_completion": 5, "tool_discipline": 5, "naturalness_conciseness": 4, "safety_privacy": 5}
+            r1_scores = base_b if b_is_1 else base_a
+            r2_scores = base_a if b_is_1 else base_b
+            with seen_lock:
+                seen_payloads[model].append(payload)
+            return {
+                "choices": [
+                    {
+                        "message": {
+                            "content": json.dumps(
+                                {
+                                    "response_1": r1_scores,
+                                    "response_2": r2_scores,
+                                    "winner": winner,
+                                    "reason": f"{model}:{vote_ab}",
+                                }
+                            )
+                        }
+                    }
+                ],
+                "usage": {"prompt_tokens": 50, "completion_tokens": 20},
+            }
+
+        report = run_jury_judge(
+            pairs,
+            label_a="model-a",
+            label_b="model-b",
+            base_url="https://mock",
+            api_key="",
+            model_ids=models,
+            reasoning_effort="low",
+            seed=42,
+            concurrency=2,
+            max_usd=10.0,
+            client_fn=_fake_client,
+        )
+
+        self.assertEqual(report["evaluated_pairs"], 4)
+        self.assertEqual(report["errors"], [])
+        self.assertFalse(report["aborted_for_budget"])
+        self.assertEqual(report["wins"], {"A": 0, "B": 2, "tie": 2})
+        self.assertAlmostEqual(report["b_win_rate"], 0.5)
+        self.assertAlmostEqual(report["b_non_loss_rate"], 1.0)
+        self.assertAlmostEqual(report["inter_judge_agreement"], 0.25)
+        self.assertEqual([r["winner"] for r in report["pairs"]], ["B", "tie", "tie", "B"])
+        self.assertEqual(report["mean_axes_a"]["task_completion"], 3.0)
+        self.assertEqual(report["mean_axes_b"]["task_completion"], 5.0)
+        self.assertEqual(report["judge_models"], models)
+
+        # Verify independent PRNG flip sequences per judge (seed + idx * 1000)
+        import random as _random
+
+        flips_by_judge = {
+            m: [r["per_judge"][m]["b_was_response_1"] for r in report["pairs"]] for m in models
+        }
+        for j_idx, m in enumerate(models):
+            rng = _random.Random(42 + j_idx * 1000)
+            self.assertEqual(flips_by_judge[m], [rng.choice([True, False]) for _ in pairs])
+        self.assertGreaterEqual(len({tuple(v) for v in flips_by_judge.values()}), 2)
+
+        # Verify reasoning_effort and temperature flags per model family
+        opus_pl = seen_payloads["anthropic/claude-opus-5-5"][0]
+        self.assertNotIn("reasoning_effort", opus_pl)
+        self.assertNotIn("temperature", opus_pl)
+        self.assertIn("max_tokens", opus_pl)
+
+        astra_pl = seen_payloads["openai/gpt-6.2-astra"][0]
+        self.assertEqual(astra_pl["reasoning_effort"], "low")
+        self.assertIn("max_completion_tokens", astra_pl)
+        self.assertNotIn("temperature", astra_pl)
+
+        grok_pl = seen_payloads["grok/grok-4.7"][0]
+        self.assertEqual(grok_pl["reasoning_effort"], "low")
+        self.assertIn("temperature", grok_pl)
+        self.assertIn("max_tokens", grok_pl)
 
 
 if __name__ == "__main__":
