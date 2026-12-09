@@ -1166,7 +1166,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     p_roll.add_argument("--max-workers", type=int, default=32)
     p_roll.add_argument("--max-branch-prompts", type=int, default=300)
     p_roll.add_argument("--validation-chat-template", default="")
-    p_roll.add_argument("--prompt-preset", default="v2", choices=("v2", "v2_wide", "v2_targeted"))
+    p_roll.add_argument("--prompt-preset", default="v2", choices=("v2", "v2_wide", "v2_targeted", "v2_polish"))
 
     p_eval = sub.add_parser("eval", help="Launch single-boot vLLM multi-suite eval.")
     _add_common_launch_args(p_eval, default_instance="ml.g7e.4xlarge", default_volume=250)

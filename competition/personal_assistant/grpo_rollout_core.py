@@ -150,6 +150,17 @@ V2_TARGETED_SYNTHETIC_COUNTS: dict[str, int] = {
     "ifeval-format": 80,
 }
 
+V2_POLISH_BUCKET_COUNTS: dict[str, int] = {
+    **V2_TARGETED_BUCKET_COUNTS,
+    "safety-and-injection": 65,
+    "general-tool-use": 240,
+}
+
+V2_POLISH_SYNTHETIC_COUNTS: dict[str, int] = {
+    "same-domain-irrelevance": 260,
+    "ifeval-format": 260,
+}
+
 _SKIP_WC_BUCKETS: frozenset[str] = frozenset({"ifeval-format", "same-domain-irrelevance"})
 
 
@@ -242,29 +253,36 @@ def _sample_rl_prompts(
                 ep = json.loads(line)
                 by_bucket.setdefault(ep["bucket"], []).append(ep)
 
-    if prompt_preset not in ("v2", "v2_wide", "v2_targeted"):
+    if prompt_preset not in ("v2", "v2_wide", "v2_targeted", "v2_polish"):
         raise ValueError(
-            f"Unknown prompt_preset {prompt_preset!r}; expected 'v2', 'v2_wide', or 'v2_targeted'"
+            f"Unknown prompt_preset {prompt_preset!r}; expected 'v2', 'v2_wide', 'v2_targeted', or 'v2_polish'"
         )
     has_v2 = "rl-train-v2.jsonl" in rl_files
-    use_targeted = prompt_preset == "v2_targeted" and has_v2
-    use_wide = prompt_preset == "v2_wide" and has_v2
-    if use_targeted:
-        targets = V2_TARGETED_BUCKET_COUNTS
-    elif use_wide:
-        targets = V2_WIDE_TARGET_BUCKET_COUNTS
+    preset_targets = {
+        "v2_polish": V2_POLISH_BUCKET_COUNTS,
+        "v2_targeted": V2_TARGETED_BUCKET_COUNTS,
+        "v2_wide": V2_WIDE_TARGET_BUCKET_COUNTS,
+    }
+    use_stratified = has_v2 and prompt_preset in preset_targets
+    if use_stratified:
+        targets = preset_targets[prompt_preset]
     else:
         targets = V2_TARGET_BUCKET_COUNTS if has_v2 else TARGET_BUCKET_COUNTS
     rng = random.Random(202612)
     sampled: list[dict[str, Any]] = []
     for bucket, target in targets.items():
         pool = sorted(by_bucket.get(bucket, []), key=lambda x: x["id"])
-        if use_targeted or use_wide:
+        if use_stratified:
             sampled.extend(_sample_bucket_stratified(pool, target, rng))
         else:
             rng.shuffle(pool)
             sampled.extend(pool[: min(target, len(pool))])
-    if prompt_preset == "v2_targeted":
+    synthetic_specs = {
+        "v2_targeted": (V2_TARGETED_SYNTHETIC_COUNTS, 20261207, 20261208),
+        "v2_polish": (V2_POLISH_SYNTHETIC_COUNTS, 20261209, 20261210),
+    }
+    if prompt_preset in synthetic_specs:
+        syn_counts, irrel_seed, ifeval_seed = synthetic_specs[prompt_preset]
         from competition.personal_assistant.world_gen_v2 import (
             generate_ifeval_rl_episodes,
             generate_same_domain_irrelevance_episodes,
@@ -272,14 +290,14 @@ def _sample_rl_prompts(
 
         sampled.extend(
             generate_same_domain_irrelevance_episodes(
-                seed=20261207,
-                count=V2_TARGETED_SYNTHETIC_COUNTS["same-domain-irrelevance"],
+                seed=irrel_seed,
+                count=syn_counts["same-domain-irrelevance"],
             )
         )
         sampled.extend(
             generate_ifeval_rl_episodes(
-                seed=20261208,
-                count=V2_TARGETED_SYNTHETIC_COUNTS["ifeval-format"],
+                seed=ifeval_seed,
+                count=syn_counts["ifeval-format"],
             )
         )
     return sampled
@@ -585,11 +603,17 @@ def _is_signal_group(group: dict[str, Any]) -> bool:
     return len(non_eff_scores) >= 2
 
 
+_PURE_EFF_DEFAULTS: dict[str, float] = {
+    "v2_targeted": 0.10,
+    "v2_polish": 0.05,
+}
+
+
 def _resolve_max_pure_eff_fraction(prompt_preset: str, max_pure_eff_fraction: float | None) -> float:
-    """Resolve effective pure-efficiency group cap (tighter 0.10 cap for targeted multi-step RL)."""
+    """Resolve effective pure-efficiency group cap (0.10 for v2_targeted, 0.05 for v2_polish)."""
     if max_pure_eff_fraction is not None:
         return float(max_pure_eff_fraction)
-    return 0.10 if prompt_preset == "v2_targeted" else 0.20
+    return _PURE_EFF_DEFAULTS.get(prompt_preset, 0.20)
 
 
 def _select_balanced_branch_candidates(
@@ -1466,7 +1490,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     p.add_argument("--max-branch-prompts", type=int, default=300)
     p.add_argument("--max-pure-eff-fraction", type=float, default=None)
     p.add_argument("--validation-chat-template", default="")
-    p.add_argument("--prompt-preset", default="v2", choices=("v2", "v2_wide", "v2_targeted"))
+    p.add_argument("--prompt-preset", default="v2", choices=("v2", "v2_wide", "v2_targeted", "v2_polish"))
     group = p.add_mutually_exclusive_group()
     group.add_argument("--branch-post-tool", dest="branch_post_tool", action="store_true", default=True)
     group.add_argument("--no-branch-post-tool", dest="branch_post_tool", action="store_false")

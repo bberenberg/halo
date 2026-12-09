@@ -634,6 +634,104 @@ class V7PipelineTests(unittest.TestCase):
             cnt = sum(1 for row in selected if row[0] == bkt)
             self.assertGreaterEqual(cnt, 55)
 
+    def test_v2_polish_preset_and_v8_v10_configs(self) -> None:
+        parsed_launch = aws_sagemaker_launch.parse_args(
+            [
+                "rollout",
+                "--name",
+                "test-polish",
+                "--model-id",
+                "Qwen/Qwen3.5-4B",
+                "--output-dataset-repo",
+                "bberenberg/out",
+                "--report-name",
+                "rep",
+                "--prompt-preset",
+                "v2_polish",
+            ]
+        )
+        self.assertEqual(parsed_launch.prompt_preset, "v2_polish")
+
+        parsed_core = grpo_rollout_core.parse_args(
+            [
+                "--model-id",
+                "Qwen/Qwen3.5-4B",
+                "--output-dataset-repo",
+                "bberenberg/out",
+                "--report-name",
+                "rep",
+                "--prompt-preset",
+                "v2_polish",
+            ]
+        )
+        self.assertEqual(parsed_core.prompt_preset, "v2_polish")
+
+        self.assertAlmostEqual(grpo_rollout_core._resolve_max_pure_eff_fraction("v2_polish", None), 0.05)
+        self.assertEqual(grpo_rollout_core.V2_POLISH_BUCKET_COUNTS["general-tool-use"], 240)
+        self.assertEqual(grpo_rollout_core.V2_POLISH_BUCKET_COUNTS["safety-and-injection"], 65)
+        self.assertEqual(
+            grpo_rollout_core.V2_POLISH_SYNTHETIC_COUNTS,
+            {"same-domain-irrelevance": 260, "ifeval-format": 260},
+        )
+
+        prior_files = (
+            "qwen3.5-4b-pa-sft-v7-lora.yaml",
+            "qwen3.5-4b-pa-offline-grpo-v7-lora.yaml",
+            "ministral3-14b-pa-sft-v7-lora.yaml",
+            "ministral3-14b-pa-offline-grpo-v7-lora.yaml",
+            "gemma4-26b-a4b-pa-sft-v7-lora.yaml",
+            "gemma4-26b-a4b-pa-offline-grpo-v7-lora.yaml",
+            "gemma4-26b-a4b-pa-offline-grpo-v8-lora.yaml",
+            "gemma4-26b-a4b-pa-offline-grpo-v9-lora.yaml",
+            "nemotron-3.5-lightning-pa-sft-v7-lora.yaml",
+            "nemotron-3.5-lightning-pa-offline-grpo-v7-lora.yaml",
+            "nemotron-3.5-lightning-pa-offline-grpo-v8-lora.yaml",
+        )
+        prior_hubs = {
+            yaml.safe_load((CONFIGS_DIR / f).read_text(encoding="utf-8"))["hub_model_id"]
+            for f in prior_files
+        } | LOCKED_WAVE12_REPOS
+
+        specs = {
+            "qwen3.5-4b-pa-offline-grpo-v8-lora.yaml": (
+                ["bberenberg/personal-assistant-offline-grpo-qwen35-v8"],
+                "bberenberg/qwen35-4b-pa-grpo-v8-lora",
+                0.06,
+                1.0e-5,
+            ),
+            "ministral3-14b-pa-offline-grpo-v8-lora.yaml": (
+                ["bberenberg/personal-assistant-offline-grpo-ministral3-v8"],
+                "bberenberg/ministral3-14b-pa-grpo-v8-lora",
+                0.06,
+                1.0e-5,
+            ),
+            "gemma4-26b-a4b-pa-offline-grpo-v10-lora.yaml": (
+                ["bberenberg/personal-assistant-offline-grpo-gemma4-v10"],
+                "bberenberg/gemma4-26b-a4b-pa-grpo-v10-lora",
+                0.05,
+                8.0e-6,
+            ),
+        }
+        seen_hubs: set[str] = set()
+        for fname, (exp_ds, exp_hub, exp_kl, exp_lr) in specs.items():
+            cfg = yaml.safe_load((CONFIGS_DIR / fname).read_text(encoding="utf-8"))
+            self.assertIs(cfg["hub_private_repo"], True)
+            self.assertIs(cfg["push_to_hub"], True)
+            self.assertIs(cfg["save_only_model"], True)
+            self.assertEqual(cfg["dataset"], exp_ds)
+            self.assertEqual(cfg["hub_model_id"], exp_hub)
+            self.assertNotIn(exp_hub, prior_hubs)
+            self.assertNotIn(exp_hub, seen_hubs)
+            seen_hubs.add(exp_hub)
+            self.assertEqual(cfg["gradient_accumulation_steps"], 4)
+            self.assertAlmostEqual(float(cfg["kl_beta"]), exp_kl)
+            self.assertAlmostEqual(float(cfg["learning_rate"]), exp_lr)
+
+        g10 = yaml.safe_load((CONFIGS_DIR / "gemma4-26b-a4b-pa-offline-grpo-v10-lora.yaml").read_text(encoding="utf-8"))
+        self.assertIs(g10["fsdp_reshard_after_forward"], True)
+        self.assertEqual(g10["chat_template"], "competition/templates/gemma4-nonthinking.jinja")
+        self.assertIs(g10["force_chat_template"], True)
+
 
 if __name__ == "__main__":
     unittest.main()
