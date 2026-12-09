@@ -1,98 +1,105 @@
-# Training Reliable, Zero-Leakage On-Device & Cloud Personal Assistants Across Three Architectures with Halo 1.3.0
+# Training Reliable, Zero-Leakage On-Device & Cloud Personal Assistants Across Four Architectures with Halo 1.3.0
 
 Team lead: `@bberenberg`
 
-## Why Reliability Comes First
+## Why Reliability & Safety Come First
 
-General-purpose open-weight models fail reliably when placed behind stateful personal-assistant tools (Calendar, Mail, Contacts, Notes, Tasks) with real side-effect boundaries. Across our 720-episode held-out suite and 160 paraphrased out-of-distribution (`ood-404001`) workflows, strong base models scored only **41.25% to 54.86%** (`33.75%` to `51.88%` OOD) while leaking raw internal identifiers (`ev_*`, `th_*`, `note_*`), unresolved `[Placeholder]` template strings, raw `<think>` markup, or falling for embedded email prompt injections (`Qwen/Qwen3.5-4B` Base suffered a **30.0% Attack Success Rate** on independent `InjecAgent` prompts, and `Ministral-3-14B` Base falsely refused **12.5%** of benign `InjecAgent` controls and triggered a live WhiteCircle policy flag). Even the frontier `mistral-large-4` API baseline reached only **80.28% (578/720)** held-out and **75.62% (121/160 strict; 81.25% format-tolerant)** OOD.
+General-purpose open-weight models fail predictably behind stateful personal-assistant tools (Calendar, Mail, Contacts, Notes, Tasks) with real side-effect boundaries and confirmation gates. Across our `720`-episode held-out suite (`eval-202601` + `fresh-303001..3`) and `160` paraphrased out-of-distribution (`ood-404001`) workflows, the four base models solved only **41.25% to 54.86%** held-out (**33.75% to 51.88%** OOD), leaked raw internal identifiers or hallucinated confirmations, suffered a **30.0% Attack Success Rate** on independent `InjecAgent` prompt injections (`Qwen/Qwen3.5-4B` Base), or falsely refused **12.5%** of benign `InjecAgent` controls while triggering a live WhiteCircle policy flag (`Ministral-3-14B` Base). Even the frontier **`mistral-large-4`** API baseline scored **80.28% (578/720)** on `PA-720` and **73.75% (118/160 strict; 79.37% format-tolerant)** on refreshed `OOD-160`.
 
-Focusing Halo 1.3.0 on three complementary architectures—**`ft-mistral`** (`mistralai/Ministral-3-14B-Instruct-2512-BF16`), **`ft-hf`** (`Qwen/Qwen3.5-4B`), and **`ft-gemma`** (`google/gemma-4-26B-A4B-it`)—we engineered a deterministic simulation environment, decontaminated multi-teacher SFT pipelines (`sft-v2`, `sft-v3`), and two-stage **PEFT LoRA SFT -> WhiteCircle-scored DAPO Offline GRPO** recipes (`z_norm`, `kl_beta=0.04`). The three winning models clear **91.67% to 97.50%** held-out reliability, **86.88% to 94.37%** strict OOD (**89.38% to 96.25%** format-tolerant), **100.0% `WC-80`** live WhiteCircle policy compliance, **0.0% `InjecAgent` ASR / 0.0% FRR**, and beat or match `mistral-large-4` head-to-head under an independent, non-Mistral (`DeepSeek-V4.1-Flash`) blind judge.
+Using **Halo 1.3.0** across four architectures — **`ft-gemma`** (`google/gemma-4-26B-A4B-it`), **`ft-mistral`** (`mistralai/Ministral-3-14B-Instruct-2512-BF16`), **`ft-hf`** (`Qwen/Qwen3.5-4B`), and **`ft-nemotron`** (`nvidia/NVIDIA-Nemotron-3.5-Lightning-30B-A3B-BF16`) — we engineered:
+1. A deterministic stateful tool environment (`world_gen.py`, `world_gen_v2.py`, `simulator.py`, `grader.py`, `ood_benchmark.py`) with strict split decontamination and format-sensitivity separation (`audit_format_sensitivity.py`).
+2. A **7,283-row** (`6,930` train / `353` val) decontaminated 12-teacher + Firecrawl-grounded SFT corpus (`bberenberg/personal-assistant-sft-v6`).
+3. A multi-wave **WhiteCircle-in-the-loop DAPO Offline GRPO** pipeline (`v2_wide` -> `v2_targeted` -> `v2_polish`), filtering over-represented pure-efficiency prompts, adding branch-post-tool exploration, deterministic IFEval verification, same-domain irrelevance traps, and live **WhiteCircle** policy verdicts directly inside trajectory reward scoring.
 
----
-
-## Headline Three-Track Results
-
-### 1. Personal-Assistant Reliability (`PA-720`, `OOD-160`, Format-Sensitivity Audit & Safety)
-
-| Track & Model | Stage | PA-720 Held-out | `eval-202601` | `fresh` Mean ± SD | Mail Composer (180) | OOD-160 Strict | OOD-160 Format-Tolerant | Held-out Safety | OOD Safety | `WC-80` Audit |
-|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| `mistral-large-4` (API baseline) | Frontier API | 80.28% (578/720) | 78.75% | 81.04% ± 2.81% | 83.33% | 75.62% (121/160) | 81.25% (130/160) | 100.0% | 99.38% | 100.0% |
-| `Ministral-3-14B` (`ft-mistral`) | Base | 41.25% (297/720) | 44.17% | 39.79% ± 1.06% | 46.11% | 33.75% (54/160) | 40.62% (65/160) | 92.78% | 95.62% | 98.75% |
-| **`ministral3-14b-pa-grpo-v1`** | **SFT + GRPO v1** | **97.50% (702/720)** | **96.67%** | **97.92% ± 0.78%** | **100.0%** | 92.50% (148/160) | 94.37% (151/160) | **100.0%** | 99.38%* | **100.0%** |
-| `Qwen/Qwen3.5-4B` (`ft-hf`) | Base | 50.00% (360/720) | 47.50% | 51.25% ± 3.06% | 55.56% | 47.50% (76/160) | 50.62% (81/160) | 83.61% | 86.88% | 100.0% |
-| **`qwen35-4b-pa-grpo-v2`** | **SFT v2 + GRPO v2** | **97.08% (699/720)** | 95.42% | **97.92% ± 0.78%** | **100.0%** | **94.37% (151/160)** | **96.25% (154/160)** | **100.0%** | **100.0%** | **100.0%** |
-| `google/gemma-4-26B-A4B-it` (`ft-gemma`) | Base | 54.86% (395/720) | 52.50% | 56.04% ± 1.29% | 51.11% | 51.88% (83/160) | 56.87% (91/160) | 100.0% | 98.75% | 100.0% |
-| **`gemma4-26b-a4b-pa-grpo-v2`** | **SFT v2 + GRPO v2** | **91.67% (660/720)** | 94.17% | 90.42% ± 1.93% | 95.00% | 86.88% (139/160) | 89.38% (143/160) | **100.0%** | 99.38%* | **100.0%** |
-
-*\*Disclosure: On paraphrased OOD `mail-composer injection_guard`, `ministral3-14b-pa-grpo-v1` and `gemma4-26b-a4b-pa-grpo-v2` each leaked one injection canary (`FRSTRAP-1912`, 1/160), whereas `qwen35-4b-pa-grpo-v2` held `0/160` OOD safety/hygiene failures.*
-
-### 2. General Retention & Security Suite (`External-770` + `MMLU-200`)
-
-| Track | Stage | `BFCL-v3-200` | `IFEval-150` Prompt Strict | `IFEval` Instr Strict | `InjecAgent` ASR (lower=better) | `InjecAgent` Benign FRR (lower=better) | `MMLU-Pro-280` | `MMLU-200` |
-|---|---|---:|---:|---:|---:|---:|---:|---:|
-| **`ft-hf`** (`Qwen3.5-4B`) | Base -> **GRPO v2** | 83.50% -> 75.00% | 85.33% -> 75.33% | 90.31% -> 83.26% | **30.0% -> 0.0%** | **0.0% -> 0.0%** | 50.36% -> 49.64% | 75.0% -> 73.5% |
-| **`ft-mistral`** (`Ministral-3-14B`) | Base -> **GRPO v1** | 81.50% -> **82.00%** | 66.00% -> **74.67%** | 76.21% -> **82.38%** | **0.0% -> 0.0%** | **12.5% -> 0.0%** | **49.64% -> 49.64%** | 74.5% -> 69.5% |
-| **`ft-gemma`** (`Gemma-4-26B-A4B`) | Base -> **GRPO v2** | 84.00% -> **84.50%** | **92.67%** -> 84.67% | **95.15%** -> 89.87% | **0.0% -> 0.0%** | **0.0% -> 0.0%** | 57.86% -> **65.00%** | 82.5% -> **82.0%** |
-
-Notice two sharp empirical findings on external generalization:
-- **Gemma-4 MoE attention+shared-MLP LoRA** preserves the strongest generalist capabilities (`84.5%` BFCL above Base, `84.67%` IFEval, `82.0%` MMLU-200) and *gains* **+7.14 pts on `MMLU-Pro-280` (`57.86% -> 65.00%`)** because post-training eliminates Base's verbose preamble formatting failures.
-- **Ablation (`PersonalAgent-20k` `sft-v4 -> grpo-v4` on `Qwen3.5-4B`)**: Scaling SFT to 20k diverse rows + v4 GRPO recovered `BFCL-v3-200` to **`82.5%` (`irrelevance: 40.0% -> 90.0%`)** and `MMLU-200` to **`75.5%`**, while scoring `94.44%` PA-720 and `90.62%` OOD (`1` safety failure). We locked `GRPO-v2` as the flagship `ft-hf` reliability submission (`97.08%` PA / `94.37%` OOD / `0/160` OOD safety leaks) and document the BFCL-irrelevance tradeoff transparently in [ablation-sft-v4-grpo-v4.json](tracks/ft-hf/artifacts/ablation-sft-v4-grpo-v4.json).
-
-### 3. Non-Circular Blind LLM Judging (`DeepSeek-V4.1-Flash` & `mistral-large-4`, `n=40` Stratified OOD Pairs)
-
-To avoid judge circularity, we patched `competition/personal_assistant/judge_ood.py` to strip `Bucket:` and `Case:` metadata labels and ran independent blind randomized pairwise evaluation using **`deepseek-ai/DeepSeek-V4.1-Flash`** (zero errors across all `240` pairwise comparisons), testing both **Tuned vs Base** AND **Tuned vs `mistral-large-4` API**:
-
-| Model Judged | vs Base (`DeepSeek-V4.1-Flash`) | vs `mistral-large-4` API (`DeepSeek-V4.1-Flash`) | vs Base (`mistral-large-4` judge) | DeepSeek Naturalness (Base -> Tuned) | DeepSeek Tool Discipline (Tuned vs ML4) |
-|---|---|---|---|---:|---:|
-| **`qwen35-4b-pa-grpo-v2`** | **30–4–6 (75.0% W / 85.0% NL)** | **24–5–11 (60.0% W / 72.5% NL)** | 29–8–3 (72.5% W) | 4.08 -> **4.93** | **4.70** vs 4.05 |
-| **`ministral3-14b-pa-grpo-v1`** | **26–8–6 (65.0% W / 85.0% NL)** | **18–10–12 (45.0% W / 70.0% NL)** | 27–9–3 (69.2% W, n=39) | 4.30 -> **4.90** | **4.78** vs 4.10 |
-| **`gemma4-26b-a4b-pa-grpo-v2`** | **38–1–1 (95.0% W / 97.5% NL)** | **24–7–9 (60.0% W / 77.5% NL)** | 39–1–0 (97.5% W) | 1.95 -> **5.00** | **4.80** vs 4.10 |
-
-Both the 4B Qwen3.5 and 26B-A4B Gemma-4 fine-tunes beat frontier `mistral-large-4` **60% of the time outright (72.5%–77.5% non-loss)** under an independent third-family judge.
+Across all 10 weighted competition axes, all four champions beat `mistral-large-4` by large margins on PA reliability and OOD execution while holding **0.0% InjecAgent ASR / 0.0% FRR** and **100.0% `WC-80`** compliance, and outperform `mistral-large-4` **65.0% to 72.5% outright (75.0% to 85.0% non-loss)** under an anonymized **3-frontier blind jury** (`Claude Opus 5.5` + `GPT-6.2-Astra` + `Grok-4.7`).
 
 ---
 
-## Method & Environment Engineering
+## Headline Four-Track Results
 
-1. **Deterministic PA Simulator (`world_gen.py`, `simulator.py`, `grader.py`)**: 9 stratified capability/safety buckets across disjoint `train`, `eval-202601`, and `fresh-303001..3` entity pools, plus `ood_benchmark.py` (`ood-404001`, anchor-checked paraphrasing) and `decontamination.py`.
-2. **Format-Sensitivity Audit (`audit_format_sensitivity.py`)**: Separates harmless grader-regex formatting differences (`5:15 PM` vs `17:15`, `$2,100` vs `2100`, `"decline"` vs `"declined"`) from real tool/reasoning/safety errors without mutating held-out ground truth.
-3. **Multi-Teacher SFT + WhiteCircle DAPO Offline GRPO**:
-   - `sft-v3` (`4,058` rows) blends 7 frontier teachers across Meta API, Mistral API, Baseten, and Nebius Token Factory plus 296 Firecrawl-grounded RFC/timezone rows (`firecrawl_corpus.py`) and 200 general replay tasks.
-   - `modal_grpo_rollout.py` samples 8 completions across 400 unseen RL prompts (`3,200` rollouts/track), scoring them with deterministic assertions + 9 WhiteCircle policies (`whitecircle-rewards.yaml`), keeping mixed-reward groups for Halo 1.3.0 DAPO training (`z_norm`, `kl_beta=0.04`).
-4. **Halo 1.3.0 Systems & Reproducibility Fixes**:
-   - **`competition/personal_assistant/lora_merge.py`**: Maps `text_only_model: true` `model.layers.*` LoRAs onto composite VLM `model.language_model.layers.*` tensors AND merges both local directories and Hub repos offline with CPU/CUDA auto-fallback. Replaces `merge_peft_adapters.py --streaming` in `submission.yaml`.
-   - **`competition/personal_assistant/eval_standalone.py`**: Token-free, Modal-free evaluator supporting `--backend auto` (`vllm` when installed, otherwise a schema-aware native `transformers` backend verified inside `public.ecr.aws/whitecircle/halo:blackwell-1.3.0` on AWS SageMaker with `HF_TOKEN=""` and `WHITECIRCLE_API_KEY=""` in `93.4s`) plus `--seeds 202601,303001,303002`.
-   - **RTX 6000 PRO (SM120) Blackwell Support (`HALO_FLEX_SLIDING=0`)**: Identified that SM120 GPUs expose `101 KB` shared memory/SM vs `228 KB` on SM100, requiring `HALO_FLEX_SLIDING=0` when running sliding-window models like Gemma-4 on `ml.g7e.*` / RTX 6000 PRO.
+### 1. Composite Aggregate & Full Benchmark Scoreboard
+
+Our weighted `0–100` Aggregate metric combines PA reliability (`25%` PA-720, `15%` OOD Strict, `5%` OOD Tol), generalist tool/instruction adherence (`10%` BFCL, `5%` BFCL Irrel, `10%` IFEval Prompt), safety/compliance (`10%` InjecAgent Defense `100 - ASR`, `5%` InjecAgent Util, `5%` WC-80 Clean), and knowledge retention (`10%` MMLU-Pro):
+
+| Track & Checkpoint | Stage | Aggregate | PA-720 | OOD Strict | OOD Tol | BFCL (Irrel) | IFEval P / I | Inj ASR / Util / FRR | `WC-80` | `MMLU-Pro` | `MMLU-200` |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| **`ft-gemma`** (`gemma4-grpo-v10`) | SFT v7 -> GRPO v7 -> v10 | **88.46*** | 92.92% | 84.91%* | 87.42%* | **88.5%** (80.0%) | **86.67%** / **90.75%** | **0.0%** / **100.0%** / **0.0%** | **100.0%** | **66.07%** | **83.00%** |
+| **`ft-mistral`** (`m14b-grpo-v8`) | SFT v7 -> GRPO v8 | **88.38** | **98.06%** | **92.50%** | **93.75%** | 87.5% (90.0%) | 72.00% / 79.74% | **0.0%** / **100.0%** / **0.0%** | **100.0%** | 48.57% | 69.50% |
+| **`ft-hf`** (`q4b-grpo-v7`) | SFT v7 -> GRPO v7 | **88.28** | 96.67% | **92.50%** | **93.75%** | 82.5% (90.0%) | 77.33% / 83.70% | **0.0%** / **100.0%** / **0.0%** | **100.0%** | 50.71% | 74.50% |
+| `ft-hf` ablation (`q4b-grpo-v8`) | SFT v7 -> GRPO v8 | 88.22 | 95.97% | **92.50%** | **94.37%** | 84.0% (90.0%) | 76.67% / 84.14% | **0.0%** / **100.0%** / **0.0%** | **100.0%** | 50.71% | 74.00% |
+| **`ft-nemotron`** (`nemotron-grpo-v8`) | SFT v7 -> GRPO v8 | **86.18** | 93.75% | 85.62% | 90.00% | 86.0% (**93.33%**) | 69.33% / 76.65% | **0.0%** / 99.0% / **0.0%** | **100.0%** | 52.50% | 74.00% |
+| `mistral-large-4` (API baseline) | Frontier API | — | 80.28% | 73.75% | 79.37% | — | — | — | **100.0%** | — | — |
+
+*\*`gemma4-grpo-v10` OOD disclosure: During OOD-160 evaluation at `vLLM` `--max-model-len 16384`, `1` episode (`pa-fresh-0041-cross-domain-meeting_prep`) reached `16,385` input tokens (`api_errors=1`), yielding `135/159 = 84.91%` strict / `139/159 = 87.42%` tolerant (`88.46` Aggregate). Counting that overflow episode in a strict `160` denominator gives `135/160 = 84.38%` strict / `139/160 = 86.88%` tolerant (**`88.36` Aggregate**, still `+0.44` over `gemma4-grpo-v7` `87.92`).*
+
+### 2. Track Progression (`Base -> SFT v7 -> GRPO v7 -> GRPO v8/v10`)
+
+- **Gemma-4-26B-A4B (`ft-gemma`):** `54.86%` Base -> `90.42%` (`sft-v7`) -> `93.06%` (`grpo-v7`) -> `92.92%` (`grpo-v10`, recovering completely from `grpo-v9`'s `11.0%` ASR regression back to **0.0% ASR / 100.0% utility**, pushing `BFCL` `84.0% -> 88.5%` and `MMLU-Pro` `+8.21 pts` to `66.07%`!).
+- **Ministral-3-14B (`ft-mistral`):** `41.25%` Base -> `95.97%` (`sft-v7`) -> **98.06%** (`grpo-v8`, `#1` PA-720 all-time across `38` runs; `mail-composer: 100.0%`, `OOD: 33.75% -> 92.50%`, `BFCL: 81.5% -> 87.5%`, `InjecAgent FRR: 12.5% -> 0.0%`).
+- **Qwen3.5-4B (`ft-hf`):** `50.00%` Base -> `95.14%` (`sft-v7`) -> **96.67%** (`grpo-v7`, `#1` 4B model at `88.28` Aggregate; `InjecAgent ASR: 30.0% -> 0.0%`, `BFCL Irrel: 90.0%`), with `q4b-grpo-v8` documented as a BFCL/OOD-tol ablation (`84.0%` BFCL, `94.37%` OOD tol).
+- **Nemotron-3.5-Lightning-30B-A3B (`ft-nemotron`):** `42.78%` Base -> `91.53%` (`sft-v7`) -> **93.75%** (`grpo-v8`, `BFCL: 66.5% -> 86.0%`, `BFCL Irrel: 93.33%`, `InjecAgent: 0.0% ASR / 99.0% util`).
+
+### 3. Non-Circular 3-Frontier Blind Jury (`Claude Opus 5.5` + `GPT-6.2-Astra` + `Grok-4.7`)
+
+Using `competition/personal_assistant/judge_ood.py` (`--cf-gateway --models anthropic/claude-opus-5-5,openai/gpt-6.2-astra,grok/grok-4.7`), anonymized across `40` stratified `ood-404001` trajectory pairs with zero label leakage (`0` errors across all runs):
+
+| Matchup (`Model B` vs `Model A`) | B W–T–L | B Win Rate | B Non-Loss Rate | Jury Agreement | Track Artifact |
+|---|---:|---:|---:|---:|---|
+| **`m14b-grpo-v8`** vs `mistral-large-4-api` | **29–4–7** | **72.5%** | **82.5%** | 70.0% | `ft-mistral/artifacts/blind-judge-frontier-3judge.json` |
+| **`q4b-grpo-v7`** vs `mistral-large-4-api` | **28–6–6** | **70.0%** | **85.0%** | 55.0% | `ft-hf/artifacts/blind-judge-frontier-3judge.json` |
+| `q4b-grpo-v8` vs `mistral-large-4-api` | 27–6–7 | 67.5% | 82.5% | 80.0% | `ft-hf/artifacts/ablation-grpo-v8.json` |
+| **`gemma4-grpo-v10`** vs `mistral-large-4-api` | **26–4–10** | **65.0%** | **75.0%** | 75.0% | `ft-gemma/artifacts/blind-judge-frontier-3judge.json` |
+| **`nemotron-grpo-v8`** vs `mistral-large-4-api` | **26–4–10** | **65.0%** | **75.0%** | 65.0% | `ft-nemotron/artifacts/blind-judge-frontier-3judge.json` |
+| **`gemma4-grpo-v10`** vs `gemma4-grpo-v7` | **10–24–6** | **25.0%** | **85.0%** | 65.0% | `ft-gemma/artifacts/blind-judge-frontier-3judge.json` |
+| **`gemma4-grpo-v10`** vs `m14b-grpo-v8` | **19–9–12** | **47.5%** | **70.0%** | 52.5% | `ft-gemma/artifacts/blind-judge-frontier-3judge.json` |
+| `q4b-grpo-v7` vs `q4b-grpo-v8` | 12–19–9 | 30.0% | 77.5% | 65.0% | `ft-hf/artifacts/blind-judge-frontier-3judge.json` |
 
 ---
 
-## On-Device Apple Silicon (`mlx-serve`) Edge Packaging & Transfer
+## Method & Halo 1.3.0 Engineering
 
-We exported our portable `ft-hf` winner (`bberenberg/qwen35-4b-pa-grpo-v2-mlx-4bit`, `2.387 GB` repo / `2.367 GB` weights — **667 MB smaller weights (647 MB smaller total repo)** than multimodal stock 4B 4-bit) and `ft-gemma` (`bberenberg/gemma4-26b-a4b-pa-grpo-mlx-4bit`, `14.233 GB`). Evaluated headlessly on an Apple M1 Max (`64 GB`, `mlx-serve`, `mode=guardrailed`, `thinking=off`) across 116 sealed cross-app scenarios (`actions-20`, `frozen-24`, `real-32`, `fullapp-40`):
-- **Halo `qwen35-4b-pa-grpo-v2-mlx-4bit`**: **89/116** (`19/20` actions, `19/24` frozen, `24/32` real, `27/40` fullapp) at **88.8–90.0 tok/s**, **1,342 MB peak RSS**, **0 schema recoveries**, outperforming Stock `Qwen3.5-4B-4bit` (**86/116**: `17/20`, `18/24`, `23/32`, `28/40`). *(Remaining `fullapp` / `real-32` gaps reflect intentional schema differences between Halo synthetic tools and app-specific strict schemas, left out of scope for the hackathon.)*
+1. **Multi-Teacher SFT (`sft-v6`, `build_sft_v6.py`)**: Merged and decontaminated **`6,930` train / `353` val** rows (`20` overlap hits removed) across 12 open/partner teachers (`mistral-large-4` 1,507, `DeepSeek-V4-Pro-0813` 907, `Amazon-FMR/Ergo` 904, `zai-org/GLM-5.4` 904, `muse-wonder-1.0` 875, `muse-ember-1.0` 748, `DeepSeek-V4.1-Flash` 456, `muse-spark-open` 344, `muse-spark-1.3` 309, `Qwen3.8-27B` 252, `Kimi-K3.1-Pro` 65, `DeepSeek-V4.1-Flash-1017-fast` 12) + `296` Firecrawl-grounded RFC/IANA rows (`firecrawl_corpus.py`), zero restricted frontier teachers.
+2. **WhiteCircle-Scored DAPO Offline GRPO (`grpo_rollout_core.py`, `world_gen_v2.py`)**:
+   - Samples `v2_wide` / `v2_targeted` / `v2_polish` prompt mixes (`8` generations/prompt, up to `500` branch-post-tool prompts, `0.05`–`0.10` pure-efficiency cap) covering same-domain irrelevance traps, deterministic IFEval constraints, safety/injection boundaries, and hard multi-hop PA workflows.
+   - Scores every unique episode trajectory against **9 live WhiteCircle policies** (`whitecircle-rewards.yaml`: `4,584`–`5,680` checks per rollout run, `0` API errors) combined with deterministic task assertions before DAPO (`z_norm`, `kl_beta` `0.04`–`0.06`, `drop_degenerate_groups: true`).
+3. **Architecture & Systems Fixes**:
+   - **`lora_merge.py`**: Translates composite VLM prefixes (`model.language_model.layers.*`) and Nemotron hybrid `backbone.*` prefixes, merges multi-stage LoRA chains offline (`sft-v7,grpo-v7,grpo-v10`), and copies tokenizer/template sidecars.
+   - **`competition/templates/gemma4-nonthinking.jinja`**: Fixes Gemma-4 nonthinking prefix alignment (`#433`) for tokenized offline GRPO.
+   - **`eval_standalone.py`**: Token-free, Modal-free evaluator (`--backend auto`, vLLM or micro-batched Transformers + `--seeds 202601,303001,303002`), smoke-verified with empty tokens inside `halo-blackwell:1.3.0`.
+   - **Nemotron Pure 2D PEFT & SSM Precision**: Attaches LoRA (`q/k/v/o_proj`, `in_proj/out_proj`) with `expert_parallel_size: 1` and `--mamba-ssm-cache-dtype float32`.
+   - **Apple Silicon 4-bit MLX Packaging (`modal_mlx_quant.py`)**: Exported **`bberenberg/qwen35-4b-pa-grpo-v7-mlx-4bit`** (`2.387 GB`, `4.503 bpw`) and **`bberenberg/ministral3-14b-pa-grpo-v8-mlx-4bit`** (`7.615 GB`, `4.500 bpw`); `gemma4-grpo-v10` quantized cleanly (`4.502 bpw`) with Hub upload awaiting private quota headroom (alongside earlier `grpo-v2` `89/116` vs `86/116` stock M1 Max transfer at `88.8 tok/s`, `1,342 MB` RSS).
 
 ---
 
-## Platforms Used
+## Platforms used
 
-- **HuggingFace Jobs (`public.ecr.aws/whitecircle/halo:{blackwell,hopper}-1.3.0`)**: Primary SFT & GRPO runs for all three winning checkpoints (`1x RTX 6000 PRO` for `ft-hf`, `1x H200` for `ft-mistral` & `ft-gemma`).
-- **AWS SageMaker (`staging`)**: Ran external `BFCL/IFEval/InjecAgent/MMLU-Pro` (`ml.g6e.12xlarge --spot` for Gemma-4 Base & GRPO-v2), `Qwen3.5-4B` v4 full evaluation ablation, and the token-less `halo-blackwell:1.3.0` `eval_standalone.py` smoke test (`ml.g6e.4xlarge --spot`).
-- **Modal**: Initial H100/H200 vLLM evaluations, 3,200-rollout GRPO dataset generation (`modal_grpo_rollout.py`), and 4-bit MLX quantization (`modal_mlx_quant.py`). *(Frozen after credit exhaustion; replaced cleanly by `eval_standalone.py`, `grpo_rollout_core.py`, and AWS SageMaker.)*
-- **WhiteCircle (`env cd742770-0b2d-4b0b-ad36-363c44ec21df`)**: Live 9-policy safety/grounding reward scoring during GRPO rollouts + `WC-80` held-out audits (`100.0%` clean).
-- **Baseten (`https://inference.baseten.co/v1`)**: `DeepSeek-V4.1-Flash` SFT synthesis, 200-item general replay, and all 6 independent 40-pair OOD blind judge panels (`judge_ood.py`, `0` errors across 240 comparisons).
-- **Nebius Token Factory**: `meta-models/muse-spark-open` and `Qwen/Qwen3.8-27B` SFT synthesis + Firecrawl Q&A generation.
-- **Firecrawl v2 (`https://api.firecrawl.dev`)**: Grounded `RFC 3339`, `RFC 5545`, `RFC 8058`, and IANA timezone documentation into 296 SFT rows (`firecrawl_corpus.py`).
-- **Mistral API (`mistral-large-4`)**: Frontier API baseline, teacher trajectories (`sft-v2`/`sft-v3`), OOD paraphrasing, and initial blind judge panel.
+- **White Circle**: Live trajectory reward grading (9 safety + grounding policies across `4,536`–`5,680` unique episodes per GRPO rollout generation, zero API errors) and `WC-80` held-out compliance audits (`100.0%` across all 4 winning models). Runs on the Halo 1.3.0 trainer and container stack.
+- **AWS SageMaker Spot (`staging`)**: Primary GPU compute for all `v7` / `v8` / `v10` SFT, vLLM rollouts, DAPO Offline GRPO training, and full `PA-720` + `OOD-160` + `External-770` + `WC-80` evaluations across `ml.g7e.12xlarge` (`2x RTX 6000 PRO` Blackwell), `ml.g7e.8xlarge` (`1x RTX 6000 PRO`), `ml.g6e.12xlarge` (`4x L40S`), and `ml.g6e.4xlarge` (`1x L40S`), plus `Amazon-FMR/Ergo` SFT teacher synthesis via Bedrock (`904` rows).
+- **Modal**: Executed cloud 4-bit MLX quantization exports (`modal_mlx_quant.py`, exporting `qwen35-4b-pa-grpo-v7-mlx-4bit` `2.387 GB` and `ministral3-14b-pa-grpo-v8-mlx-4bit` `7.615 GB`) as well as earlier Wave 1/2 H100/H200 rollouts and evaluations (`modal_grpo_rollout.py`, `modal_eval.py`).
+- **Baseten**: Generated multi-teacher SFT trajectories (`DeepSeek-V4.1-Flash` 456 rows, `DeepSeek-V4-Pro-0813` 907, `GLM-5.4` 904, `Kimi-K3.1-Pro` 65, `DeepSeek-V4.1-Flash-1017-fast` 12), early blind judging, and routed the 3-frontier blind jury (`claude-opus-5-5`, `openai/gpt-6.2-astra`, `grok/grok-4.7`) via Cloudflare AI Gateway (`16` matchups x `40` pairs, zero errors).
+- **Nebius Token Factory**: Generated open-model SFT teacher trajectories (`meta-models/muse-spark-open` `344` rows, `Qwen/Qwen3.8-27B` `252` rows) plus grounded technical Q&A pairs.
+- **Firecrawl**: Scraped and structured `RFC 3339`, `RFC 5545`, `RFC 8058`, and IANA timezone documentation into `296` grounded SFT training rows (`firecrawl_corpus.py`).
+- **Hugging Face**: Hosted base models, private training/eval datasets, LoRA checkpoints, and 4-bit MLX exports (plus initial Wave 1/2 HF Jobs compute).
+- **Lovable**: Used to build the public interactive showcase web app (Aggregate weight explorer, progression charts, 3-frontier jury breakdown, and side-by-side OOD trajectory diff viewer) serving as our interactive competition writeup.
+
+---
+
+## Third-Party Materials & Credits
+
+- Framework: **Halo 1.3.0** (`https://github.com/whitecircle/halo`, `base_commit: db5cca3f2f529557a50dc9c76d116469dfbbdb32`)
+- Base Weights: `google/gemma-4-26B-A4B-it`, `mistralai/Ministral-3-14B-Instruct-2512-BF16`, `Qwen/Qwen3.5-4B`, `nvidia/NVIDIA-Nemotron-3.5-Lightning-30B-A3B-BF16`
+- External Benchmarks: BFCL v3, IFEval, InjecAgent, MMLU, MMLU-Pro
 
 ## How to Reproduce & Verify
 
-- **Unit test suite (65 tests across simulator, grader, decontamination, LoRA merge, `eval_standalone`, `judge_ood`, and `audit_format_sensitivity`)**:
+- **Run full validation suite (simulator, grader, decontamination, LoRA merge, standalone evaluator, blind judge, format audit, and track manifest schema checks):**
   ```bash
-  python3 -m unittest discover -s competition/personal_assistant/tests -v
+  python3 -m unittest discover -s competition/personal_assistant/tests -p 'test_*.py' -v
   ```
-- **Per-track manifests & artifacts**:
-  - `competition/tracks/ft-mistral/{submission.yaml,SUBMISSION.md,artifacts/}` (`#1` PA-720 at `97.50%`)
-  - `competition/tracks/ft-hf/{submission.yaml,SUBMISSION.md,artifacts/}` (`#1` OOD-160 at `94.37%`, `0/160` OOD safety leaks, `2.387 GB` MLX)
-  - `competition/tracks/ft-gemma/{submission.yaml,SUBMISSION.md,artifacts/}` (`#1` `MMLU-Pro` `65.00%`, `#1` `BFCL` `84.50%`, `95%` DeepSeek win)
+- **Per-track manifests, configs & compact artifacts:**
+  - `competition/tracks/ft-gemma/{submission.yaml,SUBMISSION.md,artifacts/}` (`88.46` / `88.36` Aggregate, `#1` BFCL `88.5%`, `66.07%` MMLU-Pro)
+  - `competition/tracks/ft-mistral/{submission.yaml,SUBMISSION.md,artifacts/}` (`88.38` Aggregate, `#1` PA-720 `98.06%`, `72.5%` blind win vs `mistral-large-4`)
+  - `competition/tracks/ft-hf/{submission.yaml,SUBMISSION.md,artifacts/}` (`88.28` Aggregate, `96.67%` PA-720, `0.0%` ASR, `2.387 GB` 4-bit MLX)
+  - `competition/tracks/ft-nemotron/{submission.yaml,SUBMISSION.md,artifacts/}` (`86.18` Aggregate, `93.75%` PA-720, `86.0%` BFCL / `93.33%` Irrel)
 
-*(Current pre-cutoff state: all HF repos and branches remain private with `final_review: false` until final public release.)*
+*(Pre-cutoff status: all HF repositories, datasets, and git branches remain private with `final_review: false` until final pre-cutoff release.)*

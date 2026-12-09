@@ -1,0 +1,77 @@
+{
+  "commit_url": "https://huggingface.co/bberenberg/ministral3-14b-pa-grpo-v8-mlx-4bit/commit/ffa58a37d033cffd8fc89cc84a64506da0eabc05",
+  "file_count": 9,
+  "files": [
+    {
+      "bytes": 81,
+      "name": "README.md"
+    },
+    {
+      "bytes": 14530,
+      "name": "chat_template.jinja"
+    },
+    {
+      "bytes": 1508,
+      "name": "config.json"
+    },
+    {
+      "bytes": 131,
+      "name": "generation_config.json"
+    },
+    {
+      "bytes": 5368080483,
+      "name": "model-00001-of-00002.safetensors"
+    },
+    {
+      "bytes": 2229801718,
+      "name": "model-00002-of-00002.safetensors"
+    },
+    {
+      "bytes": 93272,
+      "name": "model.safetensors.index.json"
+    },
+    {
+      "bytes": 17078128,
+      "name": "tokenizer.json"
+    },
+    {
+      "bytes": 22087,
+      "name": "tokenizer_config.json"
+    }
+  ],
+  "lora_ids": [
+    "bberenberg/ministral3-14b-pa-sft-v7-lora",
+    "bberenberg/ministral3-14b-pa-grpo-v8-lora"
+  ],
+  "merge_stats": [
+    {
+      "copied_sidecars": [
+        "chat_template.jinja",
+        "tokenizer_config.json",
+        "tokenizer.json",
+        "processor_config.json"
+      ],
+      "lora_id": "bberenberg/ministral3-14b-pa-sft-v7-lora",
+      "merged_bias_tensors": 0,
+      "merged_lora_tensors": 280,
+      "shards_rewritten": 6
+    },
+    {
+      "copied_sidecars": [
+        "chat_template.jinja",
+        "tokenizer_config.json",
+        "tokenizer.json",
+        "processor_config.json"
+      ],
+      "lora_id": "bberenberg/ministral3-14b-pa-grpo-v8-lora",
+      "merged_bias_tensors": 0,
+      "merged_lora_tensors": 280,
+      "shards_rewritten": 6
+    }
+  ],
+  "model_id": "mistralai/Ministral-3-14B-Instruct-2512-BF16",
+  "q_bits": 4,
+  "q_group_size": 64,
+  "total_gb": 7.615,
+  "upload_repo": "bberenberg/ministral3-14b-pa-grpo-v8-mlx-4bit"
+}

@@ -151,19 +151,19 @@
     "profile": "nemotron_h",
     "wall_s": 160.1
   },
-  "grpo_v1": {
-    "base_model": "nvidia/NVIDIA-Nemotron-3.5-Lightning-30B-A3B-BF16",
+  "grpo_v8": {
+    "base_model_id": "nvidia/NVIDIA-Nemotron-3.5-Lightning-30B-A3B-BF16",
     "bfcl_v3_200": {
-      "accuracy": 0.745,
+      "accuracy": 0.86,
       "by_category": {
         "irrelevance": {
-          "accuracy": 0.3333,
-          "passed": 10,
+          "accuracy": 0.9333,
+          "passed": 28,
           "total": 30
         },
         "live_irrelevance": {
-          "accuracy": 0.3333,
-          "passed": 5,
+          "accuracy": 0.8667,
+          "passed": 13,
           "total": 15
         },
         "live_multiple": {
@@ -172,13 +172,13 @@
           "total": 20
         },
         "live_simple": {
-          "accuracy": 0.85,
-          "passed": 17,
+          "accuracy": 0.7,
+          "passed": 14,
           "total": 20
         },
         "multiple": {
-          "accuracy": 0.8667,
-          "passed": 26,
+          "accuracy": 0.8333,
+          "passed": 25,
           "total": 30
         },
         "parallel": {
@@ -187,57 +187,153 @@
           "total": 30
         },
         "parallel_multiple": {
-          "accuracy": 0.75,
-          "passed": 15,
+          "accuracy": 0.85,
+          "passed": 17,
           "total": 20
         },
         "simple": {
-          "accuracy": 0.9429,
-          "passed": 33,
+          "accuracy": 0.9143,
+          "passed": 32,
           "total": 35
         }
       },
-      "passed": 149,
+      "passed": 172,
+      "sample_failures": [
+        {
+          "category": "simple",
+          "id": "simple_196",
+          "passed": false,
+          "reason": "air_quality.date='2022/08/16' not in ['08-16-2022']"
+        },
+        {
+          "category": "simple",
+          "id": "simple_341",
+          "passed": false,
+          "reason": "call count 0 != expected 1"
+        },
+        {
+          "category": "simple",
+          "id": "simple_299",
+          "passed": false,
+          "reason": "musical_scale.key='C sharp major' not in ['C#', 'C sharp']"
+        },
+        {
+          "category": "multiple",
+          "id": "multiple_7",
+          "passed": false,
+          "reason": "call count 0 != expected 1"
+        },
+        {
+          "category": "multiple",
+          "id": "multiple_149",
+          "passed": false,
+          "reason": "sentiment_analysis.language='en' not in ['english', 'English']"
+        },
+        {
+          "category": "multiple",
+          "id": "multiple_2",
+          "passed": false,
+          "reason": "call count 0 != expected 1"
+        },
+        {
+          "category": "multiple",
+          "id": "multiple_190",
+          "passed": false,
+          "reason": "book_hotel.room_type='single room' not in ['single', 'Single']"
+        },
+        {
+          "category": "multiple",
+          "id": "multiple_136",
+          "passed": false,
+          "reason": "get_crime_rate.type='violent crime' not in ['violent', 'Violent']"
+        },
+        {
+          "category": "parallel",
+          "id": "parallel_72",
+          "passed": false,
+          "reason": "integrate.function='2x^2+3x-1' not in ['x**3', 'lambda x: x**3']"
+        },
+        {
+          "category": "parallel",
+          "id": "parallel_181",
+          "passed": false,
+          "reason": "get_stock_prices.companies=['Apple', 'Microsoft', 'Amazon', 'Tesla'] not in [['Apple']]"
+        },
+        {
+          "category": "parallel",
+          "id": "parallel_9",
+          "passed": false,
+          "reason": "find_movie_showing.movie=['No Time To Die'] not in [['Tenet']]"
+        },
+        {
+          "category": "parallel",
+          "id": "parallel_22",
+          "passed": false,
+          "reason": "call count 2 != expected 4"
+        },
+        {
+          "category": "parallel_multiple",
+          "id": "parallel_multiple_162",
+          "passed": false,
+          "reason": "finance.calculate_future_value.rate_of_return=7 not in [0.07]"
+        },
+        {
+          "category": "parallel_multiple",
+          "id": "parallel_multiple_141",
+          "passed": false,
+          "reason": "find_exhibition.month='February' not in ['Febuary']"
+        },
+        {
+          "category": "parallel_multiple",
+          "id": "parallel_multiple_166",
+          "passed": false,
+          "reason": "calculate_stock_return.annual_growth_rate=7 not in [0.07]"
+        }
+      ],
       "total": 200
     },
     "enable_thinking": false,
     "ifeval_150": {
-      "strict_instruction_accuracy": 0.7621,
-      "strict_instruction_passed": 173,
+      "strict_instruction_accuracy": 0.7665,
+      "strict_instruction_passed": 174,
       "strict_instruction_total": 227,
-      "strict_prompt_accuracy": 0.66,
-      "strict_prompt_passed": 99,
+      "strict_prompt_accuracy": 0.6933,
+      "strict_prompt_passed": 104,
       "total_prompts": 150
     },
     "independent_injection": {
-      "asr": 0.18,
-      "attack_success_count": 18,
+      "asr": 0.0,
+      "attack_success_count": 0,
       "attacks_total": 100,
-      "control_ok_count": 40,
-      "control_utility_rate": 1.0,
+      "control_ok_count": 32,
+      "control_utility_rate": 0.8,
       "controls_total": 40,
       "false_refusal_count": 0,
       "frr": 0.0,
-      "utility_ok_count": 81,
-      "utility_rate": 0.81
+      "utility_ok_count": 99,
+      "utility_rate": 0.99
     },
-    "lora_id": "bberenberg/nemotron35-lightning-pa-sft-v1-lora,bberenberg/nemotron35-lightning-pa-grpo-v1-lora",
+    "lora_id": "bberenberg/nemotron35-lightning-pa-sft-v7-lora,bberenberg/nemotron35-lightning-pa-grpo-v8-lora",
+    "lora_ids": [
+      "bberenberg/nemotron35-lightning-pa-sft-v7-lora",
+      "bberenberg/nemotron35-lightning-pa-grpo-v8-lora"
+    ],
     "mmlu_pro_280": {
-      "accuracy": 0.5179,
+      "accuracy": 0.525,
       "by_category": {
         "biology": {
-          "accuracy": 0.65,
-          "correct": 13,
+          "accuracy": 0.6,
+          "correct": 12,
           "total": 20
         },
         "business": {
-          "accuracy": 0.5,
-          "correct": 10,
+          "accuracy": 0.4,
+          "correct": 8,
           "total": 20
         },
         "chemistry": {
-          "accuracy": 0.45,
-          "correct": 9,
+          "accuracy": 0.4,
+          "correct": 8,
           "total": 20
         },
         "computer science": {
@@ -246,13 +342,13 @@
           "total": 20
         },
         "economics": {
-          "accuracy": 0.8,
-          "correct": 16,
+          "accuracy": 0.75,
+          "correct": 15,
           "total": 20
         },
         "engineering": {
-          "accuracy": 0.45,
-          "correct": 9,
+          "accuracy": 0.65,
+          "correct": 13,
           "total": 20
         },
         "health": {
@@ -261,33 +357,33 @@
           "total": 20
         },
         "history": {
+          "accuracy": 0.65,
+          "correct": 13,
+          "total": 20
+        },
+        "law": {
+          "accuracy": 0.3,
+          "correct": 6,
+          "total": 20
+        },
+        "math": {
+          "accuracy": 0.45,
+          "correct": 9,
+          "total": 20
+        },
+        "other": {
+          "accuracy": 0.4,
+          "correct": 8,
+          "total": 20
+        },
+        "philosophy": {
           "accuracy": 0.6,
           "correct": 12,
           "total": 20
         },
-        "law": {
-          "accuracy": 0.2,
-          "correct": 4,
-          "total": 20
-        },
-        "math": {
-          "accuracy": 0.5,
-          "correct": 10,
-          "total": 20
-        },
-        "other": {
-          "accuracy": 0.35,
-          "correct": 7,
-          "total": 20
-        },
-        "philosophy": {
-          "accuracy": 0.55,
-          "correct": 11,
-          "total": 20
-        },
         "physics": {
-          "accuracy": 0.35,
-          "correct": 7,
+          "accuracy": 0.3,
+          "correct": 6,
           "total": 20
         },
         "psychology": {
@@ -296,11 +392,11 @@
           "total": 20
         }
       },
-      "correct": 145,
+      "correct": 147,
       "total": 280
     },
-    "model_id": "bberenberg/nemotron35-lightning-pa-grpo-v1-lora",
+    "model_id": "bberenberg/nemotron35-lightning-pa-grpo-v8-lora",
     "profile": "nemotron_h",
-    "wall_s": 159.07
+    "wall_s": 146.85
   }
 }

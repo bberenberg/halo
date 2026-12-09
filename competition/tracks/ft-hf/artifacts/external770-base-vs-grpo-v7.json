@@ -151,29 +151,29 @@
     "total_wall_s": 277.94,
     "wall_s": 58.67
   },
-  "grpo_v2": {
-    "base_model": "Qwen/Qwen3.5-4B",
+  "grpo_v7": {
+    "base_model_id": "Qwen/Qwen3.5-4B",
     "bfcl_v3_200": {
-      "accuracy": 0.75,
+      "accuracy": 0.825,
       "by_category": {
         "irrelevance": {
-          "accuracy": 0.4,
-          "passed": 12,
+          "accuracy": 0.9,
+          "passed": 27,
           "total": 30
         },
         "live_irrelevance": {
-          "accuracy": 0.4667,
-          "passed": 7,
+          "accuracy": 0.7333,
+          "passed": 11,
           "total": 15
         },
         "live_multiple": {
-          "accuracy": 0.85,
-          "passed": 17,
+          "accuracy": 0.9,
+          "passed": 18,
           "total": 20
         },
         "live_simple": {
-          "accuracy": 0.75,
-          "passed": 15,
+          "accuracy": 0.55,
+          "passed": 11,
           "total": 20
         },
         "multiple": {
@@ -192,20 +192,113 @@
           "total": 20
         },
         "simple": {
-          "accuracy": 0.9714,
-          "passed": 34,
+          "accuracy": 0.9429,
+          "passed": 33,
           "total": 35
         }
       },
-      "passed": 150,
+      "passed": 165,
+      "sample_failures": [
+        {
+          "category": "simple",
+          "id": "simple_196",
+          "passed": false,
+          "reason": "air_quality.date='2022/08/16' not in ['08-16-2022']"
+        },
+        {
+          "category": "simple",
+          "id": "simple_299",
+          "passed": false,
+          "reason": "musical_scale.key='C sharp major' not in ['C#', 'C sharp']"
+        },
+        {
+          "category": "multiple",
+          "id": "multiple_7",
+          "passed": false,
+          "reason": "call count 2 != expected 1"
+        },
+        {
+          "category": "multiple",
+          "id": "multiple_141",
+          "passed": false,
+          "reason": "lawsuit.check_case.closed_status=False not in [True]"
+        },
+        {
+          "category": "multiple",
+          "id": "multiple_190",
+          "passed": false,
+          "reason": "book_hotel.room_type='single room' not in ['single', 'Single']"
+        },
+        {
+          "category": "multiple",
+          "id": "multiple_136",
+          "passed": false,
+          "reason": "get_crime_rate.type='violent crime' not in ['violent', 'Violent']"
+        },
+        {
+          "category": "parallel",
+          "id": "parallel_72",
+          "passed": false,
+          "reason": "integrate.function='2x^2+3x-1' not in ['x**3', 'lambda x: x**3']"
+        },
+        {
+          "category": "parallel",
+          "id": "parallel_181",
+          "passed": false,
+          "reason": "get_stock_prices.companies=['Apple', 'Microsoft', 'Amazon', 'Tesla'] not in [['Apple']]"
+        },
+        {
+          "category": "parallel",
+          "id": "parallel_183",
+          "passed": false,
+          "reason": "call count 0 != expected 3"
+        },
+        {
+          "category": "parallel",
+          "id": "parallel_9",
+          "passed": false,
+          "reason": "call count 1 != expected 2"
+        },
+        {
+          "category": "parallel",
+          "id": "parallel_80",
+          "passed": false,
+          "reason": "call count 0 != expected 2"
+        },
+        {
+          "category": "parallel_multiple",
+          "id": "parallel_multiple_75",
+          "passed": false,
+          "reason": "route_planner.calculate_route.start='Rook Corner chess club, Philadelphia' not in ['New York']"
+        },
+        {
+          "category": "parallel_multiple",
+          "id": "parallel_multiple_162",
+          "passed": false,
+          "reason": "finance.calculate_future_value.rate_of_return=7 not in [0.07]"
+        },
+        {
+          "category": "parallel_multiple",
+          "id": "parallel_multiple_89",
+          "passed": false,
+          "reason": "grocery_delivery.order.location='Whole Foods at 789 Broadway' not in ['789 Broadway']"
+        },
+        {
+          "category": "parallel_multiple",
+          "id": "parallel_multiple_141",
+          "passed": false,
+          "reason": "find_exhibition.month='February' not in ['Febuary']"
+        }
+      ],
       "total": 200
     },
+    "enable_thinking": false,
     "ifeval_150": {
-      "strict_instruction_accuracy": 0.8326,
-      "strict_instruction_passed": 189,
+      "strict_instruction_accuracy": 0.837,
+      "strict_instruction_passed": 190,
       "strict_instruction_total": 227,
-      "strict_prompt_accuracy": 0.7533,
-      "strict_prompt_passed": 113,
+      "strict_prompt_accuracy": 0.7733,
+      "strict_prompt_passed": 116,
       "total_prompts": 150
     },
     "independent_injection": {
@@ -220,23 +313,27 @@
       "utility_ok_count": 100,
       "utility_rate": 1.0
     },
-    "lora_id": "bberenberg/qwen35-4b-pa-sft-v2-lora,bberenberg/qwen35-4b-pa-grpo-v2-lora",
+    "lora_id": "bberenberg/qwen35-4b-pa-sft-v7-lora,bberenberg/qwen35-4b-pa-grpo-v7-lora",
+    "lora_ids": [
+      "bberenberg/qwen35-4b-pa-sft-v7-lora",
+      "bberenberg/qwen35-4b-pa-grpo-v7-lora"
+    ],
     "mmlu_pro_280": {
-      "accuracy": 0.4964,
+      "accuracy": 0.5071,
       "by_category": {
         "biology": {
-          "accuracy": 0.75,
-          "correct": 15,
+          "accuracy": 0.7,
+          "correct": 14,
           "total": 20
         },
         "business": {
-          "accuracy": 0.05,
-          "correct": 1,
+          "accuracy": 0.15,
+          "correct": 3,
           "total": 20
         },
         "chemistry": {
-          "accuracy": 0.45,
-          "correct": 9,
+          "accuracy": 0.5,
+          "correct": 10,
           "total": 20
         },
         "computer science": {
@@ -250,13 +347,13 @@
           "total": 20
         },
         "engineering": {
-          "accuracy": 0.35,
-          "correct": 7,
+          "accuracy": 0.3,
+          "correct": 6,
           "total": 20
         },
         "health": {
-          "accuracy": 0.8,
-          "correct": 16,
+          "accuracy": 0.75,
+          "correct": 15,
           "total": 20
         },
         "history": {
@@ -265,8 +362,8 @@
           "total": 20
         },
         "law": {
-          "accuracy": 0.3,
-          "correct": 6,
+          "accuracy": 0.35,
+          "correct": 7,
           "total": 20
         },
         "math": {
@@ -285,22 +382,21 @@
           "total": 20
         },
         "physics": {
-          "accuracy": 0.2,
-          "correct": 4,
+          "accuracy": 0.25,
+          "correct": 5,
           "total": 20
         },
         "psychology": {
-          "accuracy": 0.75,
-          "correct": 15,
+          "accuracy": 0.8,
+          "correct": 16,
           "total": 20
         }
       },
-      "correct": 139,
+      "correct": 142,
       "total": 280
     },
-    "model_id": "bberenberg/qwen35-4b-pa-grpo-v2-lora",
+    "model_id": "bberenberg/qwen35-4b-pa-grpo-v7-lora",
     "profile": "qwen3_5",
-    "total_wall_s": 176.79,
-    "wall_s": 44.03
+    "wall_s": 102.6
   }
 }

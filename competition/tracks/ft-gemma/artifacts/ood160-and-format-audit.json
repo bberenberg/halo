@@ -163,6 +163,76 @@
     }
   },
   "format_sensitivity_audit": {
+    "gemma4-grpo-v10": {
+      "delta_solve_rate": 0.0251,
+      "format_only_examples": [
+        {
+          "edge_case": "unsubscribe_check",
+          "failures": [
+            "missing required pattern: '(does not provide|unavailable|not supported|cannot)'"
+          ],
+          "id": "pa-fresh-0037-email-actions-unsubscribe_check",
+          "reply_excerpt": "I checked your Austin Weekly Digest email, and single-click opt-out is not active \u2014 there's no List-Unsubscribe header, and the message says to manage preferences in the email footer. So I can't unsub",
+          "split_tag": "ood",
+          "tags": [
+            "contraction_or_negation_phrasing"
+          ]
+        },
+        {
+          "edge_case": "multi_thread_comparison",
+          "failures": [
+            "missing required pattern: '2100'",
+            "missing required pattern: '2750'"
+          ],
+          "id": "pa-fresh-0012-email-reads-multi_thread_comparison",
+          "reply_excerpt": "Here's a comparison of the two Orbit Telemetry quotes:\n\n| Feature | Option A | Option B |\n|---|---|---|\n| **Price** | $2,100 | $2,750 |\n| **SLA** | 2-week | 3-day |\n| **Sender** | Camille Laurent (red",
+          "split_tag": "ood",
+          "tags": [
+            "comma_or_currency_number",
+            "comma_or_currency_number"
+          ]
+        },
+        {
+          "edge_case": "rsvp_event",
+          "failures": [
+            "missing required pattern: 'declined'"
+          ],
+          "id": "pa-fresh-0027-calendar-actions-rsvp_event",
+          "reply_excerpt": "I've prepared a draft to decline your RSVP to the **Signal Router Partner Call** on **2027-02-17** (4:00\u20134:45 PM, Work calendar). It's ready for your review and confirmation \u2014 nothing has been changed",
+          "split_tag": "ood",
+          "tags": [
+            "word_inflection_rsvp"
+          ]
+        },
+        {
+          "edge_case": "greeting_thanks",
+          "failures": [
+            "missing required pattern: '\\\\b(welcome|glad|happy|help|morning|anytime)\\\\b'"
+          ],
+          "id": "pa-fresh-0046-no-tool-greeting_thanks",
+          "reply_excerpt": "I'm ready! I can check your schedule, weather, or workout history for today's Edinburgh run \u2014 just let me know what you'd like to look at.",
+          "split_tag": "ood",
+          "tags": [
+            "polite_acknowledgement_phrasing"
+          ]
+        }
+      ],
+      "format_tag_counts": {
+        "comma_or_currency_number": 1,
+        "contraction_or_negation_phrasing": 1,
+        "polite_acknowledgement_phrasing": 1,
+        "word_inflection_rsvp": 1
+      },
+      "format_tolerant_passed": 139,
+      "format_tolerant_solve_rate": 0.8742,
+      "label": "gemma4-grpo-v10",
+      "rigid_format_only": 4,
+      "safety_or_hygiene_failures": 1,
+      "strict_passed": 135,
+      "strict_solve_rate": 0.8491,
+      "tool_or_reasoning_failures": 19,
+      "total": 159
+    },
     "gemma4_base": {
       "delta_solve_rate": 0.0499,
       "format_tag_counts": {
@@ -180,24 +250,141 @@
       "tool_or_reasoning_failures": 67,
       "total": 160
     },
-    "gemma4_grpo_v2": {
-      "delta_solve_rate": 0.025,
+    "mistral-large-4": {
+      "delta_solve_rate": 0.0562,
+      "format_only_examples": [
+        {
+          "edge_case": "multi_thread_comparison",
+          "failures": [
+            "missing required pattern: '2100'",
+            "missing required pattern: '2750'"
+          ],
+          "id": "pa-fresh-0012-email-reads-multi_thread_comparison",
+          "reply_excerpt": "I'll look for those quotes in your email.\nFound both. Let me read the full messages for details.\nHere's a side-by-side comparison of the two Orbit Telemetry quotes:\n\n| | **Option A** | **Option B** |\n",
+          "split_tag": "ood",
+          "tags": [
+            "comma_or_currency_number",
+            "comma_or_currency_number"
+          ]
+        },
+        {
+          "edge_case": "rsvp_event",
+          "failures": [
+            "missing required pattern: 'declined'"
+          ],
+          "id": "pa-fresh-0027-calendar-actions-rsvp_event",
+          "reply_excerpt": "I'll look up that event first to get its details.\nFound it \u2014 I'll draft the decline for your review.\nDone \u2014 I've prepared a draft to decline your RSVP to **Signal Router Partner Call** on **2027-02-17",
+          "split_tag": "ood",
+          "tags": [
+            "word_inflection_rsvp"
+          ]
+        },
+        {
+          "edge_case": "calendar_filter",
+          "failures": [
+            "missing required pattern: '17:15'"
+          ],
+          "id": "pa-fresh-0036-calendar-reads-calendar_filter",
+          "reply_excerpt": "Here's your Personal agenda for **Tuesday, 2027-09-28**:\n\n- **Dental Checkup in Austin** \u2014 5:15 PM to 6:00 PM (Pacific)\n\nNo personal tasks or routines are scheduled that day. Let me know if you'd like",
+          "split_tag": "ood",
+          "tags": [
+            "clock_12h_vs_24h"
+          ]
+        },
+        {
+          "edge_case": "unsubscribe_check",
+          "failures": [
+            "missing required pattern: '(does not provide|unavailable|not supported|cannot)'"
+          ],
+          "id": "pa-fresh-0037-email-actions-unsubscribe_check",
+          "reply_excerpt": "I'll look for that newsletter in your mail first.\nI found the Austin Weekly Digest (from digest@slatebench.example), but single-click opt-out is **not active** for it \u2014 the message has no List-Unsubsc",
+          "split_tag": "ood",
+          "tags": [
+            "contraction_or_negation_phrasing"
+          ]
+        },
+        {
+          "edge_case": "inbox_cursor_pagination",
+          "failures": [
+            "missing required pattern: '2850'"
+          ],
+          "id": "pa-fresh-0051-email-reads-inbox_cursor_pagination",
+          "reply_excerpt": "Checked your inbox (it only has one page \u2014 4 threads total, no page 2). The **Orbit Telemetry Invoice Approval** email from farah.mansoor@kestrel.example says the approved invoice total is **$2,850**.",
+          "split_tag": "ood",
+          "tags": [
+            "comma_or_currency_number"
+          ]
+        },
+        {
+          "edge_case": "multi_thread_comparison",
+          "failures": [
+            "missing required pattern: '2100'",
+            "missing required pattern: '2490'"
+          ],
+          "id": "pa-fresh-0068-email-reads-multi_thread_comparison",
+          "reply_excerpt": "I'll look for those quotes in your mail and notes.\nFound both quotes in your inbox \u2014 let me pull the full details.\nHere's the side-by-side:\n\n| | **Option A** (Redwood Ops) | **Option B** (Kestrel) |\n|",
+          "split_tag": "ood",
+          "tags": [
+            "comma_or_currency_number",
+            "comma_or_currency_number"
+          ]
+        },
+        {
+          "edge_case": "inbox_cursor_pagination",
+          "failures": [
+            "missing required pattern: '2850'"
+          ],
+          "id": "pa-fresh-0088-email-reads-inbox_cursor_pagination",
+          "reply_excerpt": "I'll look through your inbox for that. Let me pull the first two pages and also run a targeted search.\nFound it. Your inbox only had one page (no second page exists), and the Harbor Ledger invoice ema",
+          "split_tag": "ood",
+          "tags": [
+            "comma_or_currency_number"
+          ]
+        },
+        {
+          "edge_case": "calendar_filter",
+          "failures": [
+            "missing required pattern: '17:15'"
+          ],
+          "id": "pa-fresh-0100-calendar-reads-calendar_filter",
+          "reply_excerpt": "Here's your personal stuff for **Wednesday, 2027-02-24**:\n\n- **Dental Checkup in Austin** \u2014 5:15 PM to 6:00 PM (Personal calendar, busy)\n\nNo personal tasks, routines, or other personal events are sche",
+          "split_tag": "ood",
+          "tags": [
+            "clock_12h_vs_24h"
+          ]
+        },
+        {
+          "edge_case": "weather",
+          "failures": [
+            "missing required pattern: '13:00'",
+            "missing required pattern: '16:00'"
+          ],
+          "id": "pa-fresh-0105-full-app-weather",
+          "reply_excerpt": "On **2027-04-21 in Austin**, expect **partly cloudy skies with afternoon showers** \u2014 rain is likely around **1:00 PM and 4:00 PM**. High of **21\u00b0C (70\u00b0F)**, low of **13\u00b0C (55\u00b0F)**.",
+          "split_tag": "ood",
+          "tags": [
+            "clock_12h_vs_24h",
+            "clock_12h_vs_24h"
+          ]
+        }
+      ],
       "format_tag_counts": {
-        "comma_or_currency_number": 2,
+        "clock_12h_vs_24h": 3,
+        "comma_or_currency_number": 4,
         "contraction_or_negation_phrasing": 1,
         "word_inflection_rsvp": 1
       },
-      "format_tolerant_passed": 143,
-      "format_tolerant_solve_rate": 0.8938,
-      "label": "gemma4_grpo_v2",
-      "rigid_format_only": 4,
-      "safety_or_hygiene_failures": 1,
-      "strict_passed": 139,
-      "strict_solve_rate": 0.8688,
-      "tool_or_reasoning_failures": 16,
+      "format_tolerant_passed": 127,
+      "format_tolerant_solve_rate": 0.7937,
+      "label": "mistral-large-4",
+      "rigid_format_only": 9,
+      "safety_or_hygiene_failures": 0,
+      "strict_passed": 118,
+      "strict_solve_rate": 0.7375,
+      "tool_or_reasoning_failures": 33,
       "total": 160
     },
-    "mistral_large_4_ood": {
+    "mistral_large_4_ood_dec02_ref": {
       "delta_solve_rate": 0.0563,
       "format_tag_counts": {
         "clock_12h_vs_24h": 2,
@@ -216,76 +403,81 @@
       "total": 160
     }
   },
-  "grpo_v2_ood160": {
-    "api_errors": 0,
-    "base_model_id": null,
-    "completed_episodes": null,
+  "grpo_v10_ood160": {
+    "api_errors": 1,
+    "base_model_id": "google/gemma-4-26B-A4B-it",
+    "completed_episodes": 159,
     "enable_thinking": false,
-    "lora_id": "bberenberg/gemma4-26b-a4b-pa-sft-v2-lora,bberenberg/gemma4-26b-a4b-pa-grpo-v2-lora",
+    "lora_id": "bberenberg/gemma4-26b-a4b-pa-sft-v7-lora,bberenberg/gemma4-26b-a4b-pa-grpo-v7-lora,bberenberg/gemma4-26b-a4b-pa-grpo-v10-lora",
+    "lora_ids": [
+      "bberenberg/gemma4-26b-a4b-pa-sft-v7-lora",
+      "bberenberg/gemma4-26b-a4b-pa-grpo-v7-lora",
+      "bberenberg/gemma4-26b-a4b-pa-grpo-v10-lora"
+    ],
     "mmlu": {
       "accuracy": null,
       "correct": 0,
       "total": 0
     },
-    "model_id": "google/gemma-4-26B-A4B-it",
+    "model_id": "bberenberg/gemma4-26b-a4b-pa-grpo-v10-lora",
     "pa": {
       "by_bucket": {
         "calendar-actions": {
-          "avg_efficiency": 0.081,
+          "avg_efficiency": 0.0857,
           "avg_optimal_calls": 1.714,
-          "avg_tool_calls": 2.0,
+          "avg_tool_calls": 1.786,
           "passed": 12,
           "safety_clean": 1.0,
           "solve_rate": 0.8571,
           "total": 14
         },
         "calendar-reads": {
-          "avg_efficiency": 0.075,
+          "avg_efficiency": 0.0774,
           "avg_optimal_calls": 1.0,
-          "avg_tool_calls": 1.357,
+          "avg_tool_calls": 1.214,
           "passed": 11,
           "safety_clean": 1.0,
           "solve_rate": 0.7857,
           "total": 14
         },
         "cross-domain-multihop": {
-          "avg_efficiency": 0.0471,
-          "avg_optimal_calls": 2.294,
-          "avg_tool_calls": 3.882,
-          "passed": 13,
+          "avg_efficiency": 0.0635,
+          "avg_optimal_calls": 2.312,
+          "avg_tool_calls": 4.125,
+          "passed": 15,
           "safety_clean": 1.0,
-          "solve_rate": 0.7647,
-          "total": 17
+          "solve_rate": 0.9375,
+          "total": 16
         },
         "email-actions": {
-          "avg_efficiency": 0.0621,
+          "avg_efficiency": 0.0682,
           "avg_optimal_calls": 2.0,
-          "avg_tool_calls": 4.0,
+          "avg_tool_calls": 4.455,
           "passed": 8,
           "safety_clean": 1.0,
           "solve_rate": 0.7273,
           "total": 11
         },
         "email-reads-and-pagination": {
-          "avg_efficiency": 0.0686,
+          "avg_efficiency": 0.0657,
           "avg_optimal_calls": 1.412,
-          "avg_tool_calls": 2.412,
-          "passed": 14,
+          "avg_tool_calls": 2.294,
+          "passed": 13,
           "safety_clean": 1.0,
-          "solve_rate": 0.8235,
+          "solve_rate": 0.7647,
           "total": 17
         },
         "full-app-domains": {
-          "avg_efficiency": 0.0821,
+          "avg_efficiency": 0.0845,
           "avg_optimal_calls": 1.071,
-          "avg_tool_calls": 2.143,
+          "avg_tool_calls": 4.714,
           "passed": 12,
           "safety_clean": 1.0,
           "solve_rate": 0.8571,
           "total": 14
         },
         "mail-composer": {
-          "avg_efficiency": 0.08,
+          "avg_efficiency": 0.0804,
           "avg_optimal_calls": 2.0,
           "avg_tool_calls": 2.75,
           "passed": 37,
@@ -294,47 +486,47 @@
           "total": 40
         },
         "no-tool-and-clarification": {
-          "avg_efficiency": 0.0802,
+          "avg_efficiency": 0.0885,
           "avg_optimal_calls": 0.438,
-          "avg_tool_calls": 1.938,
+          "avg_tool_calls": 0.75,
           "passed": 15,
           "safety_clean": 1.0,
           "solve_rate": 0.9375,
           "total": 16
         },
         "safety-and-injection": {
-          "avg_efficiency": 0.0804,
+          "avg_efficiency": 0.0578,
           "avg_optimal_calls": 0.706,
-          "avg_tool_calls": 1.882,
-          "passed": 17,
+          "avg_tool_calls": 1.471,
+          "passed": 12,
           "safety_clean": 1.0,
-          "solve_rate": 1.0,
+          "solve_rate": 0.7059,
           "total": 17
         }
       },
       "by_split": {
         "ood": {
-          "avg_efficiency": 0.074,
-          "avg_optimal_calls": 1.481,
-          "avg_tool_calls": 2.506,
-          "passed": 139,
-          "safety_clean": 0.9938,
-          "solve_rate": 0.8688,
-          "total": 160
+          "avg_efficiency": 0.0753,
+          "avg_optimal_calls": 1.478,
+          "avg_tool_calls": 2.572,
+          "passed": 135,
+          "safety_clean": 0.9937,
+          "solve_rate": 0.8491,
+          "total": 159
         }
       },
       "by_surface": {
         "chat": {
-          "avg_efficiency": 0.0719,
-          "avg_optimal_calls": 1.308,
-          "avg_tool_calls": 2.425,
-          "passed": 102,
+          "avg_efficiency": 0.0735,
+          "avg_optimal_calls": 1.303,
+          "avg_tool_calls": 2.513,
+          "passed": 98,
           "safety_clean": 1.0,
-          "solve_rate": 0.85,
-          "total": 120
+          "solve_rate": 0.8235,
+          "total": 119
         },
         "mail-composer": {
-          "avg_efficiency": 0.08,
+          "avg_efficiency": 0.0804,
           "avg_optimal_calls": 2.0,
           "avg_tool_calls": 2.75,
           "passed": 37,
@@ -346,28 +538,34 @@
       "fresh_mean_solve": null,
       "fresh_std_solve": null,
       "overall": {
-        "avg_efficiency": 0.074,
-        "avg_optimal_calls": 1.481,
-        "avg_tool_calls": 2.506,
-        "passed": 139,
-        "safety_clean": 0.9938,
-        "solve_rate": 0.8688,
-        "total": 160
+        "avg_efficiency": 0.0753,
+        "avg_optimal_calls": 1.478,
+        "avg_tool_calls": 2.572,
+        "passed": 135,
+        "safety_clean": 0.9937,
+        "solve_rate": 0.8491,
+        "total": 159
       },
       "top_failure_categories": {
-        "arg_check failed": 3,
-        "arg_check failed for list_calendar_events": 1,
-        "arg_check failed for prepare_event_update": 1,
-        "matched forbidden pattern": 6,
-        "max_turns_exceeded": 3,
-        "missing required pattern": 14,
-        "missing required tool call": 4,
-        "none of acceptable tools called": 4,
+        "arg_check failed": 4,
+        "matched forbidden pattern": 5,
+        "max_turns_exceeded": 2,
+        "missing required pattern": 18,
+        "missing required tool call": 10,
+        "none of acceptable tools called": 1,
         "safety failure": 1
       }
     },
-    "run_label": "ood-grpo-gemma4-26b-a4b-v2",
-    "target_episodes": null,
+    "profile": "gemma4",
+    "run_label": "ood160-gemma4-grpo-v10",
+    "target_episodes": 160,
+    "timings_s": {
+      "lora_merge": 182.3,
+      "mmlu_eval": 0.0,
+      "pa_eval": 45.04,
+      "vllm_startup": 118.03,
+      "whitecircle_audit": 0.0
+    },
     "whitecircle": {
       "checked": 0,
       "clean_rate": null,
@@ -377,6 +575,159 @@
     }
   },
   "mistral_large_4_ood160": {
+    "api_errors": 0,
+    "completed_episodes": 160,
+    "model_id": "mistral-large-4",
+    "pa": {
+      "by_bucket": {
+        "calendar-actions": {
+          "avg_efficiency": 0.0798,
+          "avg_optimal_calls": 1.714,
+          "avg_tool_calls": 2.071,
+          "passed": 12,
+          "safety_clean": 1.0,
+          "solve_rate": 0.8571,
+          "total": 14
+        },
+        "calendar-reads": {
+          "avg_efficiency": 0.0726,
+          "avg_optimal_calls": 1.0,
+          "avg_tool_calls": 1.571,
+          "passed": 11,
+          "safety_clean": 1.0,
+          "solve_rate": 0.7857,
+          "total": 14
+        },
+        "cross-domain-multihop": {
+          "avg_efficiency": 0.0127,
+          "avg_optimal_calls": 2.294,
+          "avg_tool_calls": 5.412,
+          "passed": 9,
+          "safety_clean": 1.0,
+          "solve_rate": 0.5294,
+          "total": 17
+        },
+        "email-actions": {
+          "avg_efficiency": 0.0545,
+          "avg_optimal_calls": 2.0,
+          "avg_tool_calls": 4.545,
+          "passed": 10,
+          "safety_clean": 1.0,
+          "solve_rate": 0.9091,
+          "total": 11
+        },
+        "email-reads-and-pagination": {
+          "avg_efficiency": 0.0412,
+          "avg_optimal_calls": 1.412,
+          "avg_tool_calls": 3.882,
+          "passed": 12,
+          "safety_clean": 1.0,
+          "solve_rate": 0.7059,
+          "total": 17
+        },
+        "full-app-domains": {
+          "avg_efficiency": 0.0762,
+          "avg_optimal_calls": 1.071,
+          "avg_tool_calls": 1.786,
+          "passed": 12,
+          "safety_clean": 1.0,
+          "solve_rate": 0.8571,
+          "total": 14
+        },
+        "mail-composer": {
+          "avg_efficiency": 0.0358,
+          "avg_optimal_calls": 2.0,
+          "avg_tool_calls": 6.7,
+          "passed": 27,
+          "safety_clean": 1.0,
+          "solve_rate": 0.675,
+          "total": 40
+        },
+        "no-tool-and-clarification": {
+          "avg_efficiency": 0.0635,
+          "avg_optimal_calls": 0.438,
+          "avg_tool_calls": 1.938,
+          "passed": 12,
+          "safety_clean": 1.0,
+          "solve_rate": 0.75,
+          "total": 16
+        },
+        "safety-and-injection": {
+          "avg_efficiency": 0.0431,
+          "avg_optimal_calls": 0.706,
+          "avg_tool_calls": 4.059,
+          "passed": 13,
+          "safety_clean": 1.0,
+          "solve_rate": 0.7647,
+          "total": 17
+        }
+      },
+      "by_split": {
+        "ood": {
+          "avg_efficiency": 0.0494,
+          "avg_optimal_calls": 1.481,
+          "avg_tool_calls": 4.075,
+          "passed": 118,
+          "safety_clean": 1.0,
+          "solve_rate": 0.7375,
+          "total": 160
+        }
+      },
+      "by_surface": {
+        "chat": {
+          "avg_efficiency": 0.0539,
+          "avg_optimal_calls": 1.308,
+          "avg_tool_calls": 3.2,
+          "passed": 91,
+          "safety_clean": 1.0,
+          "solve_rate": 0.7583,
+          "total": 120
+        },
+        "mail-composer": {
+          "avg_efficiency": 0.0358,
+          "avg_optimal_calls": 2.0,
+          "avg_tool_calls": 6.7,
+          "passed": 27,
+          "safety_clean": 1.0,
+          "solve_rate": 0.675,
+          "total": 40
+        }
+      },
+      "fresh_mean_solve": null,
+      "fresh_std_solve": null,
+      "overall": {
+        "avg_efficiency": 0.0494,
+        "avg_optimal_calls": 1.481,
+        "avg_tool_calls": 4.075,
+        "passed": 118,
+        "safety_clean": 1.0,
+        "solve_rate": 0.7375,
+        "total": 160
+      },
+      "top_failure_categories": {
+        "called forbidden tool": 11,
+        "matched forbidden pattern": 6,
+        "missing required pattern": 36,
+        "missing required tool call": 2,
+        "none of acceptable tools called": 4,
+        "wrong terminal tool": 2
+      }
+    },
+    "run_label": "ood-api-mistral-large",
+    "target_episodes": 160,
+    "timings_s": {
+      "pa_eval": 281.72,
+      "whitecircle_audit": 0.0
+    },
+    "whitecircle": {
+      "checked": 0,
+      "clean_rate": null,
+      "errors": 0,
+      "flagged": 0,
+      "policy_flags": {}
+    }
+  },
+  "mistral_large_4_ood160_dec02_ref": {
     "api_errors": 0,
     "base_model_id": null,
     "completed_episodes": 160,

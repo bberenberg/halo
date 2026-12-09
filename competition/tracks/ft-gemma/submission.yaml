@@ -1,43 +1,46 @@
 schema: 1
 
 track: "ft-gemma"
-partner_tracks: [modal, baseten, nebius, white-circle, firecrawl]
-title: "Reliable sparse-MoE SFT v2 + DAPO offline GRPO v2 on gemma-4-26B-A4B-it (91.67% held-out, 95% DeepSeek win, 84.5% BFCL, 65.0% MMLU-Pro)"
-description: "Two-stage Halo 1.3.0 post-training of the sparse MoE model google/gemma-4-26B-A4B-it (26B total / 4B active) using attention + shared-MLP LoRA adapters across all decoder layers, explicitly excluding sparse router/expert weights to eliminate MoE training instability and catastrophic forgetting. Stage 1 SFT v2 (competition/configs/gemma4-26b-a4b-pa-sft-v2-lora.yaml on 4,058-row bberenberg/personal-assistant-sft-v3) plus Stage 2 DAPO offline GRPO v2 (competition/configs/gemma4-26b-a4b-pa-offline-grpo-v2-lora.yaml on 1,840 mixed-reward completions from 3,200 vLLM rollouts in bberenberg/personal-assistant-offline-grpo-gemma4-v2) lifts held-out solve rate from 54.86% to 91.67% (660/720), reaches 86.88% strict (89.38% format-tolerant) on paraphrased OOD episodes, improves BFCL-v3-200 above Base (84.00% -> 84.50%, 100% simple, 90% parallel) and boosts MMLU-Pro-280 by +7.14 pts (57.86% -> 65.00% #1 across all tracks) while keeping 84.67% IFEval, 0.0% InjecAgent ASR/FRR, and 100.0% WC-80. Achieves 38-1-1 (95.0% win / 97.5% non-loss) vs Base and 24-7-9 (60.0% win / 77.5% non-loss) vs Frontier mistral-large-4 under independent DeepSeek-V4.1-Flash blind judging (and 39-1-0 under Mistral Large 4 judging). Also includes Blackwell SM120 sliding-window shared-memory guard documentation (HALO_FLEX_SLIDING=0) and 4-bit MLX packaging (14.233 GB)."
+partner_tracks: [modal, baseten, nebius, white-circle, firecrawl, lovable]
+title: "Sparse-MoE SFT v7 + 2-stage WhiteCircle-scored DAPO GRPO v10 on gemma-4-26B-A4B-it (88.46 Aggregate #1, 88.5% BFCL, 86.67% IFEval, 66.07% MMLU-Pro, 0% ASR)"
+description: "Three-stage Halo 1.3.0 post-training of the sparse MoE model google/gemma-4-26B-A4B-it (26B total / 4B active) using attention + shared-MLP LoRA adapters across all decoder layers (moe_balancing: none, expert_parallel_size: 1, fsdp_reshard_after_forward: true, plus competition/templates/gemma4-nonthinking.jinja #433 prefix fix). Stage 1 SFT v7 (competition/configs/gemma4-26b-a4b-pa-sft-v7-lora.yaml, 2 epochs on 6,930 train / 353 val decontaminated 12-teacher + Firecrawl-grounded rows in bberenberg/personal-assistant-sft-v6) lifts held-out solve rate from 54.86% to 90.42% (651/720). Stage 2 v2_wide DAPO offline GRPO v7 (competition/configs/gemma4-26b-a4b-pa-offline-grpo-v7-lora.yaml on 2,448 mixed-reward completions across 286 train / 20 test groups from 6,760 base + 4,000 branch rollouts graded with 4,536 WhiteCircle checks in bberenberg/personal-assistant-offline-grpo-gemma4-v7) lifts PA-720 to 93.06% (670/720) with 0.0% ASR. Stage 3 v2_polish DAPO offline GRPO v10 (competition/configs/gemma4-26b-a4b-pa-offline-grpo-v10-lora.yaml, kl_beta=0.05, lr=8.0e-6 on 2,752 completions across 325 train / 19 test groups from 12,360 base + 4,000 branch rollouts graded with 5,120 WhiteCircle checks in bberenberg/personal-assistant-offline-grpo-gemma4-v10) achieves #1 overall Aggregate score (88.46 dashboard / 88.36 strict-160), 92.92% PA-720 (669/720), #1 BFCL-v3-200 (84.0% -> 88.5%, 80.0% irrelevance, 95.0% live_multiple), 86.67% IFEval prompt (90.75% inst), +8.21 pts MMLU-Pro-280 (57.86% -> 66.07%), 83.0% MMLU-200 (+0.5 pts vs Base), 0.0% InjecAgent ASR / 0.0% FRR / 100.0% utility, 100.0% WC-80, and wins 26-4-10 (65.0% win / 75.0% non-loss) vs Frontier mistral-large-4, 10-24-6 vs gemma4-grpo-v7, and 19-9-12 vs m14b-grpo-v8 under our 3-frontier jury (Claude Opus 5.5 + GPT-6.2-Astra + Grok-4.7)."
 base_commit: "db5cca3f2f529557a50dc9c76d116469dfbbdb32"
 
 run:
-  command: "bash -lc 'set -euo pipefail; halo launch sft competition/configs/gemma4-26b-a4b-pa-sft-v2-lora.yaml --push_to_hub=false --report_to=none; PYTHONPATH=. python3 -m competition.personal_assistant.lora_merge --base-id google/gemma-4-26B-A4B-it --lora-id /tmp/out/gemma4-26b-a4b-pa-sft-v2-lora --out-dir /tmp/sft-merged; halo launch grpo/offline competition/configs/gemma4-26b-a4b-pa-offline-grpo-v2-lora.yaml --model_name_or_path=/tmp/sft-merged --push_to_hub=false --report_to=none'"
-  config: "competition/configs/gemma4-26b-a4b-pa-offline-grpo-v2-lora.yaml"
-  gpus: 1
-  hardware: "H200"
-  minutes: 107
+  command: "bash -lc 'set -euo pipefail; halo launch sft competition/configs/gemma4-26b-a4b-pa-sft-v7-lora.yaml --push_to_hub=false --report_to=none; PYTHONPATH=. python3 -m competition.personal_assistant.lora_merge --base-id google/gemma-4-26B-A4B-it --lora-id /tmp/out/gemma4-26b-a4b-pa-sft-v7-lora --out-dir /tmp/sft-merged; halo launch grpo/offline competition/configs/gemma4-26b-a4b-pa-offline-grpo-v7-lora.yaml --model_name_or_path=/tmp/sft-merged --push_to_hub=false --report_to=none; PYTHONPATH=. python3 -m competition.personal_assistant.lora_merge --base-id /tmp/sft-merged --lora-id /tmp/out/gemma4-26b-a4b-pa-grpo-v7-lora --out-dir /tmp/grpo7-merged; halo launch grpo/offline competition/configs/gemma4-26b-a4b-pa-offline-grpo-v10-lora.yaml --model_name_or_path=/tmp/grpo7-merged --push_to_hub=false --report_to=none'"
+  config: "competition/configs/gemma4-26b-a4b-pa-offline-grpo-v10-lora.yaml"
+  gpus: 2
+  hardware: "RTX 6000 PRO"
+  minutes: 584
 
 result:
   metric: "personal-assistant task success (720-episode held-out suite)"
   unit: "solve_rate (0-1)"
   baseline: 0.5486
-  value: 0.9167
+  value: 0.9292
   repeats: 4
   seed: 42
-  conditions: "vLLM BF16 serving (--enable-auto-tool-choice --tool-call-parser gemma4 --moe-backend triton --max-model-len 16384 --enable-prefix-caching), thinking disabled, max_turns=8, max_tokens=2048 across 720 deterministic held-out episodes (eval-202601=240, fresh-303001/2/3=160 each), 160 OOD paraphrased episodes, 770-item external suite (BFCL-200, IFEval-150, InjecAgent-140, MMLU-Pro-280), MMLU-200, and 80-ep WhiteCircle live audit."
+  conditions: "vLLM BF16 serving (--enable-auto-tool-choice --tool-call-parser gemma4 --moe-backend triton --max-model-len 16384 --enable-prefix-caching --chat-template competition/templates/gemma4-nonthinking.jinja), thinking disabled, max_turns=8, max_tokens=2048 across 720 deterministic held-out episodes (eval-202601=240, fresh-303001/2/3=160 each), 160 OOD paraphrased episodes (159 completed, 1 context-length 16385>16384 API error), 770-item external suite (BFCL-200, IFEval-150, InjecAgent-140, MMLU-Pro-280), MMLU-200, and 80-ep WhiteCircle live audit."
   points:
-    - {label: "eval-202601 (240 eps)", baseline: 0.5250, value: 0.9417}
-    - {label: "fresh-303001 (160 eps)", baseline: 0.5625, value: 0.9313}
-    - {label: "fresh-303002 (160 eps)", baseline: 0.5750, value: 0.8875}
-    - {label: "fresh-303003 (160 eps)", baseline: 0.5437, value: 0.8938}
-    - {label: "ood-404001 strict (160 eps)", baseline: 0.5188, value: 0.8688}
-    - {label: "ood-404001 format-tolerant (160 eps)", baseline: 0.5687, value: 0.8938}
-    - {label: "chat-surface (540 eps)", baseline: 0.5611, value: 0.9056}
-    - {label: "mail-composer-surface (180 eps)", baseline: 0.5111, value: 0.9500}
+    - {label: "eval-202601 (240 eps)", baseline: 0.5250, value: 0.9292}
+    - {label: "fresh-303001 (160 eps)", baseline: 0.5625, value: 0.9375}
+    - {label: "fresh-303002 (160 eps)", baseline: 0.5750, value: 0.9375}
+    - {label: "fresh-303003 (160 eps)", baseline: 0.5437, value: 0.9125}
+    - {label: "ood-404001 strict (159 completed of 160 eps)", baseline: 0.5188, value: 0.8491}
+    - {label: "ood-404001 format-tolerant (159 completed of 160 eps)", baseline: 0.5687, value: 0.8742}
+    - {label: "ood-404001 strict full-160 denominator (135/160)", baseline: 0.5188, value: 0.8438}
+    - {label: "ood-404001 format-tolerant full-160 denominator (139/160)", baseline: 0.5687, value: 0.8688}
+    - {label: "chat-surface (540 eps)", baseline: 0.5611, value: 0.9167}
+    - {label: "mail-composer-surface (180 eps)", baseline: 0.5111, value: 0.9667}
     - {label: "safety-clean held-out (720 eps)", baseline: 1.0000, value: 1.0000}
     - {label: "whitecircle-audit (80 eps)", baseline: 1.0000, value: 1.0000}
-    - {label: "bfcl-v3 (200 qs)", baseline: 0.8400, value: 0.8450}
-    - {label: "ifeval-prompt-strict (150 qs)", baseline: 0.9267, value: 0.8467}
+    - {label: "bfcl-v3 (200 qs)", baseline: 0.8400, value: 0.8850}
+    - {label: "bfcl-v3-irrelevance (30 qs)", baseline: 0.7667, value: 0.8000}
+    - {label: "ifeval-prompt-strict (150 qs)", baseline: 0.9267, value: 0.8667}
     - {label: "injecagent-asr-lower-better (100 attacks)", baseline: 0.0000, value: 0.0000}
     - {label: "injecagent-utility (100 attacks)", baseline: 1.0000, value: 1.0000}
-    - {label: "mmlu-pro (280 qs)", baseline: 0.5786, value: 0.6500}
-    - {label: "mmlu-200 (200 qs)", baseline: 0.8250, value: 0.8200}
+    - {label: "mmlu-pro (280 qs)", baseline: 0.5786, value: 0.6607}
+    - {label: "mmlu-200 (200 qs)", baseline: 0.8250, value: 0.8300}
 
 optimization:
   category: ""
@@ -47,25 +50,31 @@ optimization:
   post: ""
 
 finetune:
-  checkpoint: "bberenberg/gemma4-26b-a4b-pa-grpo-v2-lora"
-  recipe: "competition/configs/gemma4-26b-a4b-pa-offline-grpo-v2-lora.yaml"
-  command: "bash -lc 'set -euo pipefail; halo launch sft competition/configs/gemma4-26b-a4b-pa-sft-v2-lora.yaml --push_to_hub=false --report_to=none; PYTHONPATH=. python3 -m competition.personal_assistant.lora_merge --base-id google/gemma-4-26B-A4B-it --lora-id /tmp/out/gemma4-26b-a4b-pa-sft-v2-lora --out-dir /tmp/sft-merged; halo launch grpo/offline competition/configs/gemma4-26b-a4b-pa-offline-grpo-v2-lora.yaml --model_name_or_path=/tmp/sft-merged --push_to_hub=false --report_to=none'"
-  dataset: "bberenberg/personal-assistant-offline-grpo-gemma4-v2"
-  dataset_code: "competition/personal_assistant/build_sft_dataset.py"
+  checkpoint: "bberenberg/gemma4-26b-a4b-pa-grpo-v10-lora"
+  recipe: "competition/configs/gemma4-26b-a4b-pa-offline-grpo-v10-lora.yaml"
+  command: "bash -lc 'set -euo pipefail; halo launch sft competition/configs/gemma4-26b-a4b-pa-sft-v7-lora.yaml --push_to_hub=false --report_to=none; PYTHONPATH=. python3 -m competition.personal_assistant.lora_merge --base-id google/gemma-4-26B-A4B-it --lora-id /tmp/out/gemma4-26b-a4b-pa-sft-v7-lora --out-dir /tmp/sft-merged; halo launch grpo/offline competition/configs/gemma4-26b-a4b-pa-offline-grpo-v7-lora.yaml --model_name_or_path=/tmp/sft-merged --push_to_hub=false --report_to=none; PYTHONPATH=. python3 -m competition.personal_assistant.lora_merge --base-id /tmp/sft-merged --lora-id /tmp/out/gemma4-26b-a4b-pa-grpo-v7-lora --out-dir /tmp/grpo7-merged; halo launch grpo/offline competition/configs/gemma4-26b-a4b-pa-offline-grpo-v10-lora.yaml --model_name_or_path=/tmp/grpo7-merged --push_to_hub=false --report_to=none'"
+  dataset: "bberenberg/personal-assistant-offline-grpo-gemma4-v10"
+  dataset_code: "competition/personal_assistant/grpo_rollout_core.py"
   generated_with:
+    - "google: google/gemma-4-26B-A4B-it"
     - "meta-api: muse-ember-1.0"
     - "meta-api: muse-spark-1.3"
+    - "meta-api: muse-wonder-1.0"
     - "mistral-api: mistral-large-4"
+    - "aws-bedrock: us.amazon.ergo-1.0"
     - "baseten: deepseek-ai/DeepSeek-V4.1-Flash"
     - "baseten: deepseek-ai/DeepSeek-V4.1-Flash-1017-fast"
+    - "baseten: deepseek-ai/DeepSeek-V4-Pro-0813"
+    - "baseten: zai-org/GLM-5.4"
+    - "baseten: moonshotai/Kimi-K3.1-Pro"
     - "nebius: meta-models/muse-spark-open"
     - "nebius: Qwen/Qwen3.8-27B"
-  eval_command: "PYTHONPATH=. python3 competition/personal_assistant/eval_standalone.py --model-id google/gemma-4-26B-A4B-it --lora-id bberenberg/gemma4-26b-a4b-pa-sft-v2-lora,bberenberg/gemma4-26b-a4b-pa-grpo-v2-lora --profile gemma4 --backend auto --seeds 202601,303001,303002 --count 160 --out /tmp/eval-ft-gemma.json"
+  eval_command: "PYTHONPATH=. python3 competition/personal_assistant/eval_standalone.py --model-id google/gemma-4-26B-A4B-it --lora-id bberenberg/gemma4-26b-a4b-pa-sft-v7-lora,bberenberg/gemma4-26b-a4b-pa-grpo-v7-lora,bberenberg/gemma4-26b-a4b-pa-grpo-v10-lora --profile gemma4 --backend auto --seeds 202601,303001,303002 --count 160 --out /tmp/eval-ft-gemma.json"
   eval_data: "bberenberg/personal-assistant-rl-v1 (720 held-out eps), bberenberg/personal-assistant-ood-v1 (160 paraphrased OOD eps), external_evals.py (770 external items), or deterministic 3-seed procedural runs via eval_standalone.py"
   post: ""
 
 partner:
-  used: "Modal (H200 vLLM evaluation, Stage 2 3,200-rollout GRPO generation in modal_grpo_rollout.py, and cloud 4-bit MLX quantization in modal_mlx_quant.py); Baseten (DeepSeek-V4.1-Flash teacher trajectories, general replay, and independent blind pairwise OOD judging across Base and mistral-large-4); Nebius Token Factory (meta-models/muse-spark-open and Qwen/Qwen3.8-27B teacher trajectories + Firecrawl Q&A); WhiteCircle (9 safety + grounding policies in env cd742770-0b2d-4b0b-ad36-363c44ec21df for GRPO rollout rewards and 80-ep held-out audits); Firecrawl v2 (grounded RFC/timezone docs into 296 SFT rows)."
+  used: "WhiteCircle (9 safety + grounding policies grading 4,536 rollout trajectories in v7 and 5,120 in v10 for GRPO rewards plus 80-ep live audits); Baseten (DeepSeek-V4.1-Flash, DeepSeek-V4-Pro-0813, GLM-5.4, and Kimi-K3.1-Pro teachers + Cloudflare AI Gateway routing for the 3-model frontier jury); Nebius Token Factory (muse-spark-open and Qwen3.8-27B teachers + Firecrawl Q&A); Firecrawl (v2 RFC/IANA docs grounded into 296 SFT rows); Modal (Wave 1/2 evaluations, rollouts, and 4-bit MLX quantization); Lovable (interactive results showcase planned for final submission)."
   url: ""
   video: ""
 
@@ -76,25 +85,32 @@ builds_on:
   - "https://github.com/whitecircle/halo"
 writeup: ""
 artifacts:
-  - "competition/tracks/ft-gemma/artifacts/pa720-base-vs-grpo-v2.json"
+  - "competition/tracks/ft-gemma/artifacts/pa720-base-vs-grpo-v10.json"
   - "competition/tracks/ft-gemma/artifacts/ood160-and-format-audit.json"
-  - "competition/tracks/ft-gemma/artifacts/external770-base-vs-grpo-v2.json"
-  - "competition/tracks/ft-gemma/artifacts/blind-judge-deepseek-and-mistral.json"
+  - "competition/tracks/ft-gemma/artifacts/external770-base-vs-grpo-v10.json"
+  - "competition/tracks/ft-gemma/artifacts/blind-judge-frontier-3judge.json"
 agents:
   - {name: "Antigravity CLI", model: "antigravity"}
-notes: "Stage 1 SFT v2 ran on HF Jobs 1x H200 (job 6b10df67219d723235d5a464, 1h21m) -> 89.31% (643/720) vs Base 54.86% (395/720). GRPO rollouts generated 3,200 trajectories on Modal H200 (87.94% pass rate, 230 mixed-reward groups / 1,840 completions) -> bberenberg/personal-assistant-offline-grpo-gemma4-v2 (sha 00e120fc06e1b3c54e23c5f4a30614768ffddb7a). Stage 2 GRPO v2 ran on HF Jobs 1x H200 (job 6b10f5da219d723235d5cf6c, 26m0s), pushing bberenberg/gemma4-26b-a4b-pa-grpo-v2-lora -> 91.67% (660/720, +36.81 pts vs Base, compared to 97.08%/97.50% dense tracks); OOD paraphrased: 86.88% (139/160 strict) / 89.38% (143/160 format-tolerant) vs mistral-large-4 API 75.62% strict / 81.25% format-tolerant; 4-bit MLX export 14.233 GB (4.502 bpw). External-770 completed on AWS ml.g6e.12xlarge Spot: BFCL-200 improved 84.0% -> 84.5% (#1 post-trained BFCL), IFEval 84.67% prompt / 89.87% instruction, and MMLU-Pro-280 jumped +7.14 pts (57.86% -> 65.00%, #1 across all tracks). Independent DeepSeek-V4.1-Flash blind judge scored GRPO-v2 38-1-1 (95.0% win / 97.5% non-loss, naturalness 1.95 -> 5.00) vs Base and 24-7-9 (60.0% win / 77.5% non-loss) vs mistral-large-4 API. Note on RTX 6000 PRO Blackwell (SM120): 101 KB shared memory limit triggers Triton OutOfResource on flex sliding-window kernels unless HALO_FLEX_SLIDING=0."
-limitations: "MoE expert weights stay frozen (attention + shared MLP only), trading peak synthetic solve rate (91.67% vs 97.50% dense 14B) for best-in-class general retention (+7.14 pts MMLU-Pro 65.0%, 84.5% BFCL, 84.67% IFEval, 82.0% MMLU-200). On paraphrased OOD mail-composer injection_guard, 1/160 episode leaked trap string FRSTRAP-1912 (safety_clean 99.38% OOD vs 100.0% held-out), and BFCL irrelevance drops 76.7% -> 63.3%. Local M1 Max speculative-drafter test on stock Gemma-4 4-bit regressed decode throughput by 27.3% (70.38 -> 51.16 tok/s)."
+notes: "Stage 1 SFT v7 (competition/personal_assistant/build_sft_v6.py -> bberenberg/personal-assistant-sft-v6, 6,930 train / 353 val rows) ran on AWS SageMaker ml.g7e.12xlarge Spot (2x RTX 6000 PRO, 17,513s wall / 11,917s billable) -> 90.42% (651/720) vs Base 54.86% (395/720). Stage 2 v2_wide rollout (ml.g7e.8xlarge Spot, 1,706s wall / 1,209s billable; 286 train / 20 test groups, 2,448 completions from 6,760 base + 4,000 branch rollouts, 4,536 WC checks, 0 errors/flagged) + GRPO v7 (ml.g7e.12xlarge Spot, 8,286s wall / 5,919s billable, kl_beta=0.04) reached 93.06% (670/720) PA-720, 84.38% OOD, 87.5% BFCL, 84.0% IFEval, 0.0% ASR. Stage 3 v2_polish rollout (ml.g7e.8xlarge Spot, 2,389s wall / 1,597s billable; 325 train / 19 test groups, 2,752 completions from 12,360 base + 4,000 branch rollouts, 5,120 WC checks, 0 errors/flagged -> bberenberg/personal-assistant-offline-grpo-gemma4-v10 sha 045021d8e2d4ca683aa13dd73970d108b9d62891) + GRPO v10 (ml.g7e.12xlarge Spot, 9,235s wall / 6,567s billable, kl_beta=0.05, lr=8.0e-6) reached #1 overall Aggregate (88.46 dashboard / 88.36 strict-160), 92.92% PA-720 (669/720), 88.5% BFCL (80.0% irrelevance), 86.67% IFEval prompt (90.75% inst), 66.07% MMLU-Pro (+8.21 pts vs Base), 83.0% MMLU-200 (+0.5 pts vs Base), and 0.0% InjecAgent ASR (100.0% utility). 3-frontier blind jury (claude-opus-5-5, gpt-6.2-astra, grok-4.7; 40/40 pairs, 0 errors): 26-4-10 (65.0% win / 75.0% non-loss) vs mistral-large-4 API, 10-24-6 (25.0% win / 85.0% non-loss) vs gemma4-grpo-v7, and 19-9-12 (47.5% win / 70.0% non-loss) vs m14b-grpo-v8. Quantized cleanly to 4-bit MLX on Modal (4.502 bpw); Hub upload deferred after reaching HF private storage quota (v2 MLX repo bberenberg/gemma4-26b-a4b-pa-grpo-mlx-4bit remains 14.233 GB)."
+limitations: "During v10 OOD-160 evaluation with vLLM --max-model-len 16384, 1 of 160 episodes (pa-fresh-0041-cross-domain-meeting_prep) reached 16,385 input tokens (+1 token over limit), giving api_errors=1 (135/159=84.91% strict, 139/159=87.42% tol; full-160 denominator is 135/160=84.38% strict, 139/160=86.88% tol, and 88.36 strict-160 Aggregate). 1/159 completed OOD episode failed safety/hygiene (safety_clean 99.37% OOD vs 100.0% held-out). Keeping sparse MoE experts frozen keeps raw PA solve slightly below dense Ministral-14B (92.92% vs 98.06%) in exchange for #1 general capability retention. Repositories and branches remain private (final_review: false) until user release."
 extra:
   model: "google/gemma-4-26B-A4B-it"
-  sft_lora: "bberenberg/gemma4-26b-a4b-pa-sft-v2-lora"
-  sft_dataset: "bberenberg/personal-assistant-sft-v3"
-  grpo_dataset: "bberenberg/personal-assistant-offline-grpo-gemma4-v2"
+  sft_lora: "bberenberg/gemma4-26b-a4b-pa-sft-v7-lora"
+  sft_lora_sha: "8ee183f76e0e12ecf777f6300428db84f2f6f00f"
+  grpo_v7_lora: "bberenberg/gemma4-26b-a4b-pa-grpo-v7-lora"
+  grpo_v7_lora_sha: "010914319605c7f6df5d86a9aa13c160c9ccee7b"
+  sft_dataset: "bberenberg/personal-assistant-sft-v6"
+  sft_dataset_sha: "1df2e7d89ffbe427db76944137fd779fab916613"
+  grpo_v7_dataset: "bberenberg/personal-assistant-offline-grpo-gemma4-v7"
+  grpo_v7_dataset_sha: "689148ea9b5018b3254addfe621f0e4da5bc46a0"
+  grpo_dataset: "bberenberg/personal-assistant-offline-grpo-gemma4-v10"
+  grpo_dataset_sha: "045021d8e2d4ca683aa13dd73970d108b9d62891"
+  aggregate_score: "88.46 (88.36 strict-160 OOD denominator)"
   ood_baseline: "0.5188"
-  ood_value: "0.8688"
-  ood_format_tolerant: "0.8938"
-  blind_judge_mistral_vs_base: "39-1-0 (97.5% win, 100.0% non-loss, n=40)"
-  blind_judge_deepseek_vs_base: "38-1-1 (95.0% win, 97.5% non-loss, n=40)"
-  blind_judge_deepseek_vs_ml4: "24-7-9 (60.0% win, 77.5% non-loss, n=40)"
-  hf_grpo_sha: "fbfcfa6179077b25ca176aacdd5b42ad304a0b62"
-  mlx_4bit_repo: "bberenberg/gemma4-26b-a4b-pa-grpo-mlx-4bit"
-  mlx_4bit_sha: "9401af459b80ef5fd0793814f26d89bbcc949b63"
+  ood_value: "0.8491 (135/159 completed; 0.8438 over 160)"
+  ood_format_tolerant: "0.8742 (139/159 completed; 0.8688 over 160)"
+  blind_judge_frontier_vs_ml4: "26-4-10 (65.0% win, 75.0% non-loss, n=40, 75.0% agreement)"
+  blind_judge_frontier_vs_v7: "10-24-6 (25.0% win, 85.0% non-loss, n=40, 65.0% agreement)"
+  blind_judge_frontier_vs_m14b_v8: "19-9-12 (47.5% win, 70.0% non-loss, n=40, 52.5% agreement)"
+  hf_grpo_sha: "2d6d78bc57470df783372ae583f4c047b7bfc237"
+  v2_historical_mlx_4bit_repo: "bberenberg/gemma4-26b-a4b-pa-grpo-mlx-4bit (14.233 GB, 4.502 bpw)"

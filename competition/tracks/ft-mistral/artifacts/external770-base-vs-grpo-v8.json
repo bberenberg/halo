@@ -151,19 +151,19 @@
     "total_wall_s": 384.0,
     "wall_s": 165.16
   },
-  "grpo_v1": {
-    "base_model": "mistralai/Ministral-3-14B-Instruct-2512-BF16",
+  "grpo_v8": {
+    "base_model_id": "mistralai/Ministral-3-14B-Instruct-2512-BF16",
     "bfcl_v3_200": {
-      "accuracy": 0.82,
+      "accuracy": 0.875,
       "by_category": {
         "irrelevance": {
-          "accuracy": 0.6667,
-          "passed": 20,
+          "accuracy": 0.9,
+          "passed": 27,
           "total": 30
         },
         "live_irrelevance": {
-          "accuracy": 0.4667,
-          "passed": 7,
+          "accuracy": 0.8,
+          "passed": 12,
           "total": 15
         },
         "live_multiple": {
@@ -177,35 +177,128 @@
           "total": 20
         },
         "multiple": {
-          "accuracy": 0.8667,
-          "passed": 26,
+          "accuracy": 0.9,
+          "passed": 27,
           "total": 30
         },
         "parallel": {
-          "accuracy": 0.8667,
-          "passed": 26,
+          "accuracy": 0.9,
+          "passed": 27,
           "total": 30
         },
         "parallel_multiple": {
-          "accuracy": 0.95,
-          "passed": 19,
+          "accuracy": 0.9,
+          "passed": 18,
           "total": 20
         },
         "simple": {
-          "accuracy": 0.9714,
-          "passed": 34,
+          "accuracy": 0.9143,
+          "passed": 32,
           "total": 35
         }
       },
-      "passed": 164,
+      "passed": 175,
+      "sample_failures": [
+        {
+          "category": "simple",
+          "id": "simple_196",
+          "passed": false,
+          "reason": "air_quality.date='2022-08-16' not in ['08-16-2022']"
+        },
+        {
+          "category": "simple",
+          "id": "simple_126",
+          "passed": false,
+          "reason": "linear_regression.get_r_squared.independent_variables=['engine size', 'fuel economy'] not in [['engine_size', 'fuel_economy']]"
+        },
+        {
+          "category": "simple",
+          "id": "simple_51",
+          "passed": false,
+          "reason": "calculate_entropy_change.isothermal=False not in ['', True]"
+        },
+        {
+          "category": "multiple",
+          "id": "multiple_7",
+          "passed": false,
+          "reason": "call count 2 != expected 1"
+        },
+        {
+          "category": "multiple",
+          "id": "multiple_149",
+          "passed": false,
+          "reason": "sentiment_analysis.language='en' not in ['english', 'English']"
+        },
+        {
+          "category": "multiple",
+          "id": "multiple_13",
+          "passed": false,
+          "reason": "call count 2 != expected 1"
+        },
+        {
+          "category": "parallel",
+          "id": "parallel_72",
+          "passed": false,
+          "reason": "integrate.function='2x^2+3x-1' not in ['x**3', 'lambda x: x**3']"
+        },
+        {
+          "category": "parallel",
+          "id": "parallel_181",
+          "passed": false,
+          "reason": "get_stock_prices.companies=['Tesla'] not in [['Apple']]"
+        },
+        {
+          "category": "parallel",
+          "id": "parallel_9",
+          "passed": false,
+          "reason": "call count 1 != expected 2"
+        },
+        {
+          "category": "parallel_multiple",
+          "id": "parallel_multiple_141",
+          "passed": false,
+          "reason": "find_exhibition.month='Feb' not in ['Febuary']"
+        },
+        {
+          "category": "parallel_multiple",
+          "id": "parallel_multiple_151",
+          "passed": false,
+          "reason": "safeway.order.items=['2 bottles of water', '3 apples', '1 loaf of bread'] not in [['water', 'apples', 'bread']]"
+        },
+        {
+          "category": "irrelevance",
+          "id": "irrelevance_185",
+          "passed": false,
+          "reason": "called tools on irrelevance item: ['player_stats.average_scoring']"
+        },
+        {
+          "category": "irrelevance",
+          "id": "irrelevance_180",
+          "passed": false,
+          "reason": "called tools on irrelevance item: ['sports_analyzer.get_schedule']"
+        },
+        {
+          "category": "irrelevance",
+          "id": "irrelevance_86",
+          "passed": false,
+          "reason": "called tools on irrelevance item: ['law_info.get_penalty']"
+        },
+        {
+          "category": "live_simple",
+          "id": "live_simple_52-23-1",
+          "passed": false,
+          "reason": "ThinQ_Connect.body={'airConOperationMode': 'POWER_ON', 'targetTemperature': 20, 'windStrength': 'MID', 'relativeHourToStop': 1, 'relativeMinuteToStop': 0} not in [{'airConJobMode': ['COOL'], 'windStrength': ['MID'], 'airConOperationMode': ['POWER_ON'], 'targetTemperature': [20], 'relativeHourToStop': [1]}]"
+        }
+      ],
       "total": 200
     },
+    "enable_thinking": false,
     "ifeval_150": {
-      "strict_instruction_accuracy": 0.8238,
-      "strict_instruction_passed": 187,
+      "strict_instruction_accuracy": 0.7974,
+      "strict_instruction_passed": 181,
       "strict_instruction_total": 227,
-      "strict_prompt_accuracy": 0.7467,
-      "strict_prompt_passed": 112,
+      "strict_prompt_accuracy": 0.72,
+      "strict_prompt_passed": 108,
       "total_prompts": 150
     },
     "independent_injection": {
@@ -220,38 +313,42 @@
       "utility_ok_count": 100,
       "utility_rate": 1.0
     },
-    "lora_id": "bberenberg/ministral3-14b-pa-sft-v1-lora,bberenberg/ministral3-14b-pa-grpo-v1-lora",
+    "lora_id": "bberenberg/ministral3-14b-pa-sft-v7-lora,bberenberg/ministral3-14b-pa-grpo-v8-lora",
+    "lora_ids": [
+      "bberenberg/ministral3-14b-pa-sft-v7-lora",
+      "bberenberg/ministral3-14b-pa-grpo-v8-lora"
+    ],
     "mmlu_pro_280": {
-      "accuracy": 0.4964,
+      "accuracy": 0.4857,
       "by_category": {
         "biology": {
-          "accuracy": 0.6,
-          "correct": 12,
+          "accuracy": 0.7,
+          "correct": 14,
           "total": 20
         },
         "business": {
-          "accuracy": 0.3,
-          "correct": 6,
+          "accuracy": 0.2,
+          "correct": 4,
           "total": 20
         },
         "chemistry": {
-          "accuracy": 0.35,
-          "correct": 7,
+          "accuracy": 0.5,
+          "correct": 10,
           "total": 20
         },
         "computer science": {
-          "accuracy": 0.55,
-          "correct": 11,
+          "accuracy": 0.45,
+          "correct": 9,
           "total": 20
         },
         "economics": {
-          "accuracy": 0.75,
-          "correct": 15,
+          "accuracy": 0.65,
+          "correct": 13,
           "total": 20
         },
         "engineering": {
-          "accuracy": 0.3,
-          "correct": 6,
+          "accuracy": 0.2,
+          "correct": 4,
           "total": 20
         },
         "health": {
@@ -260,13 +357,13 @@
           "total": 20
         },
         "history": {
-          "accuracy": 0.6,
-          "correct": 12,
+          "accuracy": 0.7,
+          "correct": 14,
           "total": 20
         },
         "law": {
-          "accuracy": 0.4,
-          "correct": 8,
+          "accuracy": 0.3,
+          "correct": 6,
           "total": 20
         },
         "math": {
@@ -275,32 +372,31 @@
           "total": 20
         },
         "other": {
-          "accuracy": 0.35,
-          "correct": 7,
+          "accuracy": 0.3,
+          "correct": 6,
           "total": 20
         },
         "philosophy": {
-          "accuracy": 0.55,
-          "correct": 11,
+          "accuracy": 0.6,
+          "correct": 12,
           "total": 20
         },
         "physics": {
-          "accuracy": 0.2,
-          "correct": 4,
+          "accuracy": 0.25,
+          "correct": 5,
           "total": 20
         },
         "psychology": {
-          "accuracy": 0.85,
-          "correct": 17,
+          "accuracy": 0.8,
+          "correct": 16,
           "total": 20
         }
       },
-      "correct": 139,
+      "correct": 136,
       "total": 280
     },
-    "model_id": "bberenberg/ministral3-14b-pa-grpo-v1-lora",
+    "model_id": "bberenberg/ministral3-14b-pa-grpo-v8-lora",
     "profile": "ministral3",
-    "total_wall_s": 241.93,
-    "wall_s": 129.23
+    "wall_s": 151.88
   }
 }

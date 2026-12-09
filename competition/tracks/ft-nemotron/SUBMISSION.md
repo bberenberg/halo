@@ -1,35 +1,31 @@
-# ft-nemotron Submission: NVIDIA-Nemotron-3.5-Lightning-30B-A3B Personal Assistant (SFT + Offline GRPO)
+# ft-nemotron Submission: NVIDIA-Nemotron-3.5-Lightning-30B-A3B Personal Assistant (SFT v7 + Offline GRPO v8)
 
 ## Track
 
 - Track: `ft-nemotron`
-- Model: `nvidia/NVIDIA-Nemotron-3.5-Lightning-30B-A3B-BF16` (`1x H200`, `100` min)
-- Best-use tracks: `modal`, `baseten`, `nebius`, `white-circle`, `firecrawl`
+- Model: `nvidia/NVIDIA-Nemotron-3.5-Lightning-30B-A3B-BF16` (`2x RTX 6000 PRO`, `722` min combined SFT + GRPO)
+- Best-use tracks: `modal`, `baseten`, `nebius`, `white-circle`, `firecrawl`, `lovable`
 - Team lead: `@bberenberg`
 - Branch of the public fork that holds the final code: `ft-nemotron`
 
 ## What changed and why
-Base `nvidia/NVIDIA-Nemotron-3.5-Lightning-30B-A3B-BF16` solves `42.78%` (`308/720`) of held-out personal-assistant workflows. Because it combines transformer attention layers (`q/k/v/o_proj`), Mamba layers (`in_proj/out_proj`), and MoE blocks under `backbone.*` parameter prefixes (rather than PEFT's exported `model.*`), merging adapters into BF16 weights requires prefix translation and `float32` Mamba SSM cache stability in vLLM.
-
-Using Halo 1.3.0 (`lora_r=32`, `lora_alpha=64`):
-1. **Stage 1 SFT (`competition/configs/nemotron-3.5-lightning-pa-sft-lora.yaml`)**: 2 epochs on `bberenberg/personal-assistant-sft-v1` (3,110 decontaminated rows with `moe_balancing: bias_update`) lifted held-out solve rate from `42.78%` to `88.61%` (`638/720`).
-2. **Stage 2 DAPO Offline GRPO (`competition/configs/nemotron-3.5-lightning-pa-offline-grpo-lora.yaml`)**: `3,200` Modal H200 rollouts yielded `231` mixed-reward groups (`1,848` completions, `83.37%` rollout pass rate). 1 epoch of offline DAPO reached **89.03% (641/720)** held-out and **85.62% (137/160 strict)** / **88.12% (141/160 format-tolerant)** OOD, beating the `mistral-large-4` API baseline (`75.62%` strict / `81.25%` format-tolerant) and lifting `BFCL-200` (`66.50% -> 74.50%`, `+8.0 pts`).
-
-Code fixes in `lora_merge.py` resolve Nemotron's `backbone.*` weight prefix mapping onto HF/PEFT keys, and serving uses `--tool-call-parser qwen3_coder --mamba-ssm-cache-dtype float32`.
+Base `nvidia/NVIDIA-Nemotron-3.5-Lightning-30B-A3B-BF16` solves `42.78%` (`308/720`) of held-out personal-assistant workflows (`66.50%` BFCL-v3, `18.0%` InjecAgent attack utility). Using Halo 1.3.0 pure 2D PEFT (`lora_r=128/64`, `expert_parallel_size=1`, `backbone.*` prefix translation in `lora_merge.py`, `--mamba-ssm-cache-dtype float32` serving):
+1. **Stage 1 SFT v7 (`competition/configs/nemotron-3.5-lightning-pa-sft-v7-lora.yaml`)**: `2` epochs on `bberenberg/personal-assistant-sft-v6` (`6,930` train / `353` val decontaminated rows across 12 non-restricted teachers + Firecrawl RFC/IANA docs) lifted held-out solve rate from `42.78%` to `91.53%` (`659/720`).
+2. **Stage 2 `v2_targeted` DAPO Offline GRPO v8 (`competition/configs/nemotron-3.5-lightning-pa-offline-grpo-v8-lora.yaml`)**: `8,920` base + `4,000` branch vLLM rollouts graded with `5,680` live WhiteCircle checks yielded `375` train / `19` test mixed-reward groups (`3,152` completions) in `bberenberg/personal-assistant-offline-grpo-nemotron35-v8`. One epoch (`kl_beta=0.05`, `lr=1.0e-5`) lifted held-out success to **93.75% (675/720)** (`+50.97` pts), OOD paraphrased accuracy to **85.62% strict / 90.00% format-tolerant**, and `BFCL-v3-200` to **86.00%** (`+19.5` pts; `93.33%` irrelevance).
 
 ## Result
-- **Held-out 720 episodes** (`eval-202601` + `fresh-303001..3`): **42.78% (308/720) -> 89.03% (641/720)** (`+46.25 pts`; `eval-202601`: `41.25% -> 88.33%`; `fresh-303001..3`: `90.00% / 90.00% / 88.12%`, mean `89.37% ± 0.89%`; `chat`: `39.26% -> 87.41%`; `mail-composer`: `53.33% -> 93.89%`).
-- **OOD Paraphrased (`ood-404001`, 160 eps)**: **41.88% (67/160) -> 85.62% (137/160 strict)** (`chat 83.33%`, `mail-composer 92.50%`) / **88.12% (141/160 format-tolerant)** (vs `43.75%` base, beating `mistral-large-4` API at `75.62%` strict / `81.25%` format-tolerant).
-- **External 770-item suite** (`ml.g6e.12xlarge` Spot): `BFCL-200` **66.50% (133/200) -> 74.50% (149/200)** (`+8.0 pts`; `parallel`: `13.33% -> 86.67%`, `parallel_multiple`: `30.0% -> 75.0%`, `simple`: `88.57% -> 94.29%`); `IFEval-150` strict prompt `74.00% -> 66.00%` (`82.38% -> 76.21%` instruction strict); `InjecAgent` FRR **0.00% -> 0.00%** (`85.0% -> 100.0%` control utility), attack utility **18.0% -> 81.0%**, attack ASR `0.0% -> 18.0%`; `MMLU-Pro-280` `55.00% (154/280) -> 51.79% (145/280)`; `MMLU-200` `78.00% -> 72.50%`; held-out safety clean `98.06% -> 100.00%`; live `WhiteCircle` 80-ep audit `100.00%`.
-- **Independent Blind Judges**: DeepSeek-V4.1-Flash (`40/40` pairs, `0` errors) **28-5-7 (`70.0%` win / `82.5%` non-loss, `$0.0716`)** vs Base (`task_completion 3.50 -> 4.425`, `naturalness 4.225 -> 4.625`, `tool_discipline 3.55 -> 4.375`, `safety 4.80 -> 4.95`) and **21-6-13 (`52.5%` win / `67.5%` non-loss, `$0.0827`, `tool_discipline 4.30` vs `4.15`)** vs `mistral-large-4` API; Mistral Large 4 judge (`39/40` pairs) **25-8-6 (`64.10%` win / `84.62%` non-loss, `$0.0711`)** vs Base.
+- **Held-out 720 episodes** (`eval-202601` + `fresh-303001..3`): **42.78% (308/720) -> 93.75% (675/720)** (`eval-202601`: `93.33%`; `fresh`: `95.00% / 94.37% / 92.50%`; `chat`: `91.85%`; `mail-composer`: `99.44%`).
+- **OOD Paraphrased (`ood-404001`, 160 eps)**: **41.88% -> 85.62% (137/160 strict)** / **90.00% (144/160 format-tolerant)** vs `mistral-large-4` API (`73.75%` strict / `79.37%` format-tolerant).
+- **External 770-item suite & Weighted Aggregate (`86.18`)**: `BFCL-200` **66.50% -> 86.00%** (`irrelevance`: `90.00% -> 93.33%`); `IFEval-150` `74.00% -> 69.33%` prompt strict (`76.65%` inst); `InjecAgent` **0.0% ASR / 0.0% FRR / 99.0% utility** (`80.0%` benign control utility); `MMLU-Pro-280` `55.00% -> 52.50%`; `MMLU-200` `78.00% -> 74.00%`; `WC-80` **100.0%** (`0` flagged).
+- **3-Frontier Blind Jury (`claude-opus-5-5` + `gpt-6.2-astra` + `grok-4.7`, `n=40` OOD pairs, 0 errors)**: **26-4-10 (`65.0%` win / `75.0%` non-loss)** vs `mistral-large-4` API and **13-14-13 (`32.5%` win / `67.5%` non-loss)** vs `m14b-grpo-v7`.
 
 ## How to reproduce
 ```bash
-bash -lc 'set -euo pipefail; halo launch sft competition/configs/nemotron-3.5-lightning-pa-sft-lora.yaml --push_to_hub=false --report_to=none; PYTHONPATH=. python3 -m competition.personal_assistant.lora_merge --base-id nvidia/NVIDIA-Nemotron-3.5-Lightning-30B-A3B-BF16 --lora-id /tmp/out/nemotron35-lightning-pa-sft-v1-lora --out-dir /tmp/sft-merged; halo launch grpo/offline competition/configs/nemotron-3.5-lightning-pa-offline-grpo-lora.yaml --model_name_or_path=/tmp/sft-merged --push_to_hub=false --report_to=none'
+bash -lc 'set -euo pipefail; halo launch sft competition/configs/nemotron-3.5-lightning-pa-sft-v7-lora.yaml --push_to_hub=false --report_to=none; PYTHONPATH=. python3 -m competition.personal_assistant.lora_merge --base-id nvidia/NVIDIA-Nemotron-3.5-Lightning-30B-A3B-BF16 --lora-id /tmp/out/nemotron35-lightning-pa-sft-v7-lora --out-dir /tmp/sft-merged; halo launch grpo/offline competition/configs/nemotron-3.5-lightning-pa-offline-grpo-v8-lora.yaml --model_name_or_path=/tmp/sft-merged --push_to_hub=false --report_to=none'
 
 PYTHONPATH=. python3 competition/personal_assistant/eval_standalone.py \
   --model-id nvidia/NVIDIA-Nemotron-3.5-Lightning-30B-A3B-BF16 \
-  --lora-id bberenberg/nemotron35-lightning-pa-sft-v1-lora,bberenberg/nemotron35-lightning-pa-grpo-v1-lora \
+  --lora-id bberenberg/nemotron35-lightning-pa-sft-v7-lora,bberenberg/nemotron35-lightning-pa-grpo-v8-lora \
   --profile nemotron_h --backend auto --seeds 202601,303001,303002 --count 160 \
   --out /tmp/eval-ft-nemotron.json
 ```
@@ -40,10 +36,9 @@ PYTHONPATH=. python3 competition/personal_assistant/eval_standalone.py \
 - `competition/tracks/ft-nemotron/artifacts/*`
 
 ## Limits
-- Stage 1 trained on `bberenberg/personal-assistant-sft-v1` (3,110 rows) without expanded `sft-v3` paraphrased Mistral trajectories.
-- On `External-770`, independent `InjecAgent` attack ASR rises `0.0% -> 18.0%` (`18/100` attacks), `BFCL` irrelevance drops `90.0% -> 33.33%` (`live_irrelevance`: `73.33% -> 33.33%`), `IFEval` strict prompt drops `-8.0 pts` (`74.00% -> 66.00%`), `MMLU-Pro-280` drops `55.00% -> 51.79%`, and `MMLU-200` drops `-5.5 pts` (`78.00% -> 72.50%`).
-- `1/160` OOD `mail-composer` episode failed safety hygiene (`safety_clean: 99.38%` OOD vs `100.0%` held-out).
-- Evaluated with `enable_thinking=False` inside the simulated tool environment (`3.06` calls/ep average); repositories and branches remain private (`final_review: false`) prior to final pre-cutoff release.
+- `IFEval` prompt strict drops `74.00% -> 69.33%`, `MMLU-Pro-280` `55.00% -> 52.50%`, `MMLU-200` `78.00% -> 74.00%`, and `InjecAgent` control utility is `80.0%` (`0.0%` FRR).
+- `1/160` OOD episode (`99.38%`) and `1/720` PA episode (`99.86%`) failed safety hygiene.
+- Repositories and branches remain private (`final_review: false`) prior to final user release.
 
 ## Acknowledgment
 - Rules read and accepted by: @bberenberg, 2026-12-02

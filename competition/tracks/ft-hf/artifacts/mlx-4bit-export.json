@@ -1,0 +1,67 @@
+{
+  "commit_url": "https://huggingface.co/bberenberg/qwen35-4b-pa-grpo-v7-mlx-4bit/commit/df2cac7c806f91933dc43c76eb7b36ad1fc31587",
+  "file_count": 7,
+  "files": [
+    {
+      "bytes": 81,
+      "name": "README.md"
+    },
+    {
+      "bytes": 8175,
+      "name": "chat_template.jinja"
+    },
+    {
+      "bytes": 2878,
+      "name": "config.json"
+    },
+    {
+      "bytes": 2367238789,
+      "name": "model.safetensors"
+    },
+    {
+      "bytes": 81008,
+      "name": "model.safetensors.index.json"
+    },
+    {
+      "bytes": 19989339,
+      "name": "tokenizer.json"
+    },
+    {
+      "bytes": 1502,
+      "name": "tokenizer_config.json"
+    }
+  ],
+  "lora_ids": [
+    "bberenberg/qwen35-4b-pa-sft-v7-lora",
+    "bberenberg/qwen35-4b-pa-grpo-v7-lora"
+  ],
+  "merge_stats": [
+    {
+      "copied_sidecars": [
+        "chat_template.jinja",
+        "tokenizer_config.json",
+        "tokenizer.json"
+      ],
+      "lora_id": "bberenberg/qwen35-4b-pa-sft-v7-lora",
+      "merged_bias_tensors": 0,
+      "merged_lora_tensors": 128,
+      "shards_rewritten": 2
+    },
+    {
+      "copied_sidecars": [
+        "chat_template.jinja",
+        "tokenizer_config.json",
+        "tokenizer.json"
+      ],
+      "lora_id": "bberenberg/qwen35-4b-pa-grpo-v7-lora",
+      "merged_bias_tensors": 0,
+      "merged_lora_tensors": 128,
+      "shards_rewritten": 2
+    }
+  ],
+  "model_id": "Qwen/Qwen3.5-4B",
+  "q_bits": 4,
+  "q_group_size": 64,
+  "total_gb": 2.387,
+  "upload_repo": "bberenberg/qwen35-4b-pa-grpo-v7-mlx-4bit"
+}
