@@ -282,9 +282,13 @@ export function BananaStorySection({
           </div>
         </div>
 
-        <figcaption className="mt-2.5 text-xs text-[#625A78]">
-          Figure 2. How earlier Banana Mac benchmarks mapped each memory tier to one open model,
-          with estimated 4-bit memory usage and key gains after training.
+        <figcaption className="mt-2.5 text-xs leading-relaxed text-[#625A78]">
+          <strong className="font-semibold text-[#221D38]">
+            Figure 2. Four Mac unified-memory tiers map directly to four open architectures, from
+            2.39 GB MLX up to 30B sparse MoE.
+          </strong>{" "}
+          Earlier Banana Mac screening across ten checkpoints and six families pinned the top model
+          for each tier, shown with estimated 4-bit resident memory and training gains.
         </figcaption>
       </figure>
     </section>

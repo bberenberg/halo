@@ -271,8 +271,13 @@ export function TrajectoryDiffViewer({
           />
         </div>
 
-        <figcaption className="mt-2.5 text-xs text-[#625A78]">
-          Figure 8. Unedited multi-turn conversations from the 160-task unseen benchmark.
+        <figcaption className="mt-2.5 text-xs leading-relaxed text-[#625A78]">
+          <strong className="font-semibold text-[#221D38]">
+            Figure 8. Unedited unseen transcripts show grounded tool use and privacy-safe replies
+            across six distinct failure modes.
+          </strong>{" "}
+          Full multi-turn conversations from the 160-task unseen benchmark comparing original weights,
+          Mistral Large 4, and all four trained models side by side.
         </figcaption>
       </figure>
     </section>

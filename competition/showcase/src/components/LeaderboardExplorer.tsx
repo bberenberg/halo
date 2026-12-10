@@ -585,9 +585,13 @@ export function LeaderboardExplorer({
           </table>
         </div>
 
-        <figcaption className="mt-2.5 text-xs text-[#625A78]">
-          Figure 4. Column-shaded scoreboard across {runs.length} evaluated runs. Click any column
-          header to sort.
+        <figcaption className="mt-2.5 text-xs leading-relaxed text-[#625A78]">
+          <strong className="font-semibold text-[#221D38]">
+            Figure 4. Post-training adds 33 to 59 points on unseen tasks across all four families
+            while reaching 100% prompt-injection defense.
+          </strong>{" "}
+          Column-shaded scoreboard across {runs.length} evaluated checkpoints. Click any column
+          header to sort, or toggle All runs to inspect intermediate SFT and GRPO checkpoints.
         </figcaption>
       </figure>
     </section>

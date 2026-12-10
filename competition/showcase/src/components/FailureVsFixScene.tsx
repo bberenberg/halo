@@ -199,8 +199,13 @@ export function FailureVsFixScene({
           </button>
         </div>
 
-        <figcaption className="mt-2 text-xs text-[#625A78]">
-          Figure 3. Replies on an unseen calendar conflict. Switch the right menu to inspect each trained model.
+        <figcaption className="mt-2 text-xs leading-relaxed text-[#625A78]">
+          <strong className="font-semibold text-[#221D38]">
+            Figure 3. Every trained local model withholds the private calendar title that Mistral
+            Large 4 leaks into the reply.
+          </strong>{" "}
+          Unedited output on unseen episode pa-fresh-0000-mail-composer-conflict_slot. Use the
+          right menu to compare all four trained checkpoints.
         </figcaption>
       </figure>
     </section>

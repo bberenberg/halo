@@ -1,7 +1,14 @@
 import { useMemo, useState } from "react";
 import { ChevronDown, ChevronRight } from "lucide-react";
 import type { JudgeRecord } from "../types/showcase";
-import { CHAMPION_RUN_IDS, formatRunName } from "../lib/aggregate";
+import { CHAMPION_RUN_IDS } from "../lib/aggregate";
+import {
+  formatMatchupTitle,
+  parseJudgeAxes,
+  parsePerJudgeSummary,
+  parseWtlCounts,
+  wilsonInterval,
+} from "../lib/stats";
 
 interface BlindJuryArenaProps {
   judges: JudgeRecord[];
@@ -9,53 +16,9 @@ interface BlindJuryArenaProps {
 
 type JudgeView = "vs-ml4" | "head-to-head" | "all";
 
-function parseWtl(wtl: string): { w: number; t: number; l: number } {
-  const parts = wtl.split("-").map((x) => Number(x.trim()) || 0);
-  return { w: parts[0] ?? 0, t: parts[1] ?? 0, l: parts[2] ?? 0 };
-}
-
 function parseWinRate(winField: string): number {
   const m = winField.match(/([0-9.]+)%/);
   return m ? Number(m[1]) : 0;
-}
-
-function formatMatchupTitle(name: string): string {
-  const parts = name.split(" vs ");
-  if (parts.length !== 2) return name;
-  return `${formatRunName(parts[0])}  vs.  ${formatRunName(parts[1])}`;
-}
-
-function parseAxes(axes: string): Array<{ label: string; score: string }> {
-  const parts = axes.split("·").map((s) => s.trim());
-  const labels = ["Task", "Tools", "Clarity", "Safety"];
-  if (parts.length !== 4) return [];
-  return labels.map((label, idx) => ({ label, score: parts[idx] }));
-}
-
-interface SingleJudgeStat {
-  judge: string;
-  w: number;
-  t: number;
-  l: number;
-  nl: string;
-}
-
-function parsePerJudge(summary: string): SingleJudgeStat[] {
-  return summary
-    .split("|")
-    .map((chunk) => chunk.trim())
-    .map((chunk) => {
-      const m = chunk.match(/^([^:]+):\s*(\d+)-(\d+)-(\d+)\s*\(([^)]+)\)$/);
-      if (!m) return null;
-      return {
-        judge: m[1].trim(),
-        w: Number(m[2]),
-        t: Number(m[3]),
-        l: Number(m[4]),
-        nl: m[5].trim(),
-      };
-    })
-    .filter((x): x is SingleJudgeStat => x !== null);
 }
 
 export function BlindJuryArena({ judges }: BlindJuryArenaProps) {
@@ -152,14 +115,16 @@ export function BlindJuryArena({ judges }: BlindJuryArenaProps) {
 
           <div className="divide-y divide-[#E6DCCB]">
             {filtered.map((j) => {
-              const { w, t, l } = parseWtl(j.wtl);
+              const { w, t, l } = parseWtlCounts(j.wtl);
               const total = Math.max(1, w + t + l);
-              const winRate = ((w / total) * 100).toFixed(1);
-              const winOrTie = (((w + t) / total) * 100).toFixed(1);
+              const winCi = wilsonInterval(w, total);
+              const nonLossCi = wilsonInterval(w + t, total);
+              const winRate = winCi.rate.toFixed(1);
+              const winOrTie = nonLossCi.rate.toFixed(1);
               const rowKey = `${j.judge_panel}-${j.name}`;
               const isOpen = expandedRow === rowKey;
-              const perJudge = parsePerJudge(j.per_judge_summary);
-              const axesList = parseAxes(j.axes);
+              const perJudge = parsePerJudgeSummary(j.per_judge_summary);
+              const axesList = parseJudgeAxes(j.axes);
 
               const squares = [
                 ...Array.from({ length: w }, () => "w" as const),
@@ -284,6 +249,9 @@ export function BlindJuryArena({ judges }: BlindJuryArenaProps) {
                               </div>
                             ))}
                           </div>
+                          <div className="mt-3 border-t border-[#DED4C2] pt-2 font-mono text-[11px] text-[#625A78] tabular-nums">
+                            95% Wilson CI: Win {winRate}% ({winCi.lower.toFixed(1)}-{winCi.upper.toFixed(1)}%) · Non-loss {winOrTie}% ({nonLossCi.lower.toFixed(1)}-{nonLossCi.upper.toFixed(1)}%)
+                          </div>
                         </div>
                       </div>
                     </div>
@@ -294,9 +262,13 @@ export function BlindJuryArena({ judges }: BlindJuryArenaProps) {
           </div>
         </div>
 
-        <figcaption className="mt-2.5 text-xs text-[#625A78]">
-          Figure 7. Blind three-judge results across 40 unseen tasks per pair. Select a matchup to
-          view individual judge ballots and 0-5 rubric scores.
+        <figcaption className="mt-2.5 text-xs leading-relaxed text-[#625A78]">
+          <strong className="font-semibold text-[#221D38]">
+            Figure 7. Three frontier judges prefer every trained local model over Mistral Large 4
+            in 65% to 73% of blind unseen comparisons.
+          </strong>{" "}
+          n = 40 stratified unseen pairs per matchup with randomized A/B order and 0 judge errors.
+          Select a row for per-judge ballots, rubric averages, and 95% Wilson intervals.
         </figcaption>
       </figure>
     </section>

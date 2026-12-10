@@ -404,9 +404,13 @@ export function ProgressionCharts({
           )}
         </div>
 
-        <figcaption className="mt-2.5 text-xs text-[#625A78]">
-          Figure 5. Scores across SFT and GRPO rounds for each model track. Attacks blocked renders
-          the 100-test defense matrix by round.
+        <figcaption className="mt-2.5 text-xs leading-relaxed text-[#625A78]">
+          <strong className="font-semibold text-[#221D38]">
+            Figure 5. Staged SFT and White Circle offline GRPO raise scores across rounds and catch
+            a mid-run safety dip in Gemma 4.
+          </strong>{" "}
+          Scores plotted from Base through SFT v5-v7 and GRPO v5-v10. Attacks blocked switches to
+          the 100-test InjecAgent defense matrix across waves.
         </figcaption>
       </figure>
 
@@ -521,9 +525,13 @@ export function ProgressionCharts({
           </div>
         </div>
 
-        <figcaption className="mt-2.5 text-xs text-[#625A78]">
-          Figure 6. Attack defense, task completion under attack, and false refusals on harmless
-          controls before and after training.
+        <figcaption className="mt-2.5 text-xs leading-relaxed text-[#625A78]">
+          <strong className="font-semibold text-[#221D38]">
+            Figure 6. Offline GRPO removes Qwen 4B&apos;s 30% attack failure rate, Ministral
+            14B&apos;s 12.5% false refusals, and Nemotron 30B&apos;s 82% over-refusal.
+          </strong>{" "}
+          Original weights vs. final checkpoints across n = 100 InjecAgent attacks and n = 40
+          harmless controls.
         </figcaption>
       </figure>
     </section>

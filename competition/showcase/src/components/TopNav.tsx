@@ -3,12 +3,12 @@ import { useState } from "react";
 
 const NAV_LINKS = [
   { href: "#why-four-sizes", label: "Model sizes" },
-  { href: "#example", label: "Calendar leak" },
   { href: "#leaderboard", label: "Scoreboard" },
   { href: "#progression", label: "Safety" },
-  { href: "#jury", label: "Blind judges" },
-  { href: "#trajectories", label: "Transcripts" },
+  { href: "#engineering", label: "Fixes" },
+  { href: "#limitations", label: "Limits" },
   { href: "#reproduce", label: "Reproduce" },
+  { href: "./paper/", label: "Paper" },
 ];
 
 export function TopNav() {

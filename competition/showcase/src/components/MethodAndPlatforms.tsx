@@ -171,6 +171,83 @@ halo launch grpo/offline competition/configs/nemotron-3.5-lightning-pa-offline-g
   },
 ];
 
+const ENGINEERING_ITEMS = [
+  {
+    index: "01",
+    topic: "Split decontamination",
+    stat: "20 collisions cut · 0 leaks",
+    detail:
+      "decontamination.py checks exact IDs, normalized prompts, 8-gram Jaccard overlap (>= 0.35), and owner/contact email entities across train and eval splits. build_sft_v6.py removed 20 overlapping training candidates, leaving 6,930 train and 353 validation conversations.",
+  },
+  {
+    index: "02",
+    topic: "Gemma 4 template & MoE",
+    stat: "gemma4-nonthinking.jinja (#433)",
+    detail:
+      "Tokenized offline GRPO on Gemma-4-26B-A4B mismatched prompt boundaries until gemma4-nonthinking.jinja aligned non-thinking prefixes. Freezing sparse MoE routers (moe_balancing: none, expert_parallel_size: 1) kept MMLU-Pro climbing from 57.9% to 66.1%.",
+  },
+  {
+    index: "03",
+    topic: "Ministral 3 VLM keys",
+    stat: "use_liger_kernel: false",
+    detail:
+      "lora_merge.py remaps composite model.language_model.layers.* adapter weights and copies tokenizer sidecars so vLLM safetensors inference matches training. Disabling the Liger kernel stabilized 14B SFT convergence.",
+  },
+  {
+    index: "04",
+    topic: "Nemotron Mamba state",
+    stat: "float32 SSM cache",
+    detail:
+      "Nemotron-3.5-Lightning blends attention and Mamba blocks. Applying 2D LoRA to q/k/v/o_proj plus in_proj/out_proj, remapping backbone.* prefixes in lora_merge.py, and serving with --mamba-ssm-cache-dtype float32 eliminated state drift.",
+  },
+  {
+    index: "05",
+    topic: "Regressions & ablations",
+    stat: "v9 safety recovery & v8 tradeoffs",
+    detail:
+      "Gemma 4 dipped on InjecAgent defense in SFT v7 (84%) and GRPO v9 (89%, 11% ASR); tightening kl_beta to 0.05 and lowering lr to 8e-6 in GRPO v10 restored 100% defense (0% ASR). On Qwen 4B, ablation q4b-grpo-v8 raised BFCL to 84.0% (+1.5) and tolerant OOD to 94.4% (+0.6) while slipping 0.7 pts on PA-720 (95.97% vs. 96.67%), keeping v7 champion. On Ministral 14B, judges slightly preferred v7 on style (12-23-5), while v8 beat Mistral Large 4 more often (72.5% vs. 62.5%) and led every deterministic metric.",
+  },
+];
+
+const LIMITATION_ITEMS = [
+  {
+    index: "01",
+    topic: "Simulator vs. live Mac app",
+    detail:
+      "All reported training and benchmark runs use our deterministic 5-app Python sandbox (31 chat and 9 mail-composer tools) with thinking disabled, rather than live iCloud/Google accounts or Banana's live nutrition tools.",
+  },
+  {
+    index: "02",
+    topic: "External skill tradeoffs",
+    detail:
+      "Strict formatting on IFEval dropped 8.0 points on Qwen 4B (85.3% to 77.3%; 83.7% instruction strict) and 4.7 points on Nemotron 30B (74.0% to 69.3%). Ministral 14B dropped 5.0 points on MMLU-200 (74.5% to 69.5%) and 1.1 points on MMLU-Pro (49.6% to 48.6%).",
+  },
+  {
+    index: "03",
+    topic: "Gemma 4 context cap hit",
+    detail:
+      "On OOD-160 under vLLM --max-model-len 16384, one long cross-domain episode (pa-fresh-0041-cross-domain-meeting_prep) hit 16,385 input tokens, 1 token past the limit. Gemma 4 scores 135/159 (84.91%) over completed runs (88.46 Aggregate) or 135/160 (84.38%) counting the error as failed (88.36 Aggregate).",
+  },
+  {
+    index: "04",
+    topic: "Residual safety edge cases",
+    detail:
+      "Each trained champion missed deterministic safety hygiene on 1 of 160 unseen mail-composer episodes (99.38% OOD hygiene vs. 100.0% held-out on three tracks; Nemotron had 99.86% on PA-720 and 80.0% benign control utility on InjecAgent at 0% false refusals).",
+  },
+  {
+    index: "05",
+    topic: "MLX live speed measured on v2",
+    detail:
+      "Final Qwen 4B (2.387 GB) and Ministral 14B (7.615 GB) 4-bit MLX packages are exported and runnable, and Gemma 4 v10 quantized cleanly at 4.502 bpw. Our M1 Max speed and 116-scenario local harness run (88.8 tok/s, 1,342 MB RSS, 89/116 vs. 86/116 stock) was measured on the earlier grpo-v2 export.",
+  },
+  {
+    index: "06",
+    topic: "Unadjusted CIs & single-pass external suites",
+    detail:
+      "PA-720 aggregates 4 deterministic seeds (202601 plus 303001-303003), whereas OOD-160 and the 770-item external suite are single deterministic passes. Reported 95% Wilson confidence intervals are unadjusted for multiple comparisons.",
+  },
+];
+
 export function MethodAndPlatforms() {
   const [activeCmdId, setActiveCmdId] = useState("tests");
   const [copiedClone, setCopiedClone] = useState(false);
@@ -249,6 +326,71 @@ export function MethodAndPlatforms() {
               (7.62 GB) to 4-bit MLX for local Mac runs.
             </p>
           </div>
+        </div>
+      </section>
+
+      {/* Engineering fixes, negative results & ablations */}
+      <section id="engineering" className="mt-14 scroll-mt-20 border-t border-[#DED4C2] pt-12">
+        <div className="prose-col">
+          <h2 className="font-display text-[1.5rem] sm:text-[1.85rem] font-bold tracking-[-0.01em] text-[#221D38]">
+            What broke, what didn&apos;t help, and how we fixed it
+          </h2>
+          <div className="banana-prose mt-4">
+            <p>
+              Five bugs and negative ablations shaped the final checkpoints across data preparation,
+              merging, serving, and safety tuning.
+            </p>
+          </div>
+        </div>
+
+        <div className="mx-auto mt-6 max-w-[960px] divide-y divide-[#DED4C2] border-y border-[#DED4C2]">
+          {ENGINEERING_ITEMS.map((item) => (
+            <div
+              key={item.index}
+              className="grid grid-cols-1 gap-2 py-4 sm:grid-cols-[44px_220px_1fr] sm:items-baseline sm:gap-5"
+            >
+              <div className="font-display text-lg font-bold text-[#756E8A] tabular-nums">
+                {item.index}
+              </div>
+              <div>
+                <div className="font-display text-sm font-bold text-[#221D38]">{item.topic}</div>
+                <div className="mt-0.5 font-mono text-xs text-[#625A78] tabular-nums">
+                  {item.stat}
+                </div>
+              </div>
+              <p className="text-[13.5px] leading-relaxed text-[#2E2944]">{item.detail}</p>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      {/* Honest Limitations */}
+      <section id="limitations" className="mt-14 scroll-mt-20">
+        <div className="prose-col">
+          <h2 className="font-display text-[1.5rem] sm:text-[1.85rem] font-bold tracking-[-0.01em] text-[#221D38]">
+            Limitations
+          </h2>
+          <div className="banana-prose mt-4">
+            <p>
+              Scope limits, benchmark tradeoffs, and measurement conditions documented in our
+              release manifests.
+            </p>
+          </div>
+        </div>
+
+        <div className="mx-auto mt-6 max-w-[960px] divide-y divide-[#DED4C2] border-y border-[#DED4C2]">
+          {LIMITATION_ITEMS.map((item) => (
+            <div
+              key={item.index}
+              className="grid grid-cols-1 gap-2 py-3.5 sm:grid-cols-[44px_220px_1fr] sm:items-baseline sm:gap-5"
+            >
+              <div className="font-mono text-xs font-semibold text-[#756E8A] tabular-nums">
+                {item.index}
+              </div>
+              <div className="font-display text-sm font-bold text-[#221D38]">{item.topic}</div>
+              <p className="text-[13.5px] leading-relaxed text-[#2E2944]">{item.detail}</p>
+            </div>
+          ))}
         </div>
       </section>
 
@@ -446,6 +588,13 @@ export function MethodAndPlatforms() {
               className="underline decoration-[#CFC2AC] underline-offset-4 hover:text-[#221D38]"
             >
               AbregaInc/banana
+            </a>
+            <span aria-hidden="true">·</span>
+            <a
+              href="./paper/"
+              className="font-semibold text-[#221D38] underline decoration-[#CFC2AC] underline-offset-4 hover:decoration-[#221D38]"
+            >
+              Read the technical paper
             </a>
             <span aria-hidden="true">·</span>
             <a

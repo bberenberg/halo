@@ -1,0 +1,32 @@
+/// <reference types="vite/client" />
+import { describe, expect, it } from "vitest";
+
+const textModules = import.meta.glob(
+  ["../**/*.{ts,tsx,css}", "../../index.html", "../../paper/index.html"],
+  { query: "?raw", import: "default", eager: true }
+) as Record<string, string>;
+
+describe("Showcase and paper copy hygiene", () => {
+  const entries = Object.entries(textModules).filter(
+    ([path]) => !path.endsWith("/copyHygiene.test.ts")
+  );
+
+  it("loads source and HTML files for inspection", () => {
+    expect(entries.length).toBeGreaterThan(10);
+  });
+
+  it("contains zero em-dashes across UI, showcase, and paper files", () => {
+    const offenders = entries
+      .filter(([, content]) => content.includes("\u2014"))
+      .map(([path]) => path);
+    expect(offenders).toEqual([]);
+  });
+
+  it("contains zero deprecated lovable references", () => {
+    const forbidden = new RegExp("lov" + "able", "i");
+    const offenders = entries
+      .filter(([, content]) => forbidden.test(content))
+      .map(([path]) => path);
+    expect(offenders).toEqual([]);
+  });
+});

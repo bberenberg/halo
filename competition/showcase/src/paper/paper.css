@@ -1,0 +1,209 @@
+@import "tailwindcss";
+
+@font-face {
+  font-family: "IBM Plex Mono";
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+  src: url("../assets/fonts/IBMPlexMono-400.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "IBM Plex Mono";
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+  src: url("../assets/fonts/IBMPlexMono-500.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "IBM Plex Mono";
+  font-weight: 600;
+  font-style: normal;
+  font-display: swap;
+  src: url("../assets/fonts/IBMPlexMono-600.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "IBM Plex Mono";
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+  src: url("../assets/fonts/IBMPlexMono-700.woff2") format("woff2");
+}
+
+:root {
+  color-scheme: light;
+  --paper-bg: #ffffff;
+  --paper-surface: #f9fafb;
+  --paper-ink: #141418;
+  --paper-body: #1f2328;
+  --paper-muted: #525866;
+  --paper-rule: #d1d5db;
+  --paper-rule-strong: #141418;
+  --paper-accent: #16653e;
+  --paper-accent-bg: #eef7f2;
+  --paper-serif: "Iowan Old Style", "Palatino Linotype", "Book Antiqua", Georgia, serif;
+  --paper-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+  --paper-mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, monospace;
+}
+
+@layer base {
+  html {
+    background-color: var(--paper-bg);
+    color: var(--paper-ink);
+    font-family: var(--paper-serif);
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+    scroll-behavior: smooth;
+  }
+
+  body {
+    margin: 0;
+    background-color: var(--paper-bg);
+    color: var(--paper-body);
+    line-height: 1.72;
+    overflow-x: hidden;
+  }
+
+  code,
+  pre,
+  .font-mono {
+    font-family: var(--paper-mono);
+  }
+
+  .font-sans {
+    font-family: var(--paper-sans);
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.paper-col {
+  max-width: 740px;
+  margin-inline: auto;
+}
+
+.paper-wide {
+  max-width: 1020px;
+  margin-inline: auto;
+}
+
+.paper-body p {
+  font-size: 1.0625rem;
+  line-height: 1.74;
+  color: var(--paper-body);
+}
+
+.paper-body h2 {
+  font-family: var(--paper-serif);
+  font-size: 1.48rem;
+  font-weight: 700;
+  color: var(--paper-ink);
+  margin-top: 2.75rem;
+  margin-bottom: 0.75rem;
+  letter-spacing: -0.01em;
+}
+
+.paper-body h3 {
+  font-family: var(--paper-serif);
+  font-size: 1.16rem;
+  font-weight: 700;
+  color: var(--paper-ink);
+  margin-top: 1.75rem;
+  margin-bottom: 0.5rem;
+}
+
+.paper-body a {
+  color: #165b38;
+  text-decoration: underline;
+  text-decoration-color: #b7d7c6;
+  text-underline-offset: 3px;
+}
+
+.paper-body a:hover {
+  text-decoration-color: #165b38;
+}
+
+/* Pure CSS LaTeX booktabs style table */
+.booktabs {
+  width: 100%;
+  border-collapse: collapse;
+  font-family: var(--paper-sans);
+  font-size: 13px;
+  line-height: 1.45;
+  border-top: 1.5px solid var(--paper-rule-strong);
+  border-bottom: 1.5px solid var(--paper-rule-strong);
+}
+
+.booktabs thead th {
+  border-bottom: 1px solid #6b7280;
+  padding: 0.55rem 0.65rem;
+  font-weight: 600;
+  color: var(--paper-ink);
+  vertical-align: bottom;
+}
+
+.booktabs tbody td {
+  padding: 0.5rem 0.65rem;
+  border-bottom: 1px solid #eceef2;
+  color: var(--paper-body);
+  vertical-align: top;
+}
+
+.booktabs tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.booktabs tbody tr.booktabs-sep td {
+  border-top: 1px solid #9ca3af;
+}
+
+/* Display equation row */
+.paper-equation {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.9rem 1rem;
+  margin-block: 1.15rem;
+  border-block: 1px solid #eceef2;
+  background-color: #fafbfc;
+  font-family: var(--paper-mono);
+  font-size: 13px;
+  overflow-x: auto;
+}
+
+.paper-equation-expr {
+  flex: 1;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.paper-equation-num {
+  color: var(--paper-muted);
+  font-family: var(--paper-serif);
+  font-size: 14px;
+  flex-shrink: 0;
+}
+
+@media print {
+  .no-print {
+    display: none !important;
+  }
+  body {
+    font-size: 11pt;
+  }
+  .paper-wide,
+  .paper-col {
+    max-width: 100%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+}
