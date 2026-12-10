@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ArrowUpRight, Check, Copy } from "lucide-react";
+import { Check, Copy } from "lucide-react";
 
 const PIPELINE_STEPS = [
   {
@@ -67,14 +67,9 @@ const PLATFORMS = [
   },
   {
     name: "Hugging Face",
-    role: "Weights and datasets",
+    role: "Weights, datasets, and Static Space",
     detail:
-      "Hosts base checkpoints, the 7,283-row training set, LoRA adapters, offline RL rollout datasets, and 4-bit MLX weights.",
-  },
-  {
-    name: "Lovable",
-    role: "Interactive publishing target",
-    detail: "Web host target for this interactive writeup.",
+      "Hosts base checkpoints, the 7,283-row training set, LoRA adapters, offline RL rollout datasets, 4-bit MLX weights, and this interactive Static Space.",
   },
 ];
 
@@ -261,7 +256,7 @@ export function MethodAndPlatforms() {
       <section id="platforms" className="mt-14 scroll-mt-20">
         <div className="prose-col">
           <h2 className="font-display text-[1.5rem] sm:text-[1.85rem] font-bold tracking-[-0.01em] text-[#221D38]">
-            Infrastructure used
+            Platforms used
           </h2>
           <div className="banana-prose mt-4">
             <p>
@@ -284,6 +279,43 @@ export function MethodAndPlatforms() {
               <p className="text-[13px] leading-relaxed text-[#2E2944] sm:col-span-6">{p.detail}</p>
             </div>
           ))}
+        </div>
+
+        <div className="mx-auto mt-6 max-w-[960px] border-b border-[#DED4C2] pb-5">
+          <h3 className="font-display text-sm font-bold text-[#221D38]">Third-party materials</h3>
+          <ul className="mt-2.5 space-y-1.5 text-xs leading-relaxed text-[#2E2944]">
+            <li>
+              <strong className="font-semibold text-[#221D38]">Framework:</strong> Halo 1.3.0 (
+              <a
+                href="https://github.com/whitecircle/halo"
+                target="_blank"
+                rel="noreferrer"
+                className="underline decoration-[#CFC2AC] underline-offset-4 hover:text-[#221D38]"
+              >
+                github.com/whitecircle/halo
+              </a>
+              )
+            </li>
+            <li>
+              <strong className="font-semibold text-[#221D38]">Base weights:</strong>{" "}
+              <code className="rounded bg-[#EEE5D5] px-1 py-0.5 text-[0.9em]">Qwen/Qwen3.5-4B</code>,{" "}
+              <code className="rounded bg-[#EEE5D5] px-1 py-0.5 text-[0.9em]">
+                mistralai/Ministral-3-14B-Instruct-2512-BF16
+              </code>
+              ,{" "}
+              <code className="rounded bg-[#EEE5D5] px-1 py-0.5 text-[0.9em]">
+                google/gemma-4-26B-A4B-it
+              </code>
+              ,{" "}
+              <code className="rounded bg-[#EEE5D5] px-1 py-0.5 text-[0.9em]">
+                nvidia/NVIDIA-Nemotron-3.5-Lightning-30B-A3B-BF16
+              </code>
+            </li>
+            <li>
+              <strong className="font-semibold text-[#221D38]">External benchmarks:</strong> BFCL
+              v3, IFEval, InjecAgent, MMLU, MMLU-Pro
+            </li>
+          </ul>
         </div>
       </section>
 
@@ -427,14 +459,7 @@ export function MethodAndPlatforms() {
           </div>
 
           <div className="flex flex-wrap items-center gap-3 tabular-nums">
-            <span>Trained with Halo 1.3.0 · @bberenberg</span>
-            <a
-              href="../"
-              className="inline-flex items-center gap-1 font-semibold text-[#221D38] underline decoration-[#CFC2AC] underline-offset-4 hover:decoration-[#221D38]"
-            >
-              <span>Live Ops</span>
-              <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
-            </a>
+            <span>Team lead: @bberenberg · Trained with Halo 1.3.0</span>
           </div>
         </footer>
       </section>

@@ -4,7 +4,7 @@
 
 - Track: `ft-mistral`
 - Model: `mistralai/Ministral-3-14B-Instruct-2512-BF16` (`1x RTX 6000 PRO` SFT + `2x RTX 6000 PRO` GRPO, `504` min combined)
-- Best-use tracks: `modal`, `baseten`, `nebius`, `white-circle`, `firecrawl`, `lovable`
+- Best-use tracks: `modal`, `baseten`, `nebius`, `white-circle`, `firecrawl`
 - Team lead: `@bberenberg`
 - Branch of the public fork that holds the final code: `ft-mistral`
 

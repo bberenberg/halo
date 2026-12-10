@@ -4,7 +4,7 @@
 
 - Track: `ft-nemotron`
 - Model: `nvidia/NVIDIA-Nemotron-3.5-Lightning-30B-A3B-BF16` (`2x RTX 6000 PRO`, `722` min combined SFT + GRPO)
-- Best-use tracks: `modal`, `baseten`, `nebius`, `white-circle`, `firecrawl`, `lovable`
+- Best-use tracks: `modal`, `baseten`, `nebius`, `white-circle`, `firecrawl`
 - Team lead: `@bberenberg`
 - Branch of the public fork that holds the final code: `ft-nemotron`
 

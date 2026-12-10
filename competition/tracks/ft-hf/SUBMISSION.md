@@ -4,7 +4,7 @@
 
 - Track: `ft-hf`
 - Model: `Qwen/Qwen3.5-4B` (`4x L40S` on SageMaker `ml.g6e.12xlarge`, `206` min combined SFT + GRPO)
-- Best-use tracks: `modal`, `baseten`, `nebius`, `white-circle`, `firecrawl`, `lovable`
+- Best-use tracks: `modal`, `baseten`, `nebius`, `white-circle`, `firecrawl`
 - Team lead: `@bberenberg`
 - Branch of the public fork that holds the final code: `ft-hf`
 

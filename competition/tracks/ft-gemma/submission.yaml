@@ -1,7 +1,7 @@
 schema: 1
 
 track: "ft-gemma"
-partner_tracks: [modal, baseten, nebius, white-circle, firecrawl, lovable]
+partner_tracks: [modal, baseten, nebius, white-circle, firecrawl]
 title: "Private personal-assistant SFT v7 + DAPO GRPO v10 on Gemma-4-26B-A4B (88.46 Aggregate, 88.5% BFCL, 0% ASR)"
 description: >-
   Three-stage Halo 1.3.0 post-training of the sparse MoE model google/gemma-4-26B-A4B-it across Calendar, Mail, Contacts, Notes, Tasks, mail replies, and prompt-injection defense. We added attention and shared-MLP LoRA adapters across all decoder layers while freezing sparse MoE routers (moe_balancing: none, expert_parallel_size: 1, fsdp_reshard_after_forward: true) and fixed Gemma-4 non-thinking prefix alignment in competition/templates/gemma4-nonthinking.jinja (#433). Stage 1 SFT v7 (competition/configs/gemma4-26b-a4b-pa-sft-v7-lora.yaml) trained for two epochs on 6,930 train and 353 val decontaminated 12-teacher and Firecrawl-grounded examples in bberenberg/personal-assistant-sft-v6, raising held-out solve rate from 54.86% to 90.42% (651/720). Stage 2 offline GRPO v7 (competition/configs/gemma4-26b-a4b-pa-offline-grpo-v7-lora.yaml) scored 2,448 completions from 6,760 base and 4,000 branched rollouts using deterministic assertions and 4,536 live White Circle checks, lifting PA-720 to 93.06% (670/720) with 0.0% ASR. Stage 3 targeted GRPO v10 (competition/configs/gemma4-26b-a4b-pa-offline-grpo-v10-lora.yaml, kl_beta=0.05, lr=8.0e-6 on 2,752 completions graded with 5,120 White Circle checks) recovered completely from v9's 11.0% ASR regression back to 0.0% ASR and 100.0% utility. The final model leads our Aggregate score at 88.46 (88.36 over all 160 OOD cases), reaches 92.92% PA-720, leads BFCL-200 at 88.5%, holds 86.67% IFEval prompt accuracy, gains 8.21 points on MMLU-Pro (66.07%), clears WC-80 at 100.0%, and wins 26-4-10 against mistral-large-4 under our three-frontier blind jury.
@@ -76,7 +76,7 @@ finetune:
 
 partner:
   used: >-
-    White Circle (nine safety and grounding policies grading 4,536 rollout trajectories in v7 and 5,120 in v10, plus 80-episode live audits); Baseten (DeepSeek-V4.1-Flash, DeepSeek-V4-Pro-0813, GLM-5.4, and Kimi-K3.1-Pro SFT teachers, plus Cloudflare AI Gateway routing for the three-frontier blind jury); Nebius Token Factory (muse-spark-open and Qwen3.8-27B teachers plus Firecrawl Q&A); Firecrawl (RFC 3339, RFC 5545, RFC 8058, and IANA documentation grounded into 296 SFT rows); Modal (early rollouts, evaluations, and 4-bit MLX quantization); Lovable (interactive results showcase).
+    White Circle (nine safety and grounding policies grading 4,536 rollout trajectories in v7 and 5,120 in v10, plus 80-episode live audits); Baseten (DeepSeek-V4.1-Flash, DeepSeek-V4-Pro-0813, GLM-5.4, and Kimi-K3.1-Pro SFT teachers, plus Cloudflare AI Gateway routing for the three-frontier blind jury); Nebius Token Factory (muse-spark-open and Qwen3.8-27B teachers plus Firecrawl Q&A); Firecrawl (RFC 3339, RFC 5545, RFC 8058, and IANA documentation grounded into 296 SFT rows); Modal (early rollouts, evaluations, and 4-bit MLX quantization).
   url: ""
   video: ""
 

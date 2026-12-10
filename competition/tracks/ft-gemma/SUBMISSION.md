@@ -4,7 +4,7 @@
 
 - Track: `ft-gemma`
 - Model: `google/gemma-4-26B-A4B-it` (`2x RTX 6000 PRO`, `584` min combined across SFT v7, GRPO v7, and GRPO v10)
-- Best-use tracks: `modal`, `baseten`, `nebius`, `white-circle`, `firecrawl`, `lovable`
+- Best-use tracks: `modal`, `baseten`, `nebius`, `white-circle`, `firecrawl`
 - Team lead: `@bberenberg`
 - Branch of the public fork that holds the final code: `ft-gemma`
 

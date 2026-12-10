@@ -77,16 +77,16 @@ export function HeroChampions({
         </h1>
 
         <p className="mt-4 text-[13px] text-[#625A78]">
-          By{" "}
+          Team lead:{" "}
           <a
             href="https://github.com/bberenberg"
             target="_blank"
             rel="noreferrer"
             className="underline decoration-[#CFC2AC] underline-offset-4 hover:text-[#221D38]"
           >
-            Boris Berenberg
+            @bberenberg
           </a>{" "}
-          · Local AI for{" "}
+          (Boris Berenberg) · Local AI for{" "}
           <a
             href="https://bananatheapp.com/"
             target="_blank"

@@ -1,7 +1,7 @@
 schema: 1
 
 track: "ft-nemotron"
-partner_tracks: [modal, baseten, nebius, white-circle, firecrawl, lovable]
+partner_tracks: [modal, baseten, nebius, white-circle, firecrawl]
 title: "Private hybrid-MoE SFT v7 + GRPO v8 on Nemotron-3.5-Lightning-30B-A3B (93.75% PA-720, 86.0% BFCL, 0% ASR)"
 description: >-
   Two-stage Halo 1.3.0 post-training of nvidia/NVIDIA-Nemotron-3.5-Lightning-30B-A3B-BF16 on 2x RTX 6000 PRO Blackwell GPUs. Because Nemotron blends Mamba, attention, and MoE blocks, we applied pure 2D LoRA to attention (q/k/v/o_proj) and Mamba mixer (in_proj/out_proj) projections (lora_r=128/64, expert_parallel_size=1), mapped backbone.* adapter keys in lora_merge.py, and pinned float32 Mamba SSM caches during inference. Stage 1 SFT v7 (competition/configs/nemotron-3.5-lightning-pa-sft-v7-lora.yaml, moe_balancing: bias_update) trained for two epochs on 6,930 train and 353 val decontaminated 12-teacher and Firecrawl rows in bberenberg/personal-assistant-sft-v6, raising held-out solve rate from 42.78% (308/720) to 91.53% (659/720). Stage 2 targeted offline GRPO v8 (competition/configs/nemotron-3.5-lightning-pa-offline-grpo-v8-lora.yaml, kl_beta=0.05, lr=1.0e-5) trained on 3,152 mixed-reward completions from 8,920 base and 4,000 branched rollouts graded by deterministic checks and 5,680 live White Circle checks. The resulting model solves 93.75% on PA-720 (675/720; 99.44% mail-composer), scores 85.62% strict and 90.00% tolerant on paraphrased OOD episodes, boosts BFCL-200 by 19.5 points to 86.00% (93.33% irrelevance), holds 0.0% InjecAgent ASR with 99.0% attack utility and 100.0% WC-80, reaches 86.18 Aggregate, and wins 26-4-10 (65.0% win) against mistral-large-4 under our three-frontier jury.
@@ -74,7 +74,7 @@ finetune:
 
 partner:
   used: >-
-    White Circle (nine safety and grounding policies grading 5,680 rollout trajectories for GRPO rewards and 80-episode live audits); Baseten (DeepSeek-V4.1-Flash, DeepSeek-V4-Pro-0813, GLM-5.4, and Kimi-K3.1-Pro SFT teachers plus Cloudflare AI Gateway routing for the three-frontier jury); Nebius Token Factory (muse-spark-open and Qwen3.8-27B teachers plus Firecrawl Q&A); Firecrawl (RFC 3339, RFC 5545, RFC 8058, and IANA timezone documentation into 296 SFT rows); Modal (earlier Wave 1/2 evaluations and rollout runs); Lovable (interactive results showcase).
+    White Circle (nine safety and grounding policies grading 5,680 rollout trajectories for GRPO rewards and 80-episode live audits); Baseten (DeepSeek-V4.1-Flash, DeepSeek-V4-Pro-0813, GLM-5.4, and Kimi-K3.1-Pro SFT teachers plus Cloudflare AI Gateway routing for the three-frontier jury); Nebius Token Factory (muse-spark-open and Qwen3.8-27B teachers plus Firecrawl Q&A); Firecrawl (RFC 3339, RFC 5545, RFC 8058, and IANA timezone documentation into 296 SFT rows); Modal (earlier Wave 1/2 evaluations and rollout runs).
   url: ""
   video: ""
 

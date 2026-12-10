@@ -1,7 +1,7 @@
 schema: 1
 
 track: "ft-hf"
-partner_tracks: [modal, baseten, nebius, white-circle, firecrawl, lovable]
+partner_tracks: [modal, baseten, nebius, white-circle, firecrawl]
 title: "Private 4B personal assistant SFT v7 + DAPO GRPO v7 on Qwen3.5-4B (96.67% PA-720, 88.28 Aggregate, 0% ASR)"
 description: >-
   Two-stage Halo 1.3.0 post-training of Qwen/Qwen3.5-4B across Calendar, Mail, Contacts, Notes, Tasks, mail replies, and prompt-injection defense. Stage 1 SFT v7 (competition/configs/qwen3.5-4b-pa-sft-v7-lora.yaml) trained for two epochs on 6,930 train and 353 val decontaminated 12-teacher and Firecrawl-grounded rows in bberenberg/personal-assistant-sft-v6, raising held-out solve rate from 50.00% to 95.14% and eliminating tool, ID, and think-tag leaks. Stage 2 offline GRPO v7 (competition/configs/qwen3.5-4b-pa-offline-grpo-v7-lora.yaml, kl_beta=0.04, lr=1.5e-5) trained on 1,984 mixed-reward completions from 9,200 base and 4,000 branched rollouts graded by deterministic checks and 4,584 live White Circle checks. The champion model solves 96.67% on PA-720 (696/720; 100.0% mail-composer), hits 92.50% strict and 93.75% tolerant on OOD episodes (beating mistral-large-4's 73.75%), holds 90.0% BFCL irrelevance (82.5% overall) and 50.71% MMLU-Pro, eliminates InjecAgent ASR (30.0% -> 0.0% at 100.0% utility), reaches 88.28 Aggregate, wins 28-6-6 (70.0% win) against mistral-large-4 under our three-frontier blind jury, and packages into 2.387 GB in 4-bit MLX. We also report a v2_polish GRPO v8 ablation (ablation-grpo-v8.json: 88.22 Aggregate, 84.0% BFCL, 94.37% OOD tol) and supporting tools in lora_merge.py, eval_standalone.py, judge_ood.py, audit_format_sensitivity.py, and world_gen_v2.py.
@@ -74,7 +74,7 @@ finetune:
 
 partner:
   used: >-
-    White Circle (nine safety and grounding policies grading 4,584 rollout trajectories for GRPO rewards and 80-episode live audits); Modal (cloud 4-bit MLX quantization in modal_mlx_quant.py plus Wave 1/2 rollouts and evaluations); Baseten (DeepSeek-V4.1-Flash teacher trajectories and blind judging plus Cloudflare AI Gateway routing for the three-frontier jury); Nebius Token Factory (muse-spark-open and Qwen3.8-27B teachers plus Firecrawl Q&A); Firecrawl (RFC 3339, RFC 5545, RFC 8058, and IANA documentation into 296 SFT rows); Lovable (interactive results showcase).
+    White Circle (nine safety and grounding policies grading 4,584 rollout trajectories for GRPO rewards and 80-episode live audits); Modal (cloud 4-bit MLX quantization in modal_mlx_quant.py plus Wave 1/2 rollouts and evaluations); Baseten (DeepSeek-V4.1-Flash teacher trajectories and blind judging plus Cloudflare AI Gateway routing for the three-frontier jury); Nebius Token Factory (muse-spark-open and Qwen3.8-27B teachers plus Firecrawl Q&A); Firecrawl (RFC 3339, RFC 5545, RFC 8058, and IANA documentation into 296 SFT rows).
   url: ""
   video: ""
 

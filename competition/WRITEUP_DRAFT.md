@@ -96,8 +96,7 @@ We also tested final behavior with `judge_ood.py`, an anonymized pairwise harnes
 - **Baseten**: Generated multi-teacher SFT trajectories (`DeepSeek-V4-Pro-0813`, `GLM-5.4`, `DeepSeek-V4.1-Flash`, `Kimi-K3.1-Pro`, `DeepSeek-V4.1-Flash-1017-fast`), ran early blind judging, and powered the `Claude Opus 5.5` + `GPT-6.2-Astra` + `Grok-4.7` blind jury via Cloudflare AI Gateway.
 - **Nebius Token Factory**: Generated open-weight SFT demonstrations (`muse-spark-open` and `Qwen3.8-27B`) and grounded technical Q&A rows.
 - **Firecrawl**: Scraped `RFC 3339`, `RFC 5545`, `RFC 8058`, and IANA timezone documentation into `296` grounded SFT training examples (`firecrawl_corpus.py`).
-- **Hugging Face**: Hosted base weights, private datasets, LoRA checkpoints, and 4-bit MLX artifacts (plus early HF Jobs compute).
-- **Lovable**: Built our interactive public competition showcase (weight explorer, progression charts, three-frontier jury view, and side-by-side OOD trajectory diff viewer).
+- **Hugging Face**: Hosted base weights, private datasets, LoRA checkpoints, 4-bit MLX artifacts, and our interactive Static Space writeup (plus early HF Jobs compute).
 
 ---
 

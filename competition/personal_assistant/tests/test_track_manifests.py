@@ -98,10 +98,10 @@ class TrackManifestValidationTests(unittest.TestCase):
             "nebius": "nebius",
             "white-circle": "white circle",
             "firecrawl": "firecrawl",
-            "lovable": "lovable",
         }
         for track_dir in TRACK_DIRS:
             doc = yaml.safe_load((track_dir / "submission.yaml").read_text(encoding="utf-8"))
+            self.assertNotIn("lovable", doc["partner_tracks"])
             for partner_id in doc["partner_tracks"]:
                 needle = required_mentions.get(partner_id, partner_id)
                 self.assertIn(

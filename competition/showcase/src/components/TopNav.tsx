@@ -62,12 +62,10 @@ export function TopNav() {
           </a>
 
           <a
-            href="../"
+            href="#reproduce"
             className="banana-btn hidden sm:inline-flex px-3 py-1 text-xs whitespace-nowrap"
-            title="Open the live evaluation and ops monitor"
           >
-            <span>Live Ops</span>
-            <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Get the models</span>
           </a>
 
           <button
@@ -106,13 +104,6 @@ export function TopNav() {
             >
               <span>bananatheapp.com</span>
               <ArrowUpRight className="h-4 w-4 text-[#625A78]" aria-hidden="true" />
-            </a>
-            <a
-              href="../"
-              className="banana-btn mt-1 flex min-h-[44px] justify-between px-3 py-2 text-sm"
-            >
-              <span>Live Ops Monitor</span>
-              <ArrowUpRight className="h-4 w-4 text-[#221D38]" aria-hidden="true" />
             </a>
           </div>
         </nav>
