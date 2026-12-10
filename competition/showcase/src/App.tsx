@@ -3,6 +3,7 @@ import type { AggregateWeights, EvalRun, ShowcaseData } from "./types/showcase";
 import { DEFAULT_WEIGHTS } from "./lib/aggregate";
 import { TopNav } from "./components/TopNav";
 import { HeroChampions } from "./components/HeroChampions";
+import { BananaStorySection } from "./components/BananaStorySection";
 import { FailureVsFixScene } from "./components/FailureVsFixScene";
 import { LeaderboardExplorer } from "./components/LeaderboardExplorer";
 import { ProgressionCharts } from "./components/ProgressionCharts";
@@ -33,7 +34,7 @@ export function App() {
       })
       .catch((err: unknown) => {
         if (!cancelled) {
-          setError(err instanceof Error ? err.message : "Failed to load showcase dataset");
+          setError(err instanceof Error ? err.message : "Failed to load benchmark dataset");
         }
       });
     return () => {
@@ -54,7 +55,7 @@ export function App() {
     return (
       <div className="mx-auto max-w-2xl px-4 py-16">
         <div className="rounded-xl border border-[#FECACA] bg-[#FEF2F2] p-6 text-sm text-[#7F1D1D]">
-          <h1 className="text-base font-semibold">Unable to load benchmark data</h1>
+          <h1 className="font-display text-base font-semibold">Unable to load benchmark data</h1>
           <p className="mt-2">{error}. Verify showcase_data.json is served beside index.html.</p>
         </div>
       </div>
@@ -63,25 +64,23 @@ export function App() {
 
   if (!data) {
     return (
-      <div className="min-h-screen bg-[#F8F7F4]">
-        <div className="h-14 border-b border-[#E2DFD7]" />
-        <main className="mx-auto max-w-[1320px] px-4 py-10 sm:px-6 lg:px-8">
-          <div className="h-9 w-3/4 max-w-xl animate-pulse rounded-lg bg-[#E8E5DD]" />
-          <div className="mt-4 h-5 w-2/3 max-w-lg animate-pulse rounded bg-[#E8E5DD]" />
-          <div className="mt-8 grid grid-cols-1 gap-4 md:grid-cols-4">
-            {[0, 1, 2, 3].map((n) => (
-              <div key={n} className="h-56 animate-pulse rounded-xl border border-[#E2DFD7] bg-white" />
-            ))}
+      <div className="min-h-screen bg-[#FBF6EA]">
+        <div className="h-16 border-b-2 border-[#E6DCCB]" />
+        <main className="mx-auto max-w-[1180px] px-4 py-12 sm:px-6 lg:px-8">
+          <div className="prose-col">
+            <div className="h-10 w-5/6 animate-pulse rounded-lg bg-[#EEE5D5]" />
+            <div className="mt-4 h-5 w-2/3 animate-pulse rounded bg-[#EEE5D5]" />
           </div>
+          <div className="mt-10 h-80 animate-pulse rounded-xl border-2 border-[#E6DCCB] bg-white" />
         </main>
       </div>
     );
   }
 
   const championList: EvalRun[] = [
-    data.champions["ft-gemma"],
-    data.champions["ft-mistral"],
     data.champions["ft-hf"],
+    data.champions["ft-mistral"],
+    data.champions["ft-gemma"],
     data.champions["ft-nemotron"],
   ].filter((x): x is EvalRun => Boolean(x));
 
@@ -105,54 +104,62 @@ export function App() {
   };
 
   return (
-    <div className="min-h-screen bg-[#F8F7F4] text-[#141517]">
+    <div id="top" className="min-h-screen bg-[#FBF6EA] text-[#221D38]">
       <TopNav />
 
-      <main className="mx-auto max-w-[1320px] px-4 sm:px-6 lg:px-8">
-        <HeroChampions
-          champions={championList}
-          runs={data.runs}
-          referenceApi={data.reference_api}
-          weights={weights}
-          asrPenaltyMult={data.aggregate_spec.asr_penalty_mult}
-          onSelectTrackForTable={handleSelectTrackForTable}
-          onOpenWeightExplorer={handleOpenWeights}
-        />
+      <main className="mx-auto max-w-[1180px] px-4 sm:px-6 lg:px-8">
+        <article>
+          <HeroChampions
+            champions={championList}
+            runs={data.runs}
+            referenceApi={data.reference_api}
+            weights={weights}
+            asrPenaltyMult={data.aggregate_spec.asr_penalty_mult}
+            onSelectTrackForTable={handleSelectTrackForTable}
+            onOpenWeightExplorer={handleOpenWeights}
+          />
 
-        <FailureVsFixScene
-          episode={conflictEpisode}
-          onInspectAllEpisodes={handleInspectEpisode}
-        />
+          <BananaStorySection
+            runs={data.runs}
+            champions={data.champions}
+            onSelectTrackForTable={handleSelectTrackForTable}
+          />
 
-        <LeaderboardExplorer
-          runs={data.runs}
-          tracks={data.tracks}
-          referenceApi={data.reference_api}
-          weights={weights}
-          asrPenaltyMult={data.aggregate_spec.asr_penalty_mult}
-          trackFilter={trackFilter}
-          weightsOpen={weightsOpen}
-          onChangeTrackFilter={setTrackFilter}
-          onChangeWeights={setWeights}
-          onToggleWeightsOpen={() => setWeightsOpen((v) => !v)}
-        />
+          <FailureVsFixScene
+            episode={conflictEpisode}
+            onInspectAllEpisodes={handleInspectEpisode}
+          />
 
-        <ProgressionCharts
-          progressions={data.progressions}
-          referenceApi={data.reference_api}
-          weights={weights}
-          asrPenaltyMult={data.aggregate_spec.asr_penalty_mult}
-        />
+          <LeaderboardExplorer
+            runs={data.runs}
+            tracks={data.tracks}
+            referenceApi={data.reference_api}
+            weights={weights}
+            asrPenaltyMult={data.aggregate_spec.asr_penalty_mult}
+            trackFilter={trackFilter}
+            weightsOpen={weightsOpen}
+            onChangeTrackFilter={setTrackFilter}
+            onChangeWeights={setWeights}
+            onToggleWeightsOpen={() => setWeightsOpen((v) => !v)}
+          />
 
-        <BlindJuryArena judges={data.judges} />
+          <ProgressionCharts
+            progressions={data.progressions}
+            referenceApi={data.reference_api}
+            weights={weights}
+            asrPenaltyMult={data.aggregate_spec.asr_penalty_mult}
+          />
 
-        <TrajectoryDiffViewer
-          episodes={data.curated_ood_diffs}
-          selectedEpisodeId={selectedEpisodeId}
-          onSelectEpisodeId={setSelectedEpisodeId}
-        />
+          <BlindJuryArena judges={data.judges} />
 
-        <MethodAndPlatforms />
+          <TrajectoryDiffViewer
+            episodes={data.curated_ood_diffs}
+            selectedEpisodeId={selectedEpisodeId}
+            onSelectEpisodeId={setSelectedEpisodeId}
+          />
+
+          <MethodAndPlatforms />
+        </article>
       </main>
     </div>
   );

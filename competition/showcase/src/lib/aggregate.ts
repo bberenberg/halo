@@ -194,11 +194,11 @@ export const METRIC_GLOSSARY: Array<{
 ];
 
 export const TRACK_COLORS: Record<string, string> = {
-  "ft-gemma": "#0F766E",
-  "ft-mistral": "#B45309",
-  "ft-hf": "#1D4ED8",
-  "ft-nemotron": "#4D7C0F",
-  ref: "#64748B",
+  "ft-gemma": "#16805B",
+  "ft-mistral": "#C26A00",
+  "ft-hf": "#2460CC",
+  "ft-nemotron": "#684FE6",
+  ref: "#625A78",
 };
 
 export const TRACK_NAMES: Record<string, string> = {
@@ -209,10 +209,10 @@ export const TRACK_NAMES: Record<string, string> = {
 };
 
 export const TRACK_SUBTITLES: Record<string, string> = {
-  "ft-gemma": "26B Sparse MoE · 4B active",
-  "ft-mistral": "14B Dense",
-  "ft-hf": "4B Edge · 2.4 GB MLX",
-  "ft-nemotron": "30B Hybrid · 3B active",
+  "ft-gemma": "32 GB+ Mac · 26B MoE (4B active)",
+  "ft-mistral": "16–24 GB Mac · 14B Dense (7.6 GB MLX)",
+  "ft-hf": "8–16 GB Mac · 4B Compact (2.4 GB MLX)",
+  "ft-nemotron": "32 GB+ Mac · 30B Hybrid (3B active)",
 };
 
 export const CHAMPION_RUN_IDS = new Set([

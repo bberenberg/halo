@@ -3,6 +3,7 @@ import showcaseJson from "../../public/showcase_data.json";
 import type { ShowcaseData } from "../types/showcase";
 import {
   DEFAULT_WEIGHTS,
+  TRACK_SUBTITLES,
   WEIGHT_PRESETS,
   computeAggregate,
   formatFailureReason,
@@ -73,17 +74,24 @@ describe("human formatting and column heatmap helpers", () => {
     );
   });
 
-  it("computes light-mode heatmap bands and best-in-column markers", () => {
+  it("computes Banana-themed heatmap bands and hardware tier subtitles", () => {
     const stats = computeColumnStats([41.25, 50.0, 80.28, 96.67, 98.06]);
     const best = getHeatCellStyle(98.06, "pa_solve", stats);
+    const middle = getHeatCellStyle(80.28, "pa_solve", stats);
     const worst = getHeatCellStyle(41.25, "pa_solve", stats);
     expect(best.isBest).toBe(true);
     expect(best.bg).toBe("#DCFCE7");
+    expect(middle.bg).toBe("#FBF6EA");
     expect(worst.isWorst).toBe(true);
     expect(worst.bg).toBe("#FEE2E2");
 
     const blockedStats = computeColumnStats([70.0, 100.0, 100.0]);
     expect(getHeatCellStyle(100.0, "attacks_blocked", blockedStats).bg).toBe("#DCFCE7");
     expect(getHeatCellStyle(70.0, "attacks_blocked", blockedStats).bg).toBe("#FEE2E2");
+
+    expect(TRACK_SUBTITLES["ft-hf"]).toContain("8–16 GB Mac");
+    expect(TRACK_SUBTITLES["ft-mistral"]).toContain("16–24 GB Mac");
+    expect(TRACK_SUBTITLES["ft-gemma"]).toContain("32 GB+ Mac");
+    expect(TRACK_SUBTITLES["ft-nemotron"]).toContain("32 GB+ Mac");
   });
 });

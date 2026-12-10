@@ -75,9 +75,9 @@ export function getHeatCellStyle(
   if (val === null || val === undefined || Number.isNaN(val) || stats.count === 0) {
     return {
       bg: "transparent",
-      color: "#646973",
-      deltaColor: "#646973",
-      borderColor: "#E2DFD7",
+      color: "#625A78",
+      deltaColor: "#625A78",
+      borderColor: "#E6DCCB",
       t: null,
       isBest: false,
       isWorst: false,
@@ -140,10 +140,10 @@ export function getHeatCellStyle(
   }
   if (t >= 0.4) {
     return {
-      bg: "#F8F7F4",
-      color: "#141517",
-      deltaColor: "#43474F",
-      borderColor: "#E2DFD7",
+      bg: "#FBF6EA",
+      color: "#221D38",
+      deltaColor: "#625A78",
+      borderColor: "#E6DCCB",
       t,
       isBest,
       isWorst,
