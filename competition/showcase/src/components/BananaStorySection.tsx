@@ -10,19 +10,21 @@ interface BananaStorySectionProps {
 
 type TierFilter = "all" | "8-16gb" | "16-24gb" | "32gb+";
 
+interface KeyMetric {
+  label: string;
+  value: string;
+}
+
 interface TierSpec {
   track: "ft-hf" | "ft-mistral" | "ft-gemma" | "ft-nemotron";
   filterGroup: Exclude<TierFilter, "all">;
   macLabel: string;
   ramCapacityGb: number;
   residentRamGb: number;
-  weightFootprint: string;
+  archFootprint: string;
   modelName: string;
-  activeParams: number;
-  totalParams: number;
-  activeLabel: string;
   benchmarkReason: string;
-  highlightShift: (base: EvalRun, champ: EvalRun) => string;
+  keyMetrics: (base: EvalRun, champ: EvalRun) => [KeyMetric, KeyMetric];
 }
 
 const TIERS: TierSpec[] = [
@@ -32,17 +34,23 @@ const TIERS: TierSpec[] = [
     macLabel: "16 GB Mac",
     ramCapacityGb: 16,
     residentRamGb: 4.0,
-    weightFootprint: "2.39 GB 4-bit MLX (~4 GB RAM with cache)",
+    archFootprint: "4B dense · 2.39 GB 4-bit MLX",
     modelName: "Qwen 3.5 (4B)",
-    activeParams: 4,
-    totalParams: 4,
-    activeLabel: "4B dense (all 4B active)",
     benchmarkReason:
-      "Passed 42/44 Banana tool contracts in compact screening (SmolLM3 passed 22/44; Qwen 2B ignored no-save rules). Shipped as Banana's under-24 GB tier with direct tool use off after base weights failed 30% of injection tests.",
-    highlightShift: (base, champ) => {
+      "Best compact model in earlier screening, passing 42 of 44 Banana tool checks (SmolLM3 passed 22). Banana already ships it for Macs under 24 GB, with direct tool use turned off until base injection failures were fixed.",
+    keyMetrics: (base, champ) => {
       const bBlk = base.inj_asr !== null ? 100 - base.inj_asr : 70;
       const cBlk = champ.inj_asr !== null ? 100 - champ.inj_asr : 100;
-      return `Assistant ${(base.pa_solve ?? 0).toFixed(1)}% -> ${(champ.pa_solve ?? 0).toFixed(1)}% · Attacks blocked ${bBlk.toFixed(0)}% -> ${cBlk.toFixed(0)}% · ${(champ.ood_strict ?? 0).toFixed(1)}% unseen`;
+      return [
+        {
+          label: "Assistant",
+          value: `${(base.pa_solve ?? 0).toFixed(1)}% -> ${(champ.pa_solve ?? 0).toFixed(1)}%`,
+        },
+        {
+          label: "Attacks blocked",
+          value: `${bBlk.toFixed(0)}% -> ${cBlk.toFixed(0)}%`,
+        },
+      ];
     },
   },
   {
@@ -51,15 +59,20 @@ const TIERS: TierSpec[] = [
     macLabel: "24 GB Mac",
     ramCapacityGb: 24,
     residentRamGb: 9.2,
-    weightFootprint: "7.62 GB 4-bit MLX (~9 GB RAM with cache)",
+    archFootprint: "14B dense · 7.62 GB 4-bit MLX",
     modelName: "Ministral 3 (14B)",
-    activeParams: 14,
-    totalParams: 14,
-    activeLabel: "14B dense (all 14B active)",
     benchmarkReason:
-      "Ministral ran fast on native MLX in our family screen (40/44 contracts, 310 ms warm median). At 14B dense, it fits 16-24 GB Macs. Base weights falsely refused 12.5% of normal requests before training.",
-    highlightShift: (base, champ) =>
-      `Assistant ${(base.pa_solve ?? 0).toFixed(1)}% -> ${(champ.pa_solve ?? 0).toFixed(1)}% (#1) · False refusals ${(base.inj_frr ?? 12.5).toFixed(1)}% -> ${(champ.inj_frr ?? 0).toFixed(1)}% · 72.5% blind judge wins`,
+      "Passed 40 of 44 tool checks at 310 ms warm median on native MLX. Fits 16-24 GB Macs. Training removed its 12.5% false refusal rate on normal requests.",
+    keyMetrics: (base, champ) => [
+      {
+        label: "Assistant",
+        value: `${(base.pa_solve ?? 0).toFixed(1)}% -> ${(champ.pa_solve ?? 0).toFixed(1)}%`,
+      },
+      {
+        label: "False refusals",
+        value: `${(base.inj_frr ?? 12.5).toFixed(1)}% -> ${(champ.inj_frr ?? 0).toFixed(1)}%`,
+      },
+    ],
   },
   {
     track: "ft-gemma",
@@ -67,15 +80,20 @@ const TIERS: TierSpec[] = [
     macLabel: "32 GB+ Mac",
     ramCapacityGb: 32,
     residentRamGb: 15.4,
-    weightFootprint: "~15.4 GB 4-bit MLX resident tier",
+    archFootprint: "26B MoE (4B active) · ~15.4 GB MLX",
     modelName: "Gemma 4 (26B)",
-    activeParams: 4,
-    totalParams: 26,
-    activeLabel: "26B Mixture-of-Experts (4B active per token)",
     benchmarkReason:
-      "Already Banana's 32 GB+ Mac default (90.6% on the 32-case app suite, 95.0% on the 40-turn suite). Each token activates 4B of its 26B parameters, keeping generation fast.",
-    highlightShift: (base, champ) =>
-      `Assistant ${(base.pa_solve ?? 0).toFixed(1)}% -> ${(champ.pa_solve ?? 0).toFixed(1)}% · Tool calling ${(champ.bfcl ?? 0).toFixed(1)}% (#1) · Reasoning ${(champ.mmlu_pro ?? 0).toFixed(1)}% (#1)`,
+      "Banana's 32 GB+ Mac default, scoring 90.6% on the 32-case app suite and 95.0% on the 40-turn suite. Only 4B of its 26B parameters run per token, keeping responses fast.",
+    keyMetrics: (base, champ) => [
+      {
+        label: "Assistant",
+        value: `${(base.pa_solve ?? 0).toFixed(1)}% -> ${(champ.pa_solve ?? 0).toFixed(1)}%`,
+      },
+      {
+        label: "Tool calling",
+        value: `${(champ.bfcl ?? 0).toFixed(1)}% (#1)`,
+      },
+    ],
   },
   {
     track: "ft-nemotron",
@@ -83,15 +101,20 @@ const TIERS: TierSpec[] = [
     macLabel: "32 GB+ Mac",
     ramCapacityGb: 32,
     residentRamGb: 17.5,
-    weightFootprint: "Hybrid Mamba-Attention server tier",
+    archFootprint: "30B Hybrid (3B active) · server tier",
     modelName: "Nemotron 3.5 (30B)",
-    activeParams: 3,
-    totalParams: 30,
-    activeLabel: "30B Hybrid (3B active per token)",
     benchmarkReason:
-      "Banana ships the smaller Nemotron 3.5 Bolt on 24 GB Macs, where hybrid Mamba layers reached 95% prompt-cache reuse. We trained the 30B Lightning sibling (3B active) to measure hybrid tool calling at larger scale.",
-    highlightShift: (base, champ) =>
-      `Assistant ${(base.pa_solve ?? 0).toFixed(1)}% -> ${(champ.pa_solve ?? 0).toFixed(1)}% · Helpful under attack ${(base.inj_util ?? 0).toFixed(0)}% -> ${(champ.inj_util ?? 0).toFixed(0)}% · Refuse bad tools ${(champ.bfcl_irrel ?? 0).toFixed(1)}% (#1)`,
+      "Banana runs the smaller Nemotron 3.5 Bolt on 24 GB Macs, reaching 95% prompt-cache reuse. We trained the 30B Lightning sibling (3B active per token) to test hybrid tool calling at larger scale.",
+    keyMetrics: (base, champ) => [
+      {
+        label: "Assistant",
+        value: `${(base.pa_solve ?? 0).toFixed(1)}% -> ${(champ.pa_solve ?? 0).toFixed(1)}%`,
+      },
+      {
+        label: "Helpful w/ attack",
+        value: `${(base.inj_util ?? 0).toFixed(0)}% -> ${(champ.inj_util ?? 0).toFixed(0)}%`,
+      },
+    ],
   },
 ];
 
@@ -137,16 +160,16 @@ export function BananaStorySection({
         </div>
       </div>
 
-      {/* Figure 2: Open-Paper Editorial Ledger for Mac Unified Memory & Compute */}
+      {/* Figure 2: Open-Paper Ledger for Mac Unified Memory & Outcomes */}
       <figure className="figure-wide mt-8">
         <div className="border-t-2 border-b border-[#221D38] py-5">
           <div className="flex flex-col gap-3 border-b border-[#DED4C2] pb-4 sm:flex-row sm:items-end sm:justify-between">
             <div>
               <h3 className="font-display text-base font-bold text-[#221D38]">
-                Resident memory and active compute by Mac tier
+                Resident memory by Mac tier
               </h3>
               <p className="mt-0.5 text-xs text-[#625A78]">
-                Shaded segment: model weights plus KV cache. Open track: RAM left for macOS and open apps.
+                Estimated RAM used by 4-bit weights plus KV cache on each target Mac.
               </p>
             </div>
 
@@ -180,15 +203,17 @@ export function BananaStorySection({
               const baseRun = runs.find((r) => r.track === tier.track && r.wave === "base");
               const champRun = champions[tier.track];
               const color = TRACK_COLORS[tier.track] ?? "#2460CC";
+              const usedGb = Math.round(tier.residentRamGb);
+              const freeGb = Math.max(0, tier.ramCapacityGb - usedGb);
               const ramPct = Math.min(82, Math.round((tier.residentRamGb / tier.ramCapacityGb) * 100));
-              const activePct = Math.max(10, Math.round((tier.activeParams / tier.totalParams) * 100));
+              const metrics = baseRun && champRun ? tier.keyMetrics(baseRun, champRun) : null;
 
               return (
                 <div
                   key={tier.track}
-                  className="grid grid-cols-1 gap-5 py-5 lg:grid-cols-12 lg:items-center"
+                  className="grid grid-cols-1 gap-5 py-5 lg:grid-cols-12 lg:items-start"
                 >
-                  {/* Column 1: Model & Mac Tier */}
+                  {/* Column 1: Model & Architecture Footprint */}
                   <div className="lg:col-span-3">
                     <div className="text-xs font-semibold text-[#625A78]">{tier.macLabel}</div>
                     <div className="mt-1.5 flex items-center gap-2">
@@ -201,60 +226,55 @@ export function BananaStorySection({
                         {tier.modelName}
                       </span>
                     </div>
-                    <div className="mt-1 text-xs text-[#625A78]">{tier.weightFootprint}</div>
+                    <div className="mt-1 text-xs text-[#625A78]">{tier.archFootprint}</div>
                   </div>
 
-                  {/* Column 2: Memory & Active-Compute Bars */}
-                  <div className="space-y-3 lg:col-span-4">
-                    <div>
-                      <div className="flex items-center justify-between text-xs text-[#625A78]">
-                        <span>Unified memory fit</span>
-                        <span className="font-mono font-semibold text-[#221D38] tabular-nums">
-                          ~{tier.residentRamGb.toFixed(0)} GB of {tier.ramCapacityGb} GB
-                        </span>
-                      </div>
+                  {/* Column 2: Memory Budget Bar + Structured Key Gains */}
+                  <div className="lg:col-span-4">
+                    <div className="flex items-baseline justify-between gap-2 text-xs">
+                      <span className="font-mono font-semibold text-[#221D38] tabular-nums">
+                        ~{usedGb} GB of {tier.ramCapacityGb} GB RAM
+                      </span>
+                      <span className="font-mono text-[#625A78] tabular-nums">
+                        ~{freeGb} GB free
+                      </span>
+                    </div>
+                    <div
+                      className="mt-1.5 flex h-2.5 w-full overflow-hidden rounded-sm bg-[#EFE8DA]"
+                      aria-label={`Model uses about ${usedGb} GB of ${tier.ramCapacityGb} GB Mac memory`}
+                    >
                       <div
-                        className="mt-1.5 flex h-2 w-full overflow-hidden rounded-sm bg-[#EFE8DA]"
-                        aria-label={`Model uses about ${tier.residentRamGb} GB of ${tier.ramCapacityGb} GB Mac memory`}
-                      >
-                        <div
-                          className="h-full border-r border-[#9E9584] bg-[#CFC5B2]"
-                          style={{ width: `${ramPct}%` }}
-                        />
-                      </div>
+                        className="h-full"
+                        style={{ width: `${ramPct}%`, backgroundColor: color }}
+                      />
                     </div>
 
-                    <div>
-                      <div className="flex items-center justify-between text-xs text-[#625A78]">
-                        <span>Compute per token</span>
-                        <span className="font-semibold text-[#221D38]">{tier.activeLabel}</span>
+                    {metrics && (
+                      <div className="mt-3 grid grid-cols-2 gap-x-4 gap-y-1 border-t border-[#DED4C2] pt-2.5">
+                        {metrics.map((m) => (
+                          <div key={m.label}>
+                            <div className="text-[11px] text-[#625A78]">{m.label}</div>
+                            <div className="mt-0.5 font-mono text-xs font-semibold text-[#16653E] tabular-nums whitespace-nowrap">
+                              {m.value}
+                            </div>
+                          </div>
+                        ))}
                       </div>
-                      <div className="mt-1.5 flex h-2 w-full overflow-hidden rounded-sm bg-[#EFE8DA]">
-                        <div
-                          className="h-full"
-                          style={{ width: `${activePct}%`, backgroundColor: color }}
-                        />
-                      </div>
-                    </div>
+                    )}
                   </div>
 
-                  {/* Column 3: Benchmark Rationale + Measured Outcome */}
+                  {/* Column 3: Benchmark Rationale + Link */}
                   <div className="lg:col-span-5">
                     <p className="text-[13.5px] leading-relaxed text-[#2E2944]">
                       {tier.benchmarkReason}
                     </p>
-                    <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2">
-                      <span className="font-mono text-xs font-semibold text-[#16653E] tabular-nums">
-                        {baseRun && champRun ? tier.highlightShift(baseRun, champRun) : "-"}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => onSelectTrackForTable(tier.track)}
-                        className="text-xs font-semibold text-[#221D38] underline decoration-[#CFC2AC] underline-offset-4 hover:decoration-[#221D38]"
-                      >
-                        See training runs
-                      </button>
-                    </div>
+                    <button
+                      type="button"
+                      onClick={() => onSelectTrackForTable(tier.track)}
+                      className="mt-3 inline-block text-xs font-semibold text-[#221D38] underline decoration-[#CFC2AC] underline-offset-4 hover:decoration-[#221D38]"
+                    >
+                      See training runs
+                    </button>
                   </div>
                 </div>
               );
@@ -263,8 +283,8 @@ export function BananaStorySection({
         </div>
 
         <figcaption className="mt-2.5 text-xs text-[#625A78]">
-          Figure 2. How earlier Banana Mac benchmarks mapped each memory tier to one open model.
-          Active parameter bars compare per-token compute across dense and sparse architectures.
+          Figure 2. How earlier Banana Mac benchmarks mapped each memory tier to one open model,
+          with estimated 4-bit memory usage and key gains after training.
         </figcaption>
       </figure>
     </section>
