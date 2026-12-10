@@ -239,24 +239,23 @@ export function LeaderboardExplorer({
     <section id="leaderboard" className="mt-16 scroll-mt-20 border-t-2 border-[#E6DCCB] pt-12">
       <div className="prose-col">
         <h2 className="font-display text-[1.5rem] sm:text-[1.85rem] font-bold tracking-[-0.025em] text-[#221D38]">
-          Ten benchmarks, shaded by column
+          Scores across ten benchmarks
         </h2>
 
         <div className="banana-prose mt-5 space-y-4">
           <p>
-            Teaching an assistant to pass one script is easy if you ignore what breaks elsewhere.
-            We graded every checkpoint across ten suites: 720 held-out assistant tasks, 160 unseen
-            paraphrases (strict and lenient), BFCL v3 (external API tool selection and refusing
-            impossible requests), IFEval (strict length and formatting rules), InjecAgent (100
-            prompt injections inside emails and notes), an 80-episode live White Circle safety
-            audit, and MMLU-Pro (280 ten-choice reasoning questions).
+            We ran every checkpoint through ten evaluations to check whether assistant training
+            hurt general abilities. The suite covers 720 held-out multi-app tasks, 160 unseen
+            paraphrased tasks (strict and format-tolerant), BFCL v3 (200 external API calls and 30
+            impossible requests), 150 IFEval formatting checks, 100 InjecAgent prompt injections,
+            an 80-episode White Circle policy audit, and 280 MMLU-Pro reasoning questions.
           </p>
           <p>
-            Each cell below is shaded from red to green against its column, with stars on column
-            leaders. Open <strong className="font-semibold text-[#221D38]">Weight Sliders</strong>{" "}
-            to re-rank models for everyday reliability, strict safety, or general intelligence, or
-            switch to <strong className="font-semibold text-[#221D38]">All Runs</strong> to inspect
-            all {runs.length} intermediate checkpoints.
+            Each cell is shaded relative to its column, with stars on column highs. Open{" "}
+            <strong className="font-semibold text-[#221D38]">Weight Sliders</strong> to change the
+            ranking formula, or switch to{" "}
+            <strong className="font-semibold text-[#221D38]">All Runs</strong> to inspect all{" "}
+            {runs.length} checkpoints.
           </p>
         </div>
       </div>
@@ -697,7 +696,7 @@ export function LeaderboardExplorer({
         </div>
 
         <figcaption className="mt-2.5 font-mono text-xs text-[#625A78]">
-          Figure 4 — Live column-shaded scoreboard across {runs.length} evaluated checkpoints. Click column headers to sort or rows to inspect weights.
+          Figure 4. Column-shaded scoreboard across {runs.length} evaluated runs. Click any header to sort or any row for checkpoint details.
         </figcaption>
       </figure>
     </section>

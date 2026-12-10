@@ -244,13 +244,12 @@ export function TrajectoryDiffViewer({
     <section id="trajectories" className="mt-16 scroll-mt-20 border-t-2 border-[#E6DCCB] pt-12">
       <div className="prose-col">
         <h2 className="font-display text-[1.5rem] sm:text-[1.85rem] font-bold tracking-[-0.025em] text-[#221D38]">
-          Read six unseen conversations turn by turn
+          Six full transcripts
         </h2>
         <div className="banana-prose mt-4">
           <p>
-            Averages flatten away how an assistant searches an inbox or declines an unsafe request.
-            Pick any of six unseen episodes below to inspect each model&apos;s tool sequence, tool
-            responses, and final reply side by side.
+            Pick any of six unseen tests below to compare tool calls, tool outputs, and final
+            replies side by side.
           </p>
         </div>
       </div>
@@ -301,7 +300,7 @@ export function TrajectoryDiffViewer({
         </div>
 
         <figcaption className="mt-2.5 font-mono text-xs text-[#625A78]">
-          Figure 7 — Unedited multi-turn transcripts sampled from the 160-task unseen evaluation set.
+          Figure 7. Unedited multi-turn conversations from the 160-task unseen benchmark.
         </figcaption>
       </figure>
     </section>

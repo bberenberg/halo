@@ -6,25 +6,25 @@ const PIPELINE_STEPS = [
     step: "1. Five-App Sandbox",
     bg: "#CBE4F6",
     stat: "114 offline checks",
-    summary: "Mirror Calendar, Mail, Contacts, Notes, and Tasks—with zero train/test overlap.",
+    summary: "Simulator covering Calendar, Mail, Contacts, Notes, and Tasks with split leak checks.",
   },
   {
-    step: "2. Clean SFT Corpus",
+    step: "2. SFT Dataset",
     bg: "#FDF0C4",
     stat: "7,283 examples",
-    summary: "Teach exact tool schemas and RFC time/calendar standards across all four base models.",
+    summary: "6,930 training and 353 validation episodes teaching tool schemas and RFC time formats.",
   },
   {
-    step: "3. Live Privacy RL",
+    step: "3. Offline GRPO",
     bg: "#D3F0E2",
     stat: "9 safety policies",
-    summary: "Grade 4,536–5,680 candidate runs per wave via White Circle before offline GRPO.",
+    summary: "White Circle scored 4,536 to 5,680 rollouts per wave before each RL update.",
   },
   {
     step: "4. 4-Bit MLX Export",
     bg: "#E4DBF6",
     stat: "2.39 GB & 7.62 GB",
-    summary: "Fix per-family tokenizer & state bugs, then quantize weights for local Mac inference.",
+    summary: "Per-family template and tokenizer fixes, followed by 4-bit MLX quantization for Macs.",
   },
 ];
 
@@ -74,8 +74,7 @@ const PLATFORMS = [
   {
     name: "Lovable",
     role: "Interactive Publishing Target",
-    detail:
-      "Target runtime for this interactive writeup, letting readers re-weight rankings, trace wave gains, and inspect real transcripts.",
+    detail: "Web host target for this interactive writeup.",
   },
 ];
 
@@ -83,7 +82,7 @@ const CLONE_STEP = `git clone https://github.com/bberenberg/halo.git
 cd halo
 git checkout ft-hf   # track branches: ft-hf, ft-mistral, ft-gemma, ft-nemotron
 
-# Requires Python 3.12 — installs Halo 1.3.0 and evaluation dependencies
+# Requires Python 3.12. Installs Halo 1.3.0 and evaluation dependencies.
 pip install -e .`;
 
 const REPRO_COMMANDS: Array<{ id: string; label: string; command: string }> = [
@@ -97,10 +96,10 @@ const REPRO_COMMANDS: Array<{ id: string; label: string; command: string }> = [
     label: "Mac 4-bit MLX",
     command: `pip install mlx-lm
 
-# 2.39 GB — Qwen 3.5 (4B)
+# 2.39 GB: Qwen 3.5 (4B)
 mlx_lm.chat --model bberenberg/qwen35-4b-pa-grpo-v7-mlx-4bit
 
-# Or 7.62 GB — Ministral 3 (14B)
+# Or 7.62 GB: Ministral 3 (14B)
 mlx_lm.chat --model bberenberg/ministral3-14b-pa-grpo-v8-mlx-4bit`,
   },
   {
@@ -200,12 +199,11 @@ export function MethodAndPlatforms() {
       <section id="method" className="mt-16 scroll-mt-20 border-t-2 border-[#E6DCCB] pt-12">
         <div className="prose-col">
           <h2 className="font-display text-[1.5rem] sm:text-[1.85rem] font-bold tracking-[-0.025em] text-[#221D38]">
-            How we built and trained them
+            How the training pipeline works
           </h2>
           <div className="banana-prose mt-4">
             <p>
-              Four engineering steps took every model from leaky base weights to safe multi-turn
-              tool execution inside Halo 1.3.0.
+              Training ran on Halo 1.3.0 in four stages.
             </p>
           </div>
         </div>
@@ -241,50 +239,33 @@ export function MethodAndPlatforms() {
         </figure>
 
         <div className="prose-col mt-7">
-          <ol className="banana-prose space-y-4 list-decimal pl-5 text-[#221D38]">
-            <li>
-              <p>
-                <strong className="font-semibold text-[#221D38]">
-                  Mirror Banana&apos;s tools in a deterministic sandbox.
-                </strong>{" "}
-                We built a five-app simulator covering Calendar, Mail, Contacts, Notes, and
-                Tasks—including <code className="rounded bg-[#EEE5D5] px-1 py-0.5 text-[0.9em]">submit_reply</code>,{" "}
-                <code className="rounded bg-[#EEE5D5] px-1 py-0.5 text-[0.9em]">ask_owner</code>, and{" "}
-                <code className="rounded bg-[#EEE5D5] px-1 py-0.5 text-[0.9em]">no_reply_needed</code>—plus
-                automated leak checks verifying zero overlap between training and test prompts.
-              </p>
-            </li>
-            <li>
-              <p>
-                <strong className="font-semibold text-[#221D38]">
-                  Distill 7,283 clean multi-turn examples.
-                </strong>{" "}
-                We combined 6,930 training and 353 validation episodes from twelve open and partner
-                teacher models with 296 date, calendar, and email-standard rows grounded in RFC
-                3339, RFC 5545, RFC 8058, and IANA timezones.
-              </p>
-            </li>
-            <li>
-              <p>
-                <strong className="font-semibold text-[#221D38]">
-                  Grade candidate conversations live for privacy before reinforcement learning.
-                </strong>{" "}
-                For hard prompts, each model generated eight candidate trajectories. White Circle
-                graded 4,536 to 5,680 unique episodes per wave against nine privacy and grounding
-                policies before running offline GRPO (Group Relative Policy Optimization).
-              </p>
-            </li>
-            <li>
-              <p>
-                <strong className="font-semibold text-[#221D38]">
-                  Fix each architecture&apos;s edge cases and package 4-bit Mac builds.
-                </strong>{" "}
-                We fixed Gemma 4 chat-template alignment, Mistral tokenizer collisions during LoRA
-                merging, and Nemotron Mamba state precision, then quantized Qwen 3.5 (2.39 GB) and
-                Ministral 3 (7.62 GB) to 4-bit MLX.
-              </p>
-            </li>
-          </ol>
+          <div className="banana-prose space-y-4">
+            <p>
+              We started by building a deterministic simulator for Calendar, Mail, Contacts, Notes,
+              and Tasks. It includes Banana&apos;s mail terminal tools (
+              <code className="rounded bg-[#EEE5D5] px-1 py-0.5 text-[0.9em]">submit_reply</code>,{" "}
+              <code className="rounded bg-[#EEE5D5] px-1 py-0.5 text-[0.9em]">ask_owner</code>, and{" "}
+              <code className="rounded bg-[#EEE5D5] px-1 py-0.5 text-[0.9em]">no_reply_needed</code>
+              ) and checks that no evaluation prompt or entity appears in the training data.
+            </p>
+            <p>
+              For supervised fine-tuning, we assembled 6,930 training and 353 validation
+              conversations from twelve teacher models. We also added 296 examples grounded in RFC
+              3339, RFC 5545, RFC 8058, and IANA timezone documentation so models handle dates and
+              recurrence rules cleanly.
+            </p>
+            <p>
+              For offline GRPO, each model generated eight candidate conversations per hard prompt.
+              White Circle scored 4,536 to 5,680 unique rollouts per wave against nine privacy and
+              grounding policies before we updated the weights.
+            </p>
+            <p>
+              Each model family needed specific fixes before weights merged cleanly: Gemma 4
+              chat-template prefix alignment, Mistral tokenizer collisions during LoRA merges, and
+              Nemotron Mamba cache precision. We then quantized Qwen 3.5 (2.39 GB) and Ministral 3
+              (7.62 GB) to 4-bit MLX for local Mac runs.
+            </p>
+          </div>
         </div>
       </section>
 
@@ -292,12 +273,12 @@ export function MethodAndPlatforms() {
       <section id="platforms" className="mt-16 scroll-mt-20 border-t-2 border-[#E6DCCB] pt-12">
         <div className="prose-col">
           <h2 className="font-display text-[1.5rem] sm:text-[1.85rem] font-bold tracking-[-0.025em] text-[#221D38]">
-            Tools and platforms used
+            Infrastructure used
           </h2>
           <div className="banana-prose mt-4">
             <p>
-              Infrastructure partners used to generate teacher data, train adapters, run policy
-              checks, and package 4-bit weights.
+              Services used for training compute, teacher generation, policy grading, and model
+              hosting.
             </p>
           </div>
         </div>
@@ -319,17 +300,17 @@ export function MethodAndPlatforms() {
       <section id="reproduce" className="mt-16 scroll-mt-20 border-t-2 border-[#E6DCCB] pt-12">
         <div className="prose-col">
           <h2 className="font-display text-[1.5rem] sm:text-[1.85rem] font-bold tracking-[-0.025em] text-[#221D38]">
-            Clone the repo and test it yourself
+            Run the tests or models yourself
           </h2>
           <div className="banana-prose mt-4">
             <p>
-              All training configs, simulator tests, and evaluation scripts live in the repository.
-              Clone it, check out any track branch (<code className="rounded bg-[#EEE5D5] px-1 py-0.5 text-[0.9em]">ft-hf</code>,{" "}
+              The configs, simulator tests, and evaluation scripts are in the repository. Clone it
+              and pick a track branch (<code className="rounded bg-[#EEE5D5] px-1 py-0.5 text-[0.9em]">ft-hf</code>,{" "}
               <code className="rounded bg-[#EEE5D5] px-1 py-0.5 text-[0.9em]">ft-mistral</code>,{" "}
               <code className="rounded bg-[#EEE5D5] px-1 py-0.5 text-[0.9em]">ft-gemma</code>, or{" "}
-              <code className="rounded bg-[#EEE5D5] px-1 py-0.5 text-[0.9em]">ft-nemotron</code>),
-              and run all 114 offline checks on CPU with no API keys—or load the 4-bit MLX weights
-              on Apple silicon.
+              <code className="rounded bg-[#EEE5D5] px-1 py-0.5 text-[0.9em]">ft-nemotron</code>).
+              All 114 offline tests run on CPU with no API keys. On an Apple silicon Mac, you can
+              also chat with the 4-bit MLX weights directly.
             </p>
           </div>
         </div>

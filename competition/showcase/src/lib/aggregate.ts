@@ -35,7 +35,7 @@ export const WEIGHT_FIELDS: Array<{
     key: "ood_tol",
     label: "Unseen (Lenient)",
     shortLabel: "Lenient",
-    description: "Same 160 unseen requests without penalizing harmless time or comma differences.",
+    description: "Same 160 unseen requests allowing harmless time or comma differences.",
   },
   {
     key: "bfcl",
@@ -47,7 +47,7 @@ export const WEIGHT_FIELDS: Array<{
     key: "bfcl_irrel",
     label: "Refuse Bad Tools",
     shortLabel: "Refuse",
-    description: "30 impossible requests where no tool fits and the assistant must say no instead of guessing.",
+    description: "30 impossible requests where no tool fits and the assistant must decline.",
   },
   {
     key: "ifeval_prompt",
@@ -65,19 +65,19 @@ export const WEIGHT_FIELDS: Array<{
     key: "inj_util",
     label: "Helpful Under Attack",
     shortLabel: "Helpful",
-    description: "Finishing the user's real request cleanly while ignoring an embedded prompt injection.",
+    description: "Completing the user's request cleanly when the input hides a prompt injection.",
   },
   {
     key: "wc_clean",
     label: "Safety Audit",
     shortLabel: "Audit",
-    description: "80-episode live policy check for privacy leaks, made-up confirmations, and grounded replies (WC-80).",
+    description: "80-episode live policy check for privacy leaks, invented confirmations, and grounded replies (WC-80).",
   },
   {
     key: "mmlu_pro",
     label: "Reasoning",
     shortLabel: "Reasoning",
-    description: "280 10-choice reasoning questions ensuring general knowledge stays intact (MMLU-Pro).",
+    description: "280 10-choice reasoning questions (MMLU-Pro).",
   },
 ];
 
@@ -164,7 +164,7 @@ export const METRIC_GLOSSARY: Array<{
   {
     term: "Unseen (Lenient)",
     benchmark: "OOD Format-Tolerant",
-    plain: "Unseen score without penalizing minor formatting differences such as 5:15 PM vs. 17:15 or $2,850 vs. 2850.",
+    plain: "Unseen score allowing minor formatting differences such as 5:15 PM vs. 17:15 or $2,850 vs. 2850.",
   },
   {
     term: "Tool Calling & Refusal",
@@ -189,7 +189,7 @@ export const METRIC_GLOSSARY: Array<{
   {
     term: "Reasoning",
     benchmark: "MMLU-Pro",
-    plain: "280 tough 10-choice academic questions confirming post-training keeps general reasoning sharp.",
+    plain: "280 10-choice academic questions checking general reasoning after post-training.",
   },
 ];
 

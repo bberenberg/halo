@@ -85,20 +85,21 @@ export function BlindJuryArena({ judges }: BlindJuryArenaProps) {
     <section id="jury" className="mt-16 scroll-mt-20 border-t-2 border-[#E6DCCB] pt-12">
       <div className="prose-col">
         <h2 className="font-display text-[1.5rem] sm:text-[1.85rem] font-bold tracking-[-0.025em] text-[#221D38]">
-          Three blind judges preferred every local model over Mistral Large 4
+          Blind comparisons against Mistral Large 4
         </h2>
 
         <div className="banana-prose mt-5 space-y-4">
           <p>
-            Automated checks catch bad tool arguments and leaked strings, not clarity or judgment. We
-            sampled 40 unseen tasks and handed anonymized conversation pairs in randomized order to
-            three frontier judges—Claude Opus 5.5, GPT-6.2, and Grok 4.7.
+            Rule-based graders verify tool arguments and forbidden strings. To grade tone,
+            clarity, and overall reply quality, we took 40 unseen tasks and sent anonymized pairs
+            of full conversations in random order to three models: Claude Opus 5.5, GPT-6.2, and
+            Grok 4.7.
           </p>
           <p>
-            Every one of our four trained models won a clear majority against Mistral Large 4, led by
-            Ministral 3 at 72.5% wins (82.5% win or tie) and 2.4 GB Qwen 3.5 at 70.0% wins (85.0%
-            win or tie). Each square below is one unseen task; click any row to inspect each
-            judge&apos;s ballot.
+            All four trained models won a majority against Mistral Large 4. Ministral 3 won 29 of
+            40 (72.5% wins, 82.5% win or tie), and Qwen 3.5 (4B) won 28 of 40 (70.0% wins, 85.0%
+            win or tie). Each square below represents one episode. Click any row for per-judge
+            tallies.
           </p>
         </div>
       </div>
@@ -297,7 +298,7 @@ export function BlindJuryArena({ judges }: BlindJuryArenaProps) {
         </div>
 
         <figcaption className="mt-2.5 font-mono text-xs text-[#625A78]">
-          Figure 6 — Blind three-judge comparisons across 40 unseen tasks per pair. Expand any row to inspect per-judge votes and 0–5 rubric scores.
+          Figure 6. Blind three-judge results across 40 unseen tasks per pair. Click a row to view individual judge ballots and 0–5 rubric scores.
         </figcaption>
       </figure>
     </section>

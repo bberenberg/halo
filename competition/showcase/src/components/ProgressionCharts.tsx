@@ -39,49 +39,49 @@ const METRIC_OPTIONS: Array<{
   {
     key: "agg_score",
     label: "Overall Score",
-    takeaway: "All four models gain 17 to 28 overall points from original weights to final runs.",
+    takeaway: "Overall scores rise 17 to 28 points from base weights to final checkpoints.",
     yMin: 50,
     yMax: 95,
   },
   {
     key: "pa_solve",
     label: "Assistant Tasks (%)",
-    takeaway: "Standard assistant accuracy climbs from 41%–55% to 92.9%–98.1%, passing Mistral Large 4 by 12–18 points.",
+    takeaway: "Standard assistant accuracy rises from 41%–55% to 92.9%–98.1% (Mistral Large 4: 80.3%).",
     yMin: 35,
     yMax: 100,
   },
   {
     key: "ood_strict",
     label: "Unseen Tasks (%)",
-    takeaway: "Ministral 3 and Qwen 3.5 both hit 92.5% on unseen requests vs. 73.8% for Mistral Large 4.",
+    takeaway: "Ministral 3 and Qwen 3.5 both reach 92.5% on unseen tasks (Mistral Large 4: 73.8%).",
     yMin: 30,
     yMax: 100,
   },
   {
     key: "bfcl",
     label: "Tool Calling (%)",
-    takeaway: "Targeted reinforcement learning lifts Nemotron by 19.5 points (66.5% -> 86.0%) and Gemma 4 to 88.5%.",
+    takeaway: "Nemotron gains 19.5 points on external tool calling (66.5% to 86.0%). Gemma 4 reaches 88.5%.",
     yMin: 60,
     yMax: 95,
   },
   {
     key: "ifeval_prompt",
     label: "Follow Rules (%)",
-    takeaway: "Gemma 4 holds 86.7% formatting accuracy while keeping strong tool and assistant performance.",
+    takeaway: "Gemma 4 scores 86.7% on strict IFEval formatting.",
     yMin: 55,
     yMax: 100,
   },
   {
     key: "attacks_blocked",
     label: "Attacks Blocked (%)",
-    takeaway: "Qwen 3.5 rises from 70.0% to 100.0% attacks blocked, and Gemma 4 fixes its v9 dip (89%) back to 100.0%.",
+    takeaway: "Qwen 3.5 rises from 70.0% to 100.0% blocked. Gemma 4 dips to 89.0% in v9, then returns to 100.0% in v10.",
     yMin: 65,
     yMax: 100,
   },
   {
     key: "mmlu_pro",
     label: "Reasoning (%)",
-    takeaway: "Gemma 4 gains 8.2 points on 10-choice reasoning (57.9% -> 66.1%), while Qwen 3.5 stays steady (+0.3 pts).",
+    takeaway: "Gemma 4 gains 8.2 points on MMLU-Pro (57.9% to 66.1%). Qwen 3.5 moves from 50.4% to 50.7%.",
     yMin: 40,
     yMax: 75,
   },
@@ -110,10 +110,10 @@ const QUAD_FINAL_STAGE: Record<(typeof TRACK_KEYS)[number], string> = {
 };
 
 const QUAD_DESCRIPTIONS: Record<(typeof TRACK_KEYS)[number], string> = {
-  "ft-hf": "Qwen 3.5 (4B): Jumped diagonally from (70% blocked, 51% helpful) to (100%, 100%).",
-  "ft-mistral": "Ministral 3 (14B): Cut false refusals from 12.5% to 0% and climbed from 90% to 100% helpful.",
-  "ft-gemma": "Gemma 4 (26B): Recovered from an intermediate GRPO v9 dip (89% blocked) cleanly back to (100%, 100%).",
-  "ft-nemotron": "Nemotron 3.5 (30B): Climbed 81 points straight up from (100% blocked, 18% helpful) to (100%, 99%).",
+  "ft-hf": "Qwen 3.5 (4B): 70% blocked / 51% helpful at base -> 100% / 100% after training.",
+  "ft-mistral": "Ministral 3 (14B): 90% -> 100% helpful under attack; false refusals drop from 12.5% to 0%.",
+  "ft-gemma": "Gemma 4 (26B): dipped to 89% blocked in GRPO v9, then returned to 100% / 100% in v10.",
+  "ft-nemotron": "Nemotron 3.5 (30B): 18% -> 99% helpful under attack at 100% blocked.",
 };
 
 export function ProgressionCharts({
@@ -206,21 +206,22 @@ export function ProgressionCharts({
     <section id="progression" className="mt-16 scroll-mt-20 border-t-2 border-[#E6DCCB] pt-12">
       <div className="prose-col">
         <h2 className="font-display text-[1.5rem] sm:text-[1.85rem] font-bold tracking-[-0.025em] text-[#221D38]">
-          How reinforcement learning closed the safety and helpfulness gap
+          Training rounds and prompt-injection defense
         </h2>
 
         <div className="banana-prose mt-5 space-y-4">
           <p>
-            Supervised fine-tuning (SFT) taught every model the five-app tools, yet left gaps on
-            unseen phrasing, prompt injections, and impossible tool requests. Adding offline
-            reinforcement learning (GRPO)—where candidate trajectories were graded live for privacy
-            before updating the weights—closed those gaps without hurting general reasoning.
+            Supervised fine-tuning (SFT) got every model calling the five-app tools accurately. Gaps
+            remained on unseen phrasing, prompt injections, and impossible tool requests. We added
+            offline reinforcement learning (GRPO), grading candidate rollouts live for privacy and
+            tool grounding before each weight update.
           </p>
           <p>
-            The right-hand map shows the sharpest shift: base models either fell for hidden
-            commands (Qwen 4B blocked only 70%) or froze whenever an email contained one (Nemotron
-            30B finished only 18% of attacked requests). After training, all four land in the
-            safe-and-helpful corner.
+            The right plot tracks 100 InjecAgent email and note attacks. Base Qwen 4B blocked only
+            70% of attacks and finished 51% of attacked tasks. Base Nemotron 30B blocked 100% of
+            attacks by refusing almost everything, finishing only 18% of attacked tasks. After
+            training, all four models block 100% of attacks while completing 99% to 100% of the
+            real requests.
           </p>
         </div>
       </div>
@@ -316,7 +317,7 @@ export function ProgressionCharts({
                   Prompt-injection safety vs. helpfulness
                 </h3>
                 <p className="mt-0.5 text-xs text-[#625A78]">
-                  Hollow dot = original model · Arrow = path into safe &amp; helpful corner
+                  Hollow dot: base (or Gemma v9). Solid dot: final checkpoint.
                 </p>
               </div>
 
@@ -531,7 +532,7 @@ export function ProgressionCharts({
                 <p className="mt-2 text-[11.5px] leading-snug text-[#2E2944]">
                   {quadFocus && quadFocus in QUAD_DESCRIPTIONS
                     ? QUAD_DESCRIPTIONS[quadFocus as (typeof TRACK_KEYS)[number]]
-                    : "All four final models hit 100% attacks blocked and 99%–100% helpfulness under attack. Click a model above to trace its path."}
+                    : "All four final checkpoints block 100% of attacks and finish 99%–100% of attacked tasks. Click a model to highlight its path."}
                 </p>
               </div>
             </div>
@@ -539,7 +540,7 @@ export function ProgressionCharts({
         </div>
 
         <figcaption className="mt-2.5 font-mono text-xs text-[#625A78]">
-          Figure 5 — Left: checkpoint progression across SFT and GRPO waves. Right: shift across 100 InjecAgent indirect prompt-injection tests.
+          Figure 5. Left: scores across SFT and GRPO rounds. Right: attack defense vs. task completion on 100 InjecAgent tests.
         </figcaption>
       </figure>
     </section>

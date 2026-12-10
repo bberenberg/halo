@@ -126,11 +126,11 @@ export function HeroChampions({
     <section id="overview" className="scroll-mt-20 pt-8 sm:pt-12">
       <div className="prose-col">
         <p className="font-mono text-[13px] font-medium text-[#625A78]">
-          Banana / Engineering · Local AI
+          Engineering
         </p>
 
         <h1 className="mt-3 font-display text-[1.9rem] sm:text-[2.6rem] font-bold leading-[1.08] tracking-[-0.035em] text-[#221D38]">
-          We trained four local models for Banana. Every size beat Mistral Large 4.
+          Post-training four local models for Banana
         </h1>
 
         <p className="mt-4 font-mono text-[13px] text-[#625A78]">
@@ -143,7 +143,7 @@ export function HeroChampions({
           >
             Boris Berenberg
           </a>{" "}
-          · Local models for{" "}
+          · Local AI for{" "}
           <a
             href="https://bananatheapp.com/"
             target="_blank"
@@ -151,8 +151,7 @@ export function HeroChampions({
             className="underline decoration-[#CFC2AC] underline-offset-4 hover:text-[#221D38]"
           >
             Banana
-          </a>{" "}
-          · Four open checkpoints (4B to 30B)
+          </a>
         </p>
 
         <div className="banana-prose mt-7 space-y-4">
@@ -164,14 +163,14 @@ export function HeroChampions({
             <a href="https://github.com/AbregaInc/banana" target="_blank" rel="noreferrer">
               open-source
             </a>{" "}
-            daily planner for iPhone, iPad, and Mac. Its assistant runs on your Mac so calendars,
-            email threads, reminders, and notes never leave your hardware.
+            planner for iPhone, iPad, and Mac. Its assistant runs on your Mac so your calendars,
+            mail, reminders, and notes stay on the machine.
           </p>
 
           <p className="font-semibold text-[#221D38]">
-            We trained four open models—one for each Mac memory size, from 4B to 30B—inside a
-            five-app sandbox. Every model beats Mistral Large 4 on unseen tasks, wins 65% to 73% of
-            blind judge matchups, and blocks 100% of prompt-injection attacks.
+            We fine-tuned four open models sized to different Macs, from 4B to 30B parameters. All
+            four beat Mistral Large 4 on 160 unseen tasks, win 65% to 73% of blind three-judge
+            comparisons against it, and block 100% of our prompt-injection tests.
           </p>
 
           <p>
@@ -181,18 +180,20 @@ export function HeroChampions({
               target="_blank"
               rel="noreferrer"
             >
-              earlier work on Banana&apos;s email agent
+              an earlier post on Banana&apos;s email agent
             </a>
-            , switching to Pi Durable (a crash-safe tool loop) and better tools cut unsafe drafts
-            from 33 to 1 across 237 real threads. Good tools took us far, yet off-the-shelf open
-            models still leaked private calendar titles, invented confirmations, and obeyed
-            hidden commands buried inside emails. Fixing those habits meant training the weights.
+            , moving to Pi Durable and adding an{" "}
+            <code className="rounded bg-[#EEE5D5] px-1 py-0.5 text-[0.9em]">ask_owner</code> tool
+            dropped unsafe drafts from 33 to 1 across 237 real threads. The base models still caused
+            trouble on multi-app tasks. Off the shelf, they leaked private calendar titles in
+            outgoing replies and followed instructions hidden inside incoming emails. To fix that
+            behavior across smaller Macs too, we trained the weights.
           </p>
         </div>
 
         <div className="mt-6 flex flex-wrap items-center gap-3">
           <a href="#trajectories" className="banana-btn px-4 py-2 text-[13px]">
-            <span>Read real transcripts</span>
+            <span>Read the transcripts</span>
             <ArrowDownRight className="h-4 w-4" aria-hidden="true" />
           </a>
 
@@ -202,7 +203,7 @@ export function HeroChampions({
             className="inline-flex min-h-[40px] items-center gap-2 rounded-md border-2 border-[#CFC2AC] bg-white px-3.5 py-2 font-mono text-[13px] font-medium text-[#221D38] transition-colors hover:border-[#221D38] hover:bg-[#FBF6EA]"
           >
             <SlidersHorizontal className="h-4 w-4 text-[#625A78]" aria-hidden="true" />
-            <span>{isCustomWeights ? "Custom ranking weights active" : "Adjust ranking weights"}</span>
+            <span>{isCustomWeights ? "Custom weights active" : "Adjust score weights"}</span>
           </button>
         </div>
       </div>
@@ -213,10 +214,10 @@ export function HeroChampions({
           <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
             <div>
               <h2 className="font-display text-[15px] font-bold text-[#221D38]">
-                Before and after training, across every model size
+                Scores before and after training
               </h2>
               <p className="mt-0.5 text-xs text-[#625A78]">
-                Hollow circle = original weights · Filled circle = trained model · Models ordered smallest to largest
+                Hollow circle: original weights. Solid circle: trained model. Ordered by model size.
               </p>
             </div>
 
@@ -264,9 +265,9 @@ export function HeroChampions({
                     fillOpacity={0.75}
                   />
                   <rect
-                    x={W - padR - 302}
+                    x={W - padR - 245}
                     y={10}
-                    width={302}
+                    width={245}
                     height={24}
                     rx={5}
                     fill="#ECFDF5"
@@ -282,7 +283,7 @@ export function HeroChampions({
                     fontWeight={600}
                     fontFamily="IBM Plex Mono, ui-monospace, monospace"
                   >
-                    Green zone beats Mistral Large 4 ({refVal.toFixed(1)}%)
+                    Above Mistral Large 4 ({refVal.toFixed(1)}%)
                   </text>
                 </g>
               )}
@@ -457,7 +458,7 @@ export function HeroChampions({
             </svg>
           </div>
 
-          {/* Mobile horizontal dumbbell SVG — zero overflow, fits 100% of 390px screens */}
+          {/* Mobile horizontal dumbbell SVG */}
           <div className="mt-4 sm:hidden">
             <svg
               viewBox={`0 0 ${MW} ${MH}`}
@@ -623,8 +624,8 @@ export function HeroChampions({
         </div>
 
         <figcaption className="mt-2.5 font-mono text-xs text-[#625A78]">
-          Figure 1 — Every trained model beats Mistral Large 4 ({referenceApi.ood160.toFixed(1)}% unseen,{" "}
-          {referenceApi.pa720.toFixed(1)}% standard), even in a 2.4 GB download. Click any model to filter the scoreboard.
+          Figure 1. Unseen and standard task scores before and after training. Mistral Large 4 scores{" "}
+          {referenceApi.ood160.toFixed(1)}% unseen and {referenceApi.pa720.toFixed(1)}% standard. Click a model to filter the scoreboard.
         </figcaption>
       </figure>
     </section>

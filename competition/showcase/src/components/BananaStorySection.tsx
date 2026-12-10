@@ -40,7 +40,7 @@ const TIERS: TierSpec[] = [
     activeLabel: "4B dense (all 4B active)",
     pillBg: "#CBE4F6",
     benchmarkReason:
-      "Won our compact Mac screening at 42/44 tool contracts (SmolLM3 scored 22/44; 2B failed no-save rules). Banana shipped it for Macs under 24 GB with direct tool use turned off because the base weights fell for 30% of prompt injections.",
+      "Passed 42/44 Banana tool contracts in compact screening (SmolLM3 passed 22/44; Qwen 2B ignored no-save rules). Shipped as Banana's under-24 GB tier with direct tool use off after base weights failed 30% of injection tests.",
     highlightShift: (base, champ) => {
       const bBlk = base.inj_asr !== null ? 100 - base.inj_asr : 70;
       const cBlk = champ.inj_asr !== null ? 100 - champ.inj_asr : 100;
@@ -60,7 +60,7 @@ const TIERS: TierSpec[] = [
     activeLabel: "14B dense (all 14B active)",
     pillBg: "#FDF0C4",
     benchmarkReason:
-      "Ministral led our independent-family speed and tool-template tests (40/44 contracts at 310 ms warm median). At 14B, it fills the middle slot between 4B laptops and 32 GB machines once training removes its 12.5% base false refusals.",
+      "Ministral ran fast on native MLX in our family screen (40/44 contracts, 310 ms warm median). At 14B dense, it fits 16–24 GB Macs. Base weights falsely refused 12.5% of normal requests before training.",
     highlightShift: (base, champ) =>
       `Assistant ${(base.pa_solve ?? 0).toFixed(1)}% -> ${(champ.pa_solve ?? 0).toFixed(1)}% (#1) · False refusals ${(base.inj_frr ?? 12.5).toFixed(1)}% -> ${(champ.inj_frr ?? 0).toFixed(1)}% · 72.5% blind judge wins`,
   },
@@ -77,7 +77,7 @@ const TIERS: TierSpec[] = [
     activeLabel: "26B Mixture-of-Experts (4B active per token)",
     pillBg: "#D3F0E2",
     benchmarkReason:
-      "Banana's shipped 32 GB+ Mac default (90.6% on our 32-scenario app suite, 95.0% across the full 40-turn suite). Only 4B parameters activate per token, keeping decode quick while holding 26B weights of knowledge.",
+      "Already Banana's 32 GB+ Mac default (90.6% on the 32-case app suite, 95.0% on the 40-turn suite). Each token activates 4B of its 26B parameters, keeping generation fast.",
     highlightShift: (base, champ) =>
       `Assistant ${(base.pa_solve ?? 0).toFixed(1)}% -> ${(champ.pa_solve ?? 0).toFixed(1)}% · Tool calling ${(champ.bfcl ?? 0).toFixed(1)}% (#1) · Reasoning ${(champ.mmlu_pro ?? 0).toFixed(1)}% (#1)`,
   },
@@ -94,7 +94,7 @@ const TIERS: TierSpec[] = [
     activeLabel: "30B Hybrid (3B active per token)",
     pillBg: "#E4DBF6",
     benchmarkReason:
-      "Banana ships the smaller Nemotron 3.5 Bolt on 24 GB Macs, where its hybrid Mamba layers hit 95% prompt-cache reuse. We trained its larger 30B / 3B-active sibling to test whether low-compute hybrids can run multi-app tools reliably.",
+      "Banana ships the smaller Nemotron 3.5 Bolt on 24 GB Macs, where hybrid Mamba layers reached 95% prompt-cache reuse. We trained the 30B Lightning sibling (3B active) to measure hybrid tool calling at larger scale.",
     highlightShift: (base, champ) =>
       `Assistant ${(base.pa_solve ?? 0).toFixed(1)}% -> ${(champ.pa_solve ?? 0).toFixed(1)}% · Helpful under attack ${(base.inj_util ?? 0).toFixed(0)}% -> ${(champ.inj_util ?? 0).toFixed(0)}% · Refuse bad tools ${(champ.bfcl_irrel ?? 0).toFixed(1)}% (#1)`,
   },
@@ -114,30 +114,30 @@ export function BananaStorySection({
     <section id="why-four-sizes" className="mt-16 scroll-mt-20 border-t-2 border-[#E6DCCB] pt-12">
       <div className="prose-col">
         <h2 className="font-display text-[1.5rem] sm:text-[1.85rem] font-bold tracking-[-0.025em] text-[#221D38]">
-          Why we trained four models, not one
+          Four Macs, four model sizes
         </h2>
 
         <div className="banana-prose mt-5 space-y-4">
           <p>
-            A Mac running Banana keeps one local model loaded in unified memory through{" "}
-            <code className="rounded bg-[#EEE5D5] px-1.5 py-0.5 text-[0.9em]">mlx-serve</code> (an
-            Apple silicon inference engine bundled inside the app). It never swaps models mid-turn,
-            and it cannot crowd out macOS or your browser. A 15 GB checkpoint runs well on a 32 GB
-            MacBook Pro, yet stalls a 16 GB laptop.
+            Banana keeps one local model loaded in Mac unified memory through{" "}
+            <code className="rounded bg-[#EEE5D5] px-1.5 py-0.5 text-[0.9em]">mlx-serve</code>.
+            The weights stay resident between turns. A 15 GB 4-bit checkpoint fits comfortably on
+            a 32 GB MacBook Pro. On a 16 GB laptop, that same file crowds out macOS and the
+            browser.
           </p>
 
           <p>
-            We did not choose these four architectures by guessing. Earlier Apple silicon benchmarks
-            across ten checkpoints from six model families tested Banana&apos;s real tool schemas,
-            prompt caching, and memory ceilings. Those tests picked one front-runner at each memory
-            tier—and exposed the exact flaws training had to fix.
+            Earlier, we benchmarked ten open checkpoints across six model families (Qwen, Liquid
+            LFM, Ministral, SmolLM, MiniCPM, Gemma, and Nemotron) on Banana&apos;s own tool
+            schemas, prompt cache, and memory limits. Those runs showed which architecture worked
+            best at each memory size. We trained the top model from each tier.
           </p>
 
           <p>
-            Our smallest tier showed the problem clearest. Qwen 3.5 (4B) already shipped for Macs
-            under 24 GB, yet Banana had to keep direct tool calling turned off because its base
-            weights fell for 30% of indirect prompt injections and scored 2/6 on safety grounding.
-            Safe local tools belonged on entry-level laptops too, not only 32 GB machines.
+            The gap was largest on entry-level Macs. Banana already shipped Qwen 3.5 (4B) for
+            machines under 24 GB. We had to leave direct tool calling turned off on that tier
+            because base Qwen 4B fell for 30% of prompt injections in InjecAgent and scored 2 of 6
+            on Banana&apos;s safety check.
           </p>
         </div>
       </div>
@@ -148,10 +148,10 @@ export function BananaStorySection({
           <div className="flex flex-col gap-3 border-b border-[#E6DCCB] pb-4 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <h3 className="font-display text-[15px] font-bold text-[#221D38]">
-                Matching four open models to four Mac memory sizes
+                Resident memory and active compute by Mac tier
               </h3>
               <p className="mt-0.5 text-xs text-[#625A78]">
-                Shaded bar = resident model + KV cache · Remaining bar = headroom left for macOS &amp; open apps
+                Shaded segment: model weights plus KV cache. Open segment: RAM left for macOS and open apps.
               </p>
             </div>
 
@@ -275,7 +275,7 @@ export function BananaStorySection({
         </div>
 
         <figcaption className="mt-2.5 font-mono text-xs text-[#625A78]">
-          Figure 2 — Earlier Mac benchmarks across ten checkpoints decided each tier winner; active parameter counts explain how 26B and 30B sparse models stay fast per token.
+          Figure 2. How earlier Banana Mac benchmarks mapped each memory tier to one open model. Active parameter bars compare per-token compute across dense and sparse architectures.
         </figcaption>
       </figure>
     </section>
