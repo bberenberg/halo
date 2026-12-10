@@ -300,7 +300,7 @@ export function TrajectoryDiffViewer({
         </div>
 
         <figcaption className="mt-2.5 font-mono text-xs text-[#625A78]">
-          Figure 7. Unedited multi-turn conversations from the 160-task unseen benchmark.
+          Figure 8. Unedited multi-turn conversations from the 160-task unseen benchmark.
         </figcaption>
       </figure>
     </section>

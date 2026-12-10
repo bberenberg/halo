@@ -298,7 +298,7 @@ export function BlindJuryArena({ judges }: BlindJuryArenaProps) {
         </div>
 
         <figcaption className="mt-2.5 font-mono text-xs text-[#625A78]">
-          Figure 6. Blind three-judge results across 40 unseen tasks per pair. Click a row to view individual judge ballots and 0–5 rubric scores.
+          Figure 7. Blind three-judge results across 40 unseen tasks per pair. Click a row to view individual judge ballots and 0–5 rubric scores.
         </figcaption>
       </figure>
     </section>
