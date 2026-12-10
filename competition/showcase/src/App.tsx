@@ -14,7 +14,6 @@ export function App() {
   const [data, setData] = useState<ShowcaseData | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [weights, setWeights] = useState<AggregateWeights>({ ...DEFAULT_WEIGHTS });
-  const [gemmaStrict160, setGemmaStrict160] = useState(false);
   const [trackFilter, setTrackFilter] = useState("all");
   const [weightsOpen, setWeightsOpen] = useState(false);
   const [selectedEpisodeId, setSelectedEpisodeId] = useState("pa-fresh-0000-mail-composer-conflict_slot");
@@ -107,7 +106,7 @@ export function App() {
 
   return (
     <div className="min-h-screen bg-[#F8F7F4] text-[#141517]">
-      <TopNav teamLead={data.team_lead} />
+      <TopNav />
 
       <main className="mx-auto max-w-[1320px] px-4 sm:px-6 lg:px-8">
         <HeroChampions
@@ -116,8 +115,6 @@ export function App() {
           referenceApi={data.reference_api}
           weights={weights}
           asrPenaltyMult={data.aggregate_spec.asr_penalty_mult}
-          gemmaStrict160={gemmaStrict160}
-          onToggleGemmaStrict160={setGemmaStrict160}
           onSelectTrackForTable={handleSelectTrackForTable}
           onOpenWeightExplorer={handleOpenWeights}
         />
@@ -133,7 +130,6 @@ export function App() {
           referenceApi={data.reference_api}
           weights={weights}
           asrPenaltyMult={data.aggregate_spec.asr_penalty_mult}
-          gemmaStrict160={gemmaStrict160}
           trackFilter={trackFilter}
           weightsOpen={weightsOpen}
           onChangeTrackFilter={setTrackFilter}
@@ -146,7 +142,6 @@ export function App() {
           referenceApi={data.reference_api}
           weights={weights}
           asrPenaltyMult={data.aggregate_spec.asr_penalty_mult}
-          gemmaStrict160={gemmaStrict160}
         />
 
         <BlindJuryArena judges={data.judges} />

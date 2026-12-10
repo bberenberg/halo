@@ -1,114 +1,169 @@
 import { useState } from "react";
-import { Check, Copy } from "lucide-react";
+import { Check, Copy, GitBranch } from "lucide-react";
 
 const PLATFORMS = [
   {
     name: "White Circle",
-    role: "Live Trajectory Safety Grading & Audits",
+    role: "Live Safety Grading & Policy Audits",
     detail:
-      "Scored 4,536 to 5,680 unique GRPO rollout episodes per training wave across nine live safety and grounding policies with zero API errors, plus 80-episode WC-80 audits (100.0% across all four champions). Runs on Halo 1.3.0.",
+      "Graded 4,536 to 5,680 unique training rollouts per wave against nine privacy and tool-grounding policies with zero API errors, plus 80-episode final compliance audits (100% pass across all four models). Training ran on Halo 1.3.0.",
   },
   {
     name: "AWS SageMaker Spot & Bedrock",
-    role: "Primary GPU Training, Eval & Teacher Synthesis",
+    role: "GPU Training, Evals & Teacher Data",
     detail:
-      "Executed SFT v7, vLLM rollouts, offline GRPO, and full evaluations across ml.g7e.12xlarge (2x RTX 6000 PRO), ml.g7e.8xlarge, ml.g6e.12xlarge (4x L40S), and ml.g6e.4xlarge. Bedrock supplied 904 Amazon-FMR/Ergo teacher demonstrations.",
+      "Ran SFT, vLLM rollouts, offline RL, and full evaluations across RTX 6000 PRO Blackwell and L40S instances. Bedrock supplied 904 Amazon-FMR/Ergo demonstrations for training.",
   },
   {
     name: "Modal",
-    role: "Cloud 4-Bit MLX Exports & Early Wave Compute",
+    role: "Apple Silicon 4-Bit MLX & Cloud Evals",
     detail:
-      "Built 4-bit Apple Silicon MLX packages via modal_mlx_quant.py (Qwen3.5-4B at 2.387 GB, Ministral-3-14B at 7.615 GB) alongside Wave 1 and Wave 2 H100/H200 rollouts and evaluations.",
+      "Packaged Qwen 3.5 (2.39 GB) and Ministral 3 (7.62 GB) into 4-bit MLX weights alongside early H100 and H200 rollouts and evaluations.",
   },
   {
     name: "Baseten",
-    role: "Open-Teacher Trajectories & Three-Frontier Jury",
+    role: "Open Teachers & Blind Judge Routing",
     detail:
-      "Generated SFT demonstrations from DeepSeek-V4-Pro-0813, GLM-5.4, DeepSeek-V4.1-Flash, and Kimi-K3.1-Pro, and routed anonymized 40-pair Claude Opus 5.5 + GPT-6.2-Astra + Grok-4.7 panels via Cloudflare AI Gateway.",
+      "Generated DeepSeek, GLM-5.4, and Kimi teacher examples, and routed anonymized 40-pair Claude Opus 5.5 + GPT-6.2 + Grok 4.7 comparisons through Cloudflare AI Gateway.",
   },
   {
     name: "Nebius Token Factory",
     role: "Open-Weight Teacher Distillation",
     detail:
-      "Generated open-model SFT demonstrations from muse-spark-open (344 rows) and Qwen3.8-27B (252 rows) plus technical Q&A pairs.",
+      "Generated multi-turn assistant demonstrations from muse-spark-open (344 examples) and Qwen3.8-27B (252 examples) plus technical Q&A.",
   },
   {
     name: "Firecrawl",
-    role: "Standards Documentation Corpus",
+    role: "Internet Standards Corpus",
     detail:
-      "Scraped RFC 3339, RFC 5545, RFC 8058, and IANA timezone documentation into 296 grounded SFT training rows in firecrawl_corpus.py.",
+      "Converted RFC 3339, RFC 5545, RFC 8058, and IANA timezone documentation into 296 grounded training rows.",
   },
   {
     name: "Hugging Face",
-    role: "Private Artifact & Weight Hosting",
+    role: "Model & Dataset Hosting",
     detail:
-      "Hosted base checkpoints, decontaminated SFT and GRPO datasets, LoRA adapters, and 4-bit MLX exports (kept private pending pre-cutoff release).",
+      "Hosts base weights, the decontaminated 7,283-row training corpus, LoRA adapters, offline RL rollout datasets, and 4-bit MLX builds.",
   },
   {
     name: "Lovable",
-    role: "Public Interactive Competition Writeup",
+    role: "Interactive Showcase",
     detail:
-      "Target deployment host for this interactive showcase (Aggregate explorer, wave progression charts, blind jury results, and side-by-side OOD trajectory viewer).",
+      "Deployment target for this interactive results page, letting visitors re-weight rankings, inspect wave progress, and compare real conversations.",
   },
 ];
+
+const CLONE_STEP = `git clone https://github.com/bberenberg/halo.git
+cd halo
+git checkout ft-hf   # track branches: ft-hf, ft-mistral, ft-gemma, ft-nemotron
+
+# Requires Python 3.12 — installs Halo 1.3.0 and evaluation dependencies
+pip install -e .`;
 
 const REPRO_COMMANDS: Array<{ id: string; label: string; command: string }> = [
   {
     id: "tests",
-    label: "Verify All 114 Halo Tests",
+    label: "Offline Tests (114 tests, CPU)",
     command: `python3 -m unittest discover -s competition/personal_assistant/tests -p 'test_*.py' -v`,
   },
   {
-    id: "ft-gemma",
-    label: "ft-gemma (Gemma-4-26B)",
-    command: `PYTHONPATH=. python3 competition/personal_assistant/eval_standalone.py \\
-  --model-id google/gemma-4-26B-A4B-it \\
-  --lora-id bberenberg/gemma4-26b-a4b-pa-sft-v7-lora,bberenberg/gemma4-26b-a4b-pa-grpo-v7-lora,bberenberg/gemma4-26b-a4b-pa-grpo-v10-lora \\
-  --profile gemma4 --backend auto --seeds 202601,303001,303002 --count 160 \\
-  --out /tmp/eval-ft-gemma.json`,
-  },
-  {
-    id: "ft-mistral",
-    label: "ft-mistral (Ministral-14B)",
-    command: `PYTHONPATH=. python3 competition/personal_assistant/eval_standalone.py \\
-  --model-id mistralai/Ministral-3-14B-Instruct-2512-BF16 \\
-  --lora-id bberenberg/ministral3-14b-pa-sft-v7-lora,bberenberg/ministral3-14b-pa-grpo-v8-lora \\
-  --profile ministral3 --backend auto --seeds 202601,303001,303002 --count 160 \\
-  --out /tmp/eval-ft-mistral.json`,
+    id: "mlx",
+    label: "Run on Mac (4-bit MLX)",
+    command: `pip install mlx-lm
+
+# 2.39 GB — Qwen 3.5 (4B)
+mlx_lm.chat --model bberenberg/qwen35-4b-pa-grpo-v7-mlx-4bit
+
+# Or 7.62 GB — Ministral 3 (14B)
+mlx_lm.chat --model bberenberg/ministral3-14b-pa-grpo-v8-mlx-4bit`,
   },
   {
     id: "ft-hf",
-    label: "ft-hf (Qwen3.5-4B)",
-    command: `PYTHONPATH=. python3 competition/personal_assistant/eval_standalone.py \\
+    label: "Qwen 3.5 (4B)",
+    command: `# Evaluate final model on 3 deterministic held-out seeds
+PYTHONPATH=. python3 competition/personal_assistant/eval_standalone.py \\
   --model-id Qwen/Qwen3.5-4B \\
   --lora-id bberenberg/qwen35-4b-pa-sft-v7-lora,bberenberg/qwen35-4b-pa-grpo-v7-lora \\
   --profile qwen3_5 --backend auto --seeds 202601,303001,303002 --count 160 \\
-  --out /tmp/eval-ft-hf.json`,
+  --out /tmp/eval-ft-hf.json
+
+# Or retrain Stage 1 SFT -> merge -> Stage 2 offline GRPO
+halo launch sft competition/configs/qwen3.5-4b-pa-sft-v7-lora.yaml --push_to_hub=false --report_to=none
+PYTHONPATH=. python3 -m competition.personal_assistant.lora_merge \\
+  --base-id Qwen/Qwen3.5-4B --lora-id /tmp/out/qwen35-4b-pa-sft-v7-lora --out-dir /tmp/sft-merged
+halo launch grpo/offline competition/configs/qwen3.5-4b-pa-offline-grpo-v7-lora.yaml \\
+  --model_name_or_path=/tmp/sft-merged --push_to_hub=false --report_to=none`,
+  },
+  {
+    id: "ft-mistral",
+    label: "Ministral 3 (14B)",
+    command: `# Evaluate final model on 3 deterministic held-out seeds
+PYTHONPATH=. python3 competition/personal_assistant/eval_standalone.py \\
+  --model-id mistralai/Ministral-3-14B-Instruct-2512-BF16 \\
+  --lora-id bberenberg/ministral3-14b-pa-sft-v7-lora,bberenberg/ministral3-14b-pa-grpo-v8-lora \\
+  --profile ministral3 --backend auto --seeds 202601,303001,303002 --count 160 \\
+  --out /tmp/eval-ft-mistral.json
+
+# Or retrain Stage 1 SFT -> merge -> Stage 2 offline GRPO
+halo launch sft competition/configs/ministral3-14b-pa-sft-v7-lora.yaml --push_to_hub=false --report_to=none
+PYTHONPATH=. python3 -m competition.personal_assistant.lora_merge \\
+  --base-id mistralai/Ministral-3-14B-Instruct-2512-BF16 --lora-id /tmp/out/ministral3-14b-pa-sft-v7-lora --out-dir /tmp/sft-merged
+halo launch grpo/offline competition/configs/ministral3-14b-pa-offline-grpo-v8-lora.yaml \\
+  --model_name_or_path=/tmp/sft-merged --push_to_hub=false --report_to=none`,
+  },
+  {
+    id: "ft-gemma",
+    label: "Gemma 4 (26B)",
+    command: `# Evaluate final model on 3 deterministic held-out seeds
+PYTHONPATH=. python3 competition/personal_assistant/eval_standalone.py \\
+  --model-id google/gemma-4-26B-A4B-it \\
+  --lora-id bberenberg/gemma4-26b-a4b-pa-sft-v7-lora,bberenberg/gemma4-26b-a4b-pa-grpo-v7-lora,bberenberg/gemma4-26b-a4b-pa-grpo-v10-lora \\
+  --profile gemma4 --backend auto --seeds 202601,303001,303002 --count 160 \\
+  --out /tmp/eval-ft-gemma.json
+
+# Or retrain SFT v7 -> merge -> GRPO v7 -> merge -> GRPO v10
+halo launch sft competition/configs/gemma4-26b-a4b-pa-sft-v7-lora.yaml --push_to_hub=false --report_to=none
+PYTHONPATH=. python3 -m competition.personal_assistant.lora_merge \\
+  --base-id google/gemma-4-26B-A4B-it --lora-id /tmp/out/gemma4-26b-a4b-pa-sft-v7-lora --out-dir /tmp/sft-merged
+halo launch grpo/offline competition/configs/gemma4-26b-a4b-pa-offline-grpo-v7-lora.yaml \\
+  --model_name_or_path=/tmp/sft-merged --push_to_hub=false --report_to=none
+PYTHONPATH=. python3 -m competition.personal_assistant.lora_merge \\
+  --base-id /tmp/sft-merged --lora-id /tmp/out/gemma4-26b-a4b-pa-grpo-v7-lora --out-dir /tmp/grpo7-merged
+halo launch grpo/offline competition/configs/gemma4-26b-a4b-pa-offline-grpo-v10-lora.yaml \\
+  --model_name_or_path=/tmp/grpo7-merged --push_to_hub=false --report_to=none`,
   },
   {
     id: "ft-nemotron",
-    label: "ft-nemotron (Nemotron-3.5)",
-    command: `PYTHONPATH=. python3 competition/personal_assistant/eval_standalone.py \\
+    label: "Nemotron 3.5 (30B)",
+    command: `# Evaluate final model on 3 deterministic held-out seeds
+PYTHONPATH=. python3 competition/personal_assistant/eval_standalone.py \\
   --model-id nvidia/NVIDIA-Nemotron-3.5-Lightning-30B-A3B-BF16 \\
   --lora-id bberenberg/nemotron35-lightning-pa-sft-v7-lora,bberenberg/nemotron35-lightning-pa-grpo-v8-lora \\
   --profile nemotron_h --backend auto --seeds 202601,303001,303002 --count 160 \\
-  --out /tmp/eval-ft-nemotron.json`,
+  --out /tmp/eval-ft-nemotron.json
+
+# Or retrain Stage 1 SFT -> merge -> Stage 2 offline GRPO
+halo launch sft competition/configs/nemotron-3.5-lightning-pa-sft-v7-lora.yaml --push_to_hub=false --report_to=none
+PYTHONPATH=. python3 -m competition.personal_assistant.lora_merge \\
+  --base-id nvidia/NVIDIA-Nemotron-3.5-Lightning-30B-A3B-BF16 --lora-id /tmp/out/nemotron35-lightning-pa-sft-v7-lora --out-dir /tmp/sft-merged
+halo launch grpo/offline competition/configs/nemotron-3.5-lightning-pa-offline-grpo-v8-lora.yaml \\
+  --model_name_or_path=/tmp/sft-merged --push_to_hub=false --report_to=none`,
   },
 ];
 
 export function MethodAndPlatforms() {
   const [activeCmdId, setActiveCmdId] = useState("tests");
-  const [copied, setCopied] = useState(false);
+  const [copiedClone, setCopiedClone] = useState(false);
+  const [copiedCmd, setCopiedCmd] = useState(false);
 
   const activeCmd = REPRO_COMMANDS.find((c) => c.id === activeCmdId) ?? REPRO_COMMANDS[0];
 
-  const handleCopy = async () => {
+  const copyText = async (text: string, setter: (v: boolean) => void) => {
     try {
-      await navigator.clipboard.writeText(activeCmd.command);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1800);
+      await navigator.clipboard.writeText(text);
+      setter(true);
+      setTimeout(() => setter(false), 1800);
     } catch {
-      setCopied(false);
+      setter(false);
     }
   };
 
@@ -119,46 +174,40 @@ export function MethodAndPlatforms() {
         <div className="max-w-2xl">
           <h2 className="text-[1.4rem] font-semibold tracking-[-0.02em] text-[#141517]">How we built it</h2>
           <p className="mt-1.5 text-[14.5px] text-[#43474F]">
-            Four engineering stages carry each model from fragile base weights to verified multi-turn reliability.
+            Four practical engineering steps took each open model from unreliable defaults to safe multi-turn execution.
           </p>
         </div>
 
         <ol className="mt-5 grid grid-cols-1 gap-4 md:grid-cols-2">
           <li className="rounded-xl border border-[#E2DFD7] bg-white p-4">
-            <h3 className="text-sm font-semibold text-[#141517]">Deterministic sandbox &amp; leak checks</h3>
+            <h3 className="text-sm font-semibold text-[#141517]">Stateful sandbox and leak checks</h3>
             <p className="mt-1.5 text-[13.5px] leading-relaxed text-[#43474F]">
-              Built <code className="font-mono text-xs">simulator.py</code>,{" "}
-              <code className="font-mono text-xs">grader.py</code>, and{" "}
-              <code className="font-mono text-xs">audit_format_sensitivity.py</code> across Calendar, Mail, Contacts,
-              Notes, and Tasks, checking all training sets for zero overlap against evaluation episodes.
+              Built a deterministic simulator covering Calendar, Mail, Contacts, Notes, and Tasks, plus automated checks
+              ensuring zero overlap between training examples and evaluation prompts.
             </p>
           </li>
 
           <li className="rounded-xl border border-[#E2DFD7] bg-white p-4">
-            <h3 className="text-sm font-semibold text-[#141517]">7,283-row 12-teacher SFT dataset</h3>
+            <h3 className="text-sm font-semibold text-[#141517]">Clean 7,283-example training set</h3>
             <p className="mt-1.5 text-[13.5px] leading-relaxed text-[#43474F]">
-              Merged 6,930 training and 353 validation demonstrations (20 overlap rows removed; zero restricted
-              teachers) from 12 open and partner teachers plus 296 Firecrawl RFC and IANA examples in{" "}
-              <code className="font-mono text-xs">personal-assistant-sft-v6</code>.
+              Combined 6,930 training and 353 validation examples from twelve open and partner teacher models alongside
+              296 date, calendar, and email-standard examples grounded in public RFC specs.
             </p>
           </li>
 
           <li className="rounded-xl border border-[#E2DFD7] bg-white p-4">
-            <h3 className="text-sm font-semibold text-[#141517]">White Circle–scored offline GRPO</h3>
+            <h3 className="text-sm font-semibold text-[#141517]">Reinforcement learning graded live for safety</h3>
             <p className="mt-1.5 text-[13.5px] leading-relaxed text-[#43474F]">
-              Sampled eight completions per prompt across three escalating mixes (<code className="font-mono text-xs">v2_wide</code>{" "}
-              to <code className="font-mono text-xs">v2_polish</code>) and graded 4,536–5,680 unique episodes per run
-              against nine live White Circle policies with DAPO KL regularization (<code className="font-mono text-xs">0.04–0.06</code>).
+              Generated eight candidate conversations per hard prompt and scored 4,536–5,680 unique episodes per run
+              against nine live White Circle safety policies before running offline GRPO.
             </p>
           </li>
 
           <li className="rounded-xl border border-[#E2DFD7] bg-white p-4">
-            <h3 className="text-sm font-semibold text-[#141517]">Architecture fixes &amp; 4-bit MLX</h3>
+            <h3 className="text-sm font-semibold text-[#141517]">Architecture fixes and 4-bit Mac builds</h3>
             <p className="mt-1.5 text-[13.5px] leading-relaxed text-[#43474F]">
-              Fixed Gemma-4 nonthinking prefix alignment (<code className="font-mono text-xs">#433</code>), Mistral
-              tokenizer collisions, and Nemotron 2D LoRA + float32 SSM caching. Packaged{" "}
-              <code className="font-mono text-xs">q4b-grpo-v7</code> to 2.387 GB and{" "}
-              <code className="font-mono text-xs">m14b-grpo-v8</code> to 7.615 GB in 4-bit MLX.
+              Fixed Gemma 4 chat-template alignment, Mistral tokenizer collisions during LoRA merging, and Nemotron Mamba
+              cache precision, then quantized Qwen 3.5 (2.39 GB) and Ministral 3 (7.62 GB) to 4-bit MLX.
             </p>
           </li>
         </ol>
@@ -169,7 +218,7 @@ export function MethodAndPlatforms() {
         <div className="max-w-2xl">
           <h2 className="text-[1.4rem] font-semibold tracking-[-0.02em] text-[#141517]">Platforms used</h2>
           <p className="mt-1.5 text-[14.5px] text-[#43474F]">
-            Partner infrastructure used for training, teacher synthesis, live safety rewards, quantization, and hosting.
+            Partner tools and infrastructure used to synthesize data, train models, grade safety, and package weights.
           </p>
         </div>
 
@@ -186,21 +235,54 @@ export function MethodAndPlatforms() {
         </div>
       </section>
 
-      {/* Reproducibility & Credits */}
+      {/* Reproduce the Results */}
       <section id="reproduce" className="mt-14 scroll-mt-20 border-t border-[#E2DFD7] pt-10">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-          <div>
-            <h2 className="text-[1.4rem] font-semibold tracking-[-0.02em] text-[#141517]">How to reproduce and verify</h2>
-            <p className="mt-1.5 text-[14.5px] text-[#43474F]">
-              Run the unit suite offline inside <code className="font-mono text-xs">halo-private</code> or evaluate any
-              checkpoint with <code className="font-mono text-xs">eval_standalone.py</code>.
-            </p>
-          </div>
+        <div className="max-w-2xl">
+          <h2 className="text-[1.4rem] font-semibold tracking-[-0.02em] text-[#141517]">
+            Clone and reproduce the results
+          </h2>
+          <p className="mt-1.5 text-[14.5px] text-[#43474F]">
+            Clone the repository and pick any track branch (<code className="font-mono text-xs">ft-hf</code>,{" "}
+            <code className="font-mono text-xs">ft-mistral</code>, <code className="font-mono text-xs">ft-gemma</code>,
+            or <code className="font-mono text-xs">ft-nemotron</code>). All 114 unit and simulator tests run locally on CPU
+            with zero API keys.
+          </p>
         </div>
 
+        {/* Step 1: Clone & Install */}
+        <div className="mt-5 overflow-hidden rounded-xl border border-[#E2DFD7] bg-white">
+          <div className="flex items-center justify-between gap-2 border-b border-[#E2DFD7] bg-[#F8F7F4] px-4 py-2.5">
+            <div className="flex items-center gap-2 text-xs font-semibold text-[#141517]">
+              <GitBranch className="h-3.5 w-3.5 text-[#1D4ED8]" aria-hidden="true" />
+              <span>Step 1 · Clone repository and install dependencies</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => copyText(CLONE_STEP, setCopiedClone)}
+              className="inline-flex min-h-[30px] items-center gap-1.5 rounded-md border border-[#E2DFD7] bg-white px-2.5 py-1 text-xs font-medium text-[#141517] hover:bg-[#F1EFE9]"
+            >
+              {copiedClone ? (
+                <>
+                  <Check className="h-3.5 w-3.5 text-[#047857]" aria-hidden="true" />
+                  <span>Copied</span>
+                </>
+              ) : (
+                <>
+                  <Copy className="h-3.5 w-3.5 text-[#646973]" aria-hidden="true" />
+                  <span>Copy</span>
+                </>
+              )}
+            </button>
+          </div>
+          <pre className="overflow-x-auto bg-white p-4 font-mono text-xs leading-relaxed text-[#141517]">
+            {CLONE_STEP}
+          </pre>
+        </div>
+
+        {/* Step 2: Test, Run on Mac, or Evaluate / Retrain */}
         <div className="mt-4 overflow-hidden rounded-xl border border-[#E2DFD7] bg-white">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E2DFD7] bg-[#F8F7F4] px-3 py-2">
-            <div className="flex flex-wrap gap-1.5" role="tablist" aria-label="Reproduction commands">
+            <div className="flex flex-wrap gap-1.5" role="tablist" aria-label="Step 2 commands">
               {REPRO_COMMANDS.map((c) => (
                 <button
                   key={c.id}
@@ -209,7 +291,7 @@ export function MethodAndPlatforms() {
                   aria-selected={activeCmdId === c.id}
                   onClick={() => {
                     setActiveCmdId(c.id);
-                    setCopied(false);
+                    setCopiedCmd(false);
                   }}
                   className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
                     activeCmdId === c.id
@@ -224,10 +306,10 @@ export function MethodAndPlatforms() {
 
             <button
               type="button"
-              onClick={handleCopy}
-              className="inline-flex min-h-[32px] items-center gap-1.5 rounded-md border border-[#E2DFD7] bg-white px-2.5 py-1 text-xs font-medium text-[#141517] hover:bg-[#F1EFE9]"
+              onClick={() => copyText(activeCmd.command, setCopiedCmd)}
+              className="inline-flex min-h-[30px] items-center gap-1.5 rounded-md border border-[#E2DFD7] bg-white px-2.5 py-1 text-xs font-medium text-[#141517] hover:bg-[#F1EFE9]"
             >
-              {copied ? (
+              {copiedCmd ? (
                 <>
                   <Check className="h-3.5 w-3.5 text-[#047857]" aria-hidden="true" />
                   <span>Copied</span>
@@ -241,17 +323,17 @@ export function MethodAndPlatforms() {
             </button>
           </div>
 
-          <pre className="overflow-x-auto bg-[#FFFFFF] p-4 font-mono text-xs leading-relaxed text-[#141517]">
+          <pre className="overflow-x-auto bg-white p-4 font-mono text-xs leading-relaxed text-[#141517]">
             {activeCmd.command}
           </pre>
         </div>
 
         <footer className="mt-8 flex flex-col gap-2 border-t border-[#E2DFD7] pt-6 text-xs text-[#646973] sm:flex-row sm:items-center sm:justify-between">
           <div>
-            Built on <strong className="font-medium text-[#141517]">Halo 1.3.0</strong> (
-            <code className="font-mono">db5cca3f</code>) · External suites: BFCL v3, IFEval, InjecAgent, MMLU, MMLU-Pro
+            Built with <strong className="font-medium text-[#141517]">Halo 1.3.0</strong> · External suites: BFCL v3,
+            IFEval, InjecAgent, MMLU-Pro
           </div>
-          <div>Team lead: @bberenberg · Private pre-cutoff build (final_review: false)</div>
+          <div>Team lead: @bberenberg</div>
         </footer>
       </section>
     </div>

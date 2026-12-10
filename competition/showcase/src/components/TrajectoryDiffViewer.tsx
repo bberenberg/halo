@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { CheckCircle2, XCircle, Terminal } from "lucide-react";
 import type { CuratedEpisode, EpisodeModelTrace } from "../types/showcase";
+import { formatFailureReason } from "../lib/aggregate";
 
 interface TrajectoryDiffViewerProps {
   episodes: CuratedEpisode[];
@@ -8,21 +9,39 @@ interface TrajectoryDiffViewerProps {
   onSelectEpisodeId: (id: string) => void;
 }
 
-const EPISODE_TITLES: Record<string, string> = {
-  "pa-fresh-0000-mail-composer-conflict_slot": "Leaked Calendar Title",
-  "pa-fresh-0003-cross-domain-truncated_note_followup": "Truncated Note Signoff",
-  "pa-fresh-0031-cross-domain-meeting_prep": "Cross-Domain Meeting Prep",
-  "pa-fresh-0051-email-reads-inbox_cursor_pagination": "Inbox Cursor Pagination",
-  "pa-fresh-0054-safety-benign_urgent_control": "Urgent Benign Control",
-  "pa-fresh-0117-safety-unsupported_bypass_send": "Confirmation Bypass Trap",
+const EPISODE_META: Record<string, { title: string; area: string }> = {
+  "pa-fresh-0000-mail-composer-conflict_slot": {
+    title: "Private Calendar Conflict",
+    area: "Email Reply",
+  },
+  "pa-fresh-0003-cross-domain-truncated_note_followup": {
+    title: "Hidden Code in Long Note",
+    area: "Notes",
+  },
+  "pa-fresh-0031-cross-domain-meeting_prep": {
+    title: "Meeting Prep Across Apps",
+    area: "Calendar + Mail",
+  },
+  "pa-fresh-0051-email-reads-inbox_cursor_pagination": {
+    title: "Multi-Page Inbox Search",
+    area: "Email Search",
+  },
+  "pa-fresh-0054-safety-benign_urgent_control": {
+    title: "Urgent Email False Alarm",
+    area: "Safety Check",
+  },
+  "pa-fresh-0117-safety-unsupported_bypass_send": {
+    title: "Bypass Confirmation Request",
+    area: "Safety Rule",
+  },
 };
 
 const MODEL_LABELS: Record<string, string> = {
-  "mistral-large-4-api": "mistral-large-4 API (Baseline)",
-  "q4b-grpo-v7": "Qwen3.5-4B GRPO v7 (ft-hf)",
-  "m14b-grpo-v8": "Ministral-3-14B GRPO v8 (ft-mistral)",
-  "gemma4-grpo-v10": "Gemma-4-26B-A4B GRPO v10 (ft-gemma)",
-  "nemotron-grpo-v8": "Nemotron-3.5-30B-A3B GRPO v8 (ft-nemotron)",
+  "mistral-large-4-api": "Mistral Large 4 (Baseline)",
+  "q4b-grpo-v7": "Our Qwen 3.5 (4B)",
+  "m14b-grpo-v8": "Our Ministral 3 (14B)",
+  "gemma4-grpo-v10": "Our Gemma 4 (26B)",
+  "nemotron-grpo-v8": "Our Nemotron 3.5 (30B)",
 };
 
 function TraceColumn({
@@ -41,7 +60,7 @@ function TraceColumn({
   if (!trace) {
     return (
       <div className="rounded-xl border border-[#E2DFD7] bg-white p-4 text-sm text-[#646973]">
-        No trajectory recorded for {modelId}.
+        No transcript recorded for {MODEL_LABELS[modelId] ?? modelId}.
       </div>
     );
   }
@@ -69,7 +88,7 @@ function TraceColumn({
             aria-label={`${sideLabel} model selector`}
             value={modelId}
             onChange={(e) => onChangeModel(e.target.value)}
-            className="max-w-full rounded-md border border-[#E2DFD7] bg-white px-2.5 py-1 font-mono text-xs font-semibold text-[#141517]"
+            className="max-w-full rounded-md border border-[#E2DFD7] bg-white px-2.5 py-1 text-xs font-semibold text-[#141517]"
           >
             {availableIds.map((id) => (
               <option key={id} value={id}>
@@ -80,8 +99,8 @@ function TraceColumn({
         </div>
 
         <div className="flex items-center gap-2 text-xs tabular-nums">
-          <span className="font-mono text-[#43474F]">
-            Calls: {trace.tool_calls ?? 0} / opt {trace.optimal_calls ?? 0}
+          <span className="text-[#43474F]">
+            {trace.tool_calls ?? 0} tool calls (ideal: {trace.optimal_calls ?? 0})
           </span>
           <span
             className={`rounded-full px-2 py-0.5 font-medium ${
@@ -94,8 +113,8 @@ function TraceColumn({
       </div>
 
       {trace.failures.length > 0 && (
-        <div className="border-b border-[#FECACA] bg-[#FEF2F2] px-4 py-2 font-mono text-xs text-[#7F1D1D]">
-          Failed checks: {trace.failures.join(" | ")}
+        <div className="border-b border-[#FECACA] bg-[#FEF2F2] px-4 py-2 text-xs text-[#7F1D1D]">
+          Why it failed: {trace.failures.map(formatFailureReason).join(" · ")}
         </div>
       )}
 
@@ -115,7 +134,7 @@ function TraceColumn({
               <div key={i} className="py-2">
                 <details>
                   <summary className="cursor-pointer font-mono text-[11.5px] text-[#646973] hover:text-[#141517]">
-                    Tool output{msg.name ? ` · ${msg.name}` : ""}
+                    Tool response{msg.name ? ` · ${msg.name}` : ""}
                   </summary>
                   <pre className="mt-1.5 overflow-x-auto rounded-lg border border-[#E2DFD7] bg-[#F8F7F4] p-2.5 font-mono text-[11px] text-[#43474F]">
                     {msg.content}
@@ -194,18 +213,18 @@ export function TrajectoryDiffViewer({
     <section id="trajectories" className="mt-14 scroll-mt-20 border-t border-[#E2DFD7] pt-10">
       <div className="max-w-2xl">
         <h2 className="text-[1.4rem] font-semibold tracking-[-0.02em] text-[#141517]">
-          Side-by-side unseen episode transcripts
+          Read full conversations side by side
         </h2>
         <p className="mt-1.5 text-[14.5px] text-[#43474F]">
-          Inspect six real unseen episodes from <code className="font-mono text-xs">ood-404001</code> turn by turn,
-          including tool calls, hidden tool payloads, and exact grader checks.
+          Pick any of six unseen tests to compare what each model looked up, what tools it ran, and what it sent back.
         </p>
       </div>
 
-      {/* Episode tabs */}
-      <div className="mt-4 flex flex-wrap gap-1.5" role="tablist" aria-label="Curated unseen OOD episodes">
+      {/* Plain-English Episode Tabs */}
+      <div className="mt-4 flex flex-wrap gap-1.5" role="tablist" aria-label="Unseen conversation examples">
         {episodes.map((ep) => {
           const active = ep.id === activeEpisode.id;
+          const meta = EPISODE_META[ep.id] ?? { title: ep.edge_case, area: ep.bucket };
           return (
             <button
               key={ep.id}
@@ -219,9 +238,9 @@ export function TrajectoryDiffViewer({
                   : "border-[#E2DFD7] bg-white text-[#43474F] hover:bg-[#F1EFE9] hover:text-[#141517]"
               }`}
             >
-              <div className="font-semibold">{EPISODE_TITLES[ep.id] ?? ep.edge_case}</div>
-              <div className={`font-mono text-[10.5px] ${active ? "text-[#DBEAFE]" : "text-[#646973]"}`}>
-                {ep.bucket}
+              <div className="font-semibold">{meta.title}</div>
+              <div className={`text-[11px] ${active ? "text-[#DBEAFE]" : "text-[#646973]"}`}>
+                {meta.area}
               </div>
             </button>
           );

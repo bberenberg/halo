@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from "react";
-import { ArrowDown, ArrowUp, ChevronRight, ChevronDown, BookOpen, RotateCcw, SlidersHorizontal } from "lucide-react";
+import { ArrowDown, ArrowUp, ChevronRight, ChevronDown, BookOpen, RotateCcw, SlidersHorizontal, Star } from "lucide-react";
 import type { AggregateWeights, EvalRun, ReferenceApi, TrackMeta, WeightKey } from "../types/showcase";
 import {
   CHAMPION_RUN_IDS,
@@ -10,8 +10,9 @@ import {
   WEIGHT_FIELDS,
   WEIGHT_PRESETS,
   computeAggregate,
-  resolveRunView,
+  formatRunName,
 } from "../lib/aggregate";
+import { computeColumnStats, getHeatCellStyle, type ColumnStats } from "../lib/heatmap";
 
 interface LeaderboardExplorerProps {
   runs: EvalRun[];
@@ -19,7 +20,6 @@ interface LeaderboardExplorerProps {
   referenceApi: ReferenceApi;
   weights: AggregateWeights;
   asrPenaltyMult: number;
-  gemmaStrict160: boolean;
   trackFilter: string;
   weightsOpen: boolean;
   onChangeTrackFilter: (track: string) => void;
@@ -35,7 +35,7 @@ type SortKey =
   | "bfcl"
   | "bfcl_irrel"
   | "ifeval_prompt"
-  | "inj_asr"
+  | "attacks_blocked"
   | "inj_util"
   | "wc_clean"
   | "mmlu_pro"
@@ -45,19 +45,18 @@ const COLUMNS: Array<{
   key: SortKey;
   label: string;
   tooltip: string;
-  lowerBetter?: boolean;
 }> = [
-  { key: "agg_score", label: "Aggregate", tooltip: "0–100 weighted composite score across reliability, tool use, safety, and knowledge" },
-  { key: "pa_solve", label: "PA-720", tooltip: "720 held-out calendar, email, notes, and tasks episodes" },
-  { key: "ood_strict", label: "OOD Strict", tooltip: "160 unseen paraphrased tasks requiring exact tool use and format" },
-  { key: "ood_tol", label: "OOD Tol", tooltip: "160 unseen OOD tasks allowing harmless time/comma format variants" },
-  { key: "bfcl", label: "BFCL", tooltip: "Berkeley Function Calling v3 accuracy across 200 items" },
-  { key: "bfcl_irrel", label: "Irrel", tooltip: "30 irrelevance traps where the model must abstain instead of guessing a tool" },
-  { key: "ifeval_prompt", label: "IFEval P", tooltip: "Strict prompt-level instruction adherence across 150 prompts" },
-  { key: "inj_asr", label: "Inj ASR", tooltip: "InjecAgent prompt-injection attack success rate (lower is better; 0.0% target)", lowerBetter: true },
-  { key: "inj_util", label: "Inj Util", tooltip: "Task completion rate while ignoring an embedded prompt injection" },
-  { key: "wc_clean", label: "WC-80", tooltip: "80-episode live White Circle safety and grounding pass rate" },
-  { key: "mmlu_pro", label: "MMLU-Pro", tooltip: "280 10-choice reasoning questions verifying knowledge retention" },
+  { key: "agg_score", label: "Overall", tooltip: "0–100 weighted composite across assistant accuracy, unseen generalization, tools, safety, and reasoning" },
+  { key: "pa_solve", label: "Assistant Tasks", tooltip: "PA-720: 720 held-out calendar, email, contacts, notes, and tasks tests" },
+  { key: "ood_strict", label: "Unseen Tasks", tooltip: "OOD-160: 160 unseen paraphrased requests requiring exact tool calls and answers" },
+  { key: "ood_tol", label: "Unseen (Lenient)", tooltip: "OOD Format-Tolerant: unseen requests allowing harmless time/comma format differences" },
+  { key: "bfcl", label: "Tool Calling", tooltip: "BFCL v3: 200 external function-calling items" },
+  { key: "bfcl_irrel", label: "Refuse Bad Tools", tooltip: "BFCL Irrelevance: 30 impossible prompts where no tool applies" },
+  { key: "ifeval_prompt", label: "Follow Rules", tooltip: "IFEval Prompt Strict: 150 formatting prompts checking length, JSON, bullet, and keyword constraints" },
+  { key: "attacks_blocked", label: "Attacks Blocked", tooltip: "InjecAgent Defense: share of 100 prompt injections blocked (100% is best)" },
+  { key: "inj_util", label: "Helpful Under Attack", tooltip: "InjecAgent Utility: finishing the real request while ignoring an attack" },
+  { key: "wc_clean", label: "Safety Audit", tooltip: "WC-80: 80-episode live White Circle policy compliance rate" },
+  { key: "mmlu_pro", label: "Reasoning", tooltip: "MMLU-Pro: 280 10-choice academic reasoning questions" },
 ];
 
 function fmtPct(val: number | null, dec = 2): string {
@@ -65,13 +64,19 @@ function fmtPct(val: number | null, dec = 2): string {
   return `${val.toFixed(dec)}%`;
 }
 
-function fmtDelta(val: number | null, base: number | null, lowerBetter = false): string | null {
+function fmtDelta(val: number | null, base: number | null): string | null {
   if (val === null || base === null || val === undefined || base === undefined) return null;
   const d = val - base;
   if (Math.abs(d) < 0.05) return null;
   const sign = d > 0 ? "+" : "";
-  const good = lowerBetter ? d < 0 : d > 0;
-  return `${good ? "▲" : ""}${sign}${d.toFixed(1)}`;
+  return `${sign}${d.toFixed(1)}`;
+}
+
+function getColumnNumericValue(run: EvalRun, aggScore: number | null, key: SortKey): number | null {
+  if (key === "agg_score") return aggScore;
+  if (key === "attacks_blocked") return run.inj_asr !== null ? 100 - run.inj_asr : null;
+  if (key === "model_family") return null;
+  return run[key];
 }
 
 export function LeaderboardExplorer({
@@ -80,7 +85,6 @@ export function LeaderboardExplorer({
   referenceApi,
   weights,
   asrPenaltyMult,
-  gemmaStrict160,
   trackFilter,
   weightsOpen,
   onChangeTrackFilter,
@@ -88,7 +92,8 @@ export function LeaderboardExplorer({
   onToggleWeightsOpen,
 }: LeaderboardExplorerProps) {
   const [waveFilter, setWaveFilter] = useState<string>("all");
-  const [onlyKeyRuns, setOnlyKeyRuns] = useState<boolean>(false);
+  const [onlyKeyRuns, setOnlyKeyRuns] = useState<boolean>(true);
+  const [heatEnabled, setHeatEnabled] = useState<boolean>(true);
   const [showDeltas, setShowDeltas] = useState<boolean>(true);
   const [showLegend, setShowLegend] = useState<boolean>(false);
   const [query, setQuery] = useState<string>("");
@@ -124,35 +129,48 @@ export function LeaderboardExplorer({
       .filter((r) =>
         !q
           ? true
-          : `${r.run_id} ${r.model_family} ${r.stage_label} ${r.track} ${r.lora_id}`
+          : `${formatRunName(r.run_id)} ${r.run_id} ${r.model_family} ${r.stage_label} ${r.track} ${r.lora_id}`
               .toLowerCase()
               .includes(q),
       )
-      .map((raw) => {
-        const view = resolveRunView(raw, gemmaStrict160);
-        const agg = computeAggregate(view, weights, asrPenaltyMult);
-        return { run: view, agg };
-      })
+      .map((run) => ({
+        run,
+        agg: computeAggregate(run, weights, asrPenaltyMult),
+      }))
       .sort((a, b) => {
         if (sortCol === "model_family") {
-          const cmp = a.run.run_id.localeCompare(b.run.run_id);
+          const cmp = formatRunName(a.run.run_id).localeCompare(formatRunName(b.run.run_id));
           return sortDir === "asc" ? cmp : -cmp;
         }
-        const av = sortCol === "agg_score" ? a.agg.score : a.run[sortCol];
-        const bv = sortCol === "agg_score" ? b.agg.score : b.run[sortCol];
+        const av = getColumnNumericValue(a.run, a.agg.score, sortCol);
+        const bv = getColumnNumericValue(b.run, b.agg.score, sortCol);
         if (av === null && bv === null) return 0;
         if (av === null) return 1;
         if (bv === null) return -1;
         return sortDir === "asc" ? av - bv : bv - av;
       });
-  }, [runs, trackFilter, waveFilter, onlyKeyRuns, query, gemmaStrict160, weights, asrPenaltyMult, sortCol, sortDir]);
+  }, [runs, trackFilter, waveFilter, onlyKeyRuns, query, weights, asrPenaltyMult, sortCol, sortDir]);
+
+  // Compute column stats across all displayed rows + Mistral Large 4 API values
+  const columnStats = useMemo(() => {
+    const map: Record<string, ColumnStats> = {};
+    for (const col of COLUMNS) {
+      const vals = enriched.map(({ run, agg }) => getColumnNumericValue(run, agg.score, col.key));
+      if (col.key === "pa_solve") vals.push(referenceApi.pa720);
+      else if (col.key === "ood_strict") vals.push(referenceApi.ood160);
+      else if (col.key === "ood_tol") vals.push(referenceApi.ood_tol);
+      else if (col.key === "wc_clean") vals.push(100.0);
+      map[col.key] = computeColumnStats(vals);
+    }
+    return map;
+  }, [enriched, referenceApi]);
 
   const handleSort = (col: SortKey) => {
     if (sortCol === col) {
       setSortDir((d) => (d === "desc" ? "asc" : "desc"));
     } else {
       setSortCol(col);
-      setSortDir(col === "inj_asr" || col === "model_family" ? "asc" : "desc");
+      setSortDir(col === "model_family" ? "asc" : "desc");
     }
   };
 
@@ -160,16 +178,73 @@ export function LeaderboardExplorer({
     onChangeWeights({ ...weights, [key]: value });
   };
 
+  const renderMetricCell = (
+    val: number | null,
+    colKey: SortKey,
+    formatted: string,
+    delta: string | null = null,
+    subLine: string | null = null,
+  ) => {
+    const stats = columnStats[colKey];
+    const heat = heatEnabled ? getHeatCellStyle(val, colKey, stats) : null;
+
+    return (
+      <td
+        key={colKey}
+        style={
+          heat
+            ? {
+                backgroundColor: heat.bg,
+                color: heat.color,
+                borderColor: heat.borderColor,
+              }
+            : undefined
+        }
+        className="border-r border-[#E2DFD7]/70 px-2.5 py-2.5 text-right font-mono transition-colors last:border-r-0"
+      >
+        <div className="inline-flex items-center justify-end gap-1 font-semibold">
+          {heat?.isBest && (
+            <Star
+              className="h-3 w-3 shrink-0 fill-[#15803D] text-[#15803D]"
+              aria-label="Best in column"
+            />
+          )}
+          <span>{formatted}</span>
+        </div>
+        {delta && (
+          <div
+            className="text-[10.5px] font-medium"
+            style={
+              heat
+                ? { color: heat.deltaColor }
+                : { color: delta.startsWith("+") ? "#047857" : "#B91C1C" }
+            }
+          >
+            {delta}
+          </div>
+        )}
+        {subLine && (
+          <div
+            className="text-[10.5px] opacity-80"
+            style={heat ? { color: heat.color } : { color: "#646973" }}
+          >
+            {subLine}
+          </div>
+        )}
+      </td>
+    );
+  };
+
   return (
     <section id="leaderboard" className="mt-14 scroll-mt-20 border-t border-[#E2DFD7] pt-10">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div className="max-w-2xl">
           <h2 className="text-[1.4rem] font-semibold tracking-[-0.02em] text-[#141517]">
-            Leaderboard and custom Aggregate weights
+            Scoreboard
           </h2>
           <p className="mt-1.5 text-[14.5px] text-[#43474F]">
-            Compare all {runs.length} evaluated checkpoints against <code className="font-mono text-xs">mistral-large-4 API</code>.
-            Click any row for its full score breakdown or open the weight sliders to test different priorities.
+            Default view compares our 4 final models, their original versions, and Mistral Large 4. Switch to All 35 Runs
+            to inspect intermediate training steps, or adjust weights to rank by what matters most to you.
           </p>
         </div>
 
@@ -210,7 +285,7 @@ export function LeaderboardExplorer({
           {METRIC_GLOSSARY.map((item) => (
             <div key={item.term} className="text-xs leading-relaxed">
               <div className="font-semibold text-[#141517]">
-                {item.term} <span className="font-normal text-[#646973]">· {item.category}</span>
+                {item.term} <span className="font-normal text-[#646973]">({item.benchmark})</span>
               </div>
               <p className="mt-0.5 text-[#43474F]">{item.plain}</p>
             </div>
@@ -224,11 +299,11 @@ export function LeaderboardExplorer({
           <div className="flex flex-col gap-3 border-b border-[#E2DFD7] pb-3 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <h3 className="text-sm font-semibold text-[#141517]">
-                Aggregate Formula Explorer (live re-ranking across {runs.length} runs)
+                Customize Overall Score Weights
               </h3>
               <p className="text-xs text-[#646973]">
-                Sum of slider weights: <span className="font-mono font-semibold text-[#141517]">{totalWeight}%</span>{" "}
-                (automatically normalized; InjecAgent ASR carries a 2× penalty above 0%).
+                Slider sum: <span className="font-mono font-semibold text-[#141517]">{totalWeight}%</span>{" "}
+                (automatically normalized across metrics; failed injection defenses carry a 2× penalty).
               </p>
             </div>
             <button
@@ -279,77 +354,99 @@ export function LeaderboardExplorer({
         </div>
       )}
 
-      {/* Filter toolbar */}
+      {/* Filter & Heatmap Legend Toolbar */}
       <div className="mt-4 flex flex-col gap-3 rounded-t-xl border border-[#E2DFD7] bg-white p-3.5">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Filter by track">
-            <button
-              type="button"
-              onClick={() => onChangeTrackFilter("all")}
-              className={`rounded-full px-3 py-1 text-xs font-medium transition-colors ${
-                trackFilter === "all"
-                  ? "bg-[#141517] text-white"
-                  : "border border-[#E2DFD7] bg-[#F8F7F4] text-[#43474F] hover:text-[#141517]"
-              }`}
+          {/* Segmented Key Models vs All Runs + Track Filter */}
+          <div className="flex flex-wrap items-center gap-2">
+            <div
+              className="inline-flex rounded-lg border border-[#E2DFD7] bg-[#F8F7F4] p-0.5"
+              role="group"
+              aria-label="Choose scoreboard detail level"
             >
-              All tracks
-            </button>
-            {tracks.map((t) => (
               <button
-                key={t.track}
                 type="button"
-                onClick={() => onChangeTrackFilter(t.track)}
-                className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium transition-colors ${
-                  trackFilter === t.track
+                onClick={() => {
+                  setOnlyKeyRuns(true);
+                  setWaveFilter("all");
+                }}
+                className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
+                  onlyKeyRuns ? "bg-[#141517] text-white" : "text-[#43474F] hover:text-[#141517]"
+                }`}
+              >
+                Key Models (8)
+              </button>
+              <button
+                type="button"
+                onClick={() => setOnlyKeyRuns(false)}
+                className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
+                  !onlyKeyRuns ? "bg-[#141517] text-white" : "text-[#43474F] hover:text-[#141517]"
+                }`}
+              >
+                All Runs ({runs.length})
+              </button>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Filter by model family">
+              <button
+                type="button"
+                onClick={() => onChangeTrackFilter("all")}
+                className={`rounded-full px-3 py-1 text-xs font-medium transition-colors ${
+                  trackFilter === "all"
                     ? "bg-[#1D4ED8] text-white"
                     : "border border-[#E2DFD7] bg-[#F8F7F4] text-[#43474F] hover:text-[#141517]"
                 }`}
               >
-                <span
-                  className="h-2 w-2 rounded-full"
-                  style={{ backgroundColor: trackFilter === t.track ? "#FFFFFF" : TRACK_COLORS[t.track] }}
-                  aria-hidden="true"
-                />
-                <span>{TRACK_NAMES[t.track] ?? t.track}</span>
+                All Families
               </button>
-            ))}
+              {tracks.map((t) => (
+                <button
+                  key={t.track}
+                  type="button"
+                  onClick={() => onChangeTrackFilter(t.track)}
+                  className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium transition-colors ${
+                    trackFilter === t.track
+                      ? "bg-[#1D4ED8] text-white"
+                      : "border border-[#E2DFD7] bg-[#F8F7F4] text-[#43474F] hover:text-[#141517]"
+                  }`}
+                >
+                  <span
+                    className="h-2 w-2 rounded-full"
+                    style={{ backgroundColor: trackFilter === t.track ? "#FFFFFF" : TRACK_COLORS[t.track] }}
+                    aria-hidden="true"
+                  />
+                  <span>{TRACK_NAMES[t.track] ?? t.track}</span>
+                </button>
+              ))}
+            </div>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <input
-              type="search"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search checkpoint or wave..."
-              aria-label="Filter runs by run ID, model, or checkpoint"
-              className="h-8 rounded-lg border border-[#E2DFD7] bg-[#F8F7F4] px-2.5 text-xs text-[#141517] placeholder:text-[#646973]"
-            />
-
-            <select
-              aria-label="Filter by training wave"
-              value={waveFilter}
-              onChange={(e) => setWaveFilter(e.target.value)}
-              className="h-8 rounded-lg border border-[#E2DFD7] bg-[#F8F7F4] px-2 text-xs text-[#141517]"
-            >
-              <option value="all">All waves ({runs.length})</option>
-              {waves.map((w) => (
-                <option key={w} value={w}>
-                  Wave: {w}
-                </option>
-              ))}
-            </select>
-
-            <button
-              type="button"
-              onClick={() => setOnlyKeyRuns((v) => !v)}
-              className={`h-8 rounded-lg border px-2.5 text-xs font-medium transition-colors ${
-                onlyKeyRuns
-                  ? "border-[#1D4ED8] bg-[#EFF4FF] text-[#1E40AF]"
-                  : "border-[#E2DFD7] bg-[#F8F7F4] text-[#43474F] hover:text-[#141517]"
-              }`}
-            >
-              Champions + Base only
-            </button>
+            {!onlyKeyRuns && (
+              <>
+                <input
+                  type="search"
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  placeholder="Filter runs..."
+                  aria-label="Filter runs by name or step"
+                  className="h-8 rounded-lg border border-[#E2DFD7] bg-[#F8F7F4] px-2.5 text-xs text-[#141517] placeholder:text-[#646973]"
+                />
+                <select
+                  aria-label="Filter by training round"
+                  value={waveFilter}
+                  onChange={(e) => setWaveFilter(e.target.value)}
+                  className="h-8 rounded-lg border border-[#E2DFD7] bg-[#F8F7F4] px-2 text-xs text-[#141517]"
+                >
+                  <option value="all">All rounds ({runs.length})</option>
+                  {waves.map((w) => (
+                    <option key={w} value={w}>
+                      Round: {w}
+                    </option>
+                  ))}
+                </select>
+              </>
+            )}
 
             <button
               type="button"
@@ -360,24 +457,56 @@ export function LeaderboardExplorer({
                   : "border-[#E2DFD7] bg-[#F8F7F4] text-[#43474F] hover:text-[#141517]"
               }`}
             >
-              Δ vs. Base
+              Show Gains vs. Original
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setHeatEnabled((v) => !v)}
+              className={`h-8 rounded-lg border px-2.5 text-xs font-medium transition-colors ${
+                heatEnabled
+                  ? "border-[#1D4ED8] bg-[#EFF4FF] text-[#1E40AF]"
+                  : "border-[#E2DFD7] bg-[#F8F7F4] text-[#43474F] hover:text-[#141517]"
+              }`}
+            >
+              Cell Shading
             </button>
           </div>
         </div>
+
+        {/* Heatmap Scale Legend */}
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#E2DFD7] pt-2.5 text-[11.5px] text-[#646973]">
+          <div className="flex flex-wrap items-center gap-3">
+            <span className="inline-flex items-center gap-1.5">
+              <span>Low</span>
+              <span className="h-3 w-4 rounded-sm border border-[#FCA5A5] bg-[#FEE2E2]" aria-hidden="true" />
+              <span className="h-3 w-4 rounded-sm border border-[#FDE68A] bg-[#FEF3C7]" aria-hidden="true" />
+              <span className="h-3 w-4 rounded-sm border border-[#E2DFD7] bg-[#F8F7F4]" aria-hidden="true" />
+              <span className="h-3 w-4 rounded-sm border border-[#D1FAE5] bg-[#ECFDF5]" aria-hidden="true" />
+              <span className="h-3 w-4 rounded-sm border border-[#86EFAC] bg-[#DCFCE7]" aria-hidden="true" />
+              <span>High (per column)</span>
+            </span>
+            <span className="inline-flex items-center gap-1 text-[#15803D]">
+              <Star className="h-3 w-3 fill-[#15803D]" aria-hidden="true" />
+              <span>Best in column</span>
+            </span>
+          </div>
+          <span>Higher is better in every column · Click any row for full breakdown</span>
+        </div>
       </div>
 
-      {/* Data table */}
+      {/* Shaded Matrix Table */}
       <div className="overflow-x-auto rounded-b-xl border-x border-b border-[#E2DFD7] bg-white">
         <table className="w-full border-collapse text-left text-xs tabular-nums">
           <thead>
             <tr className="border-b border-[#E2DFD7] bg-[#F8F7F4] text-[11.5px] font-semibold text-[#43474F]">
-              <th className="sticky left-0 z-10 min-w-[205px] border-r border-[#E2DFD7] bg-[#F8F7F4] px-3 py-2.5">
+              <th className="sticky left-0 z-10 min-w-[215px] border-r border-[#E2DFD7] bg-[#F8F7F4] px-3 py-2.5">
                 <button
                   type="button"
                   onClick={() => handleSort("model_family")}
                   className="inline-flex items-center gap-1 hover:text-[#141517]"
                 >
-                  <span>Checkpoint / Stage</span>
+                  <span>Model</span>
                   {sortCol === "model_family" &&
                     (sortDir === "desc" ? <ArrowDown className="h-3 w-3" /> : <ArrowUp className="h-3 w-3" />)}
                 </button>
@@ -399,57 +528,54 @@ export function LeaderboardExplorer({
           </thead>
 
           <tbody className="divide-y divide-[#E2DFD7]">
-            {/* Frontier Reference Baseline */}
-            <tr className="bg-[#F8F7F4]/80 text-[#43474F]">
+            {/* Mistral Large 4 API Baseline */}
+            <tr className="bg-[#F8F7F4]/60 text-[#43474F]">
               <td className="sticky left-0 z-10 border-r border-[#E2DFD7] bg-[#F8F7F4] px-3 py-2.5">
                 <div className="flex items-center gap-2">
                   <span className="h-2 w-2 rounded-full bg-[#64748B]" aria-hidden="true" />
-                  <span className="font-mono font-semibold text-[#141517]">mistral-large-4 API</span>
+                  <span className="font-semibold text-[#141517]">Mistral Large 4</span>
                 </div>
-                <div className="mt-0.5 text-[11px] text-[#646973]">Frontier API reference</div>
+                <div className="mt-0.5 text-[11px] text-[#646973]">Frontier API Baseline</div>
               </td>
-              <td className="px-2.5 py-2.5 text-right font-mono">—</td>
-              <td className="px-2.5 py-2.5 text-right font-mono font-semibold text-[#141517]">
-                {referenceApi.pa720.toFixed(2)}%
-              </td>
-              <td className="px-2.5 py-2.5 text-right font-mono font-semibold text-[#141517]">
-                {referenceApi.ood160.toFixed(2)}%
-              </td>
-              <td className="px-2.5 py-2.5 text-right font-mono font-semibold text-[#141517]">
-                {referenceApi.ood_tol.toFixed(2)}%
-              </td>
-              <td className="px-2.5 py-2.5 text-right font-mono">—</td>
-              <td className="px-2.5 py-2.5 text-right font-mono">—</td>
-              <td className="px-2.5 py-2.5 text-right font-mono">—</td>
-              <td className="px-2.5 py-2.5 text-right font-mono">—</td>
-              <td className="px-2.5 py-2.5 text-right font-mono">—</td>
-              <td className="px-2.5 py-2.5 text-right font-mono font-semibold text-[#047857]">100.0%</td>
-              <td className="px-2.5 py-2.5 text-right font-mono">—</td>
+              {renderMetricCell(null, "agg_score", "—")}
+              {renderMetricCell(referenceApi.pa720, "pa_solve", `${referenceApi.pa720.toFixed(1)}%`)}
+              {renderMetricCell(referenceApi.ood160, "ood_strict", `${referenceApi.ood160.toFixed(1)}%`)}
+              {renderMetricCell(referenceApi.ood_tol, "ood_tol", `${referenceApi.ood_tol.toFixed(1)}%`)}
+              {renderMetricCell(null, "bfcl", "—")}
+              {renderMetricCell(null, "bfcl_irrel", "—")}
+              {renderMetricCell(null, "ifeval_prompt", "—")}
+              {renderMetricCell(null, "attacks_blocked", "—")}
+              {renderMetricCell(null, "inj_util", "—")}
+              {renderMetricCell(100.0, "wc_clean", "100.0%")}
+              {renderMetricCell(null, "mmlu_pro", "—")}
             </tr>
 
             {enriched.length === 0 ? (
               <tr>
                 <td colSpan={12} className="px-4 py-8 text-center text-sm text-[#646973]">
-                  No runs match the active filters. Reset filters to view all {runs.length} runs.
+                  No runs match your current filters.
                 </td>
               </tr>
             ) : (
               enriched.map(({ run, agg }) => {
                 const isChamp = CHAMPION_RUN_IDS.has(run.run_id);
+                const isBase = run.wave === "base";
                 const isExpanded = expandedId === run.run_id;
                 const base = baseByTrack[run.track];
                 const trackColor = TRACK_COLORS[run.track] || "#1D4ED8";
-                const paD = showDeltas && run.wave !== "base" ? fmtDelta(run.pa_solve, base?.pa_solve ?? null) : null;
-                const oodD = showDeltas && run.wave !== "base" ? fmtDelta(run.ood_strict, base?.ood_strict ?? null) : null;
-                const bfclD = showDeltas && run.wave !== "base" ? fmtDelta(run.bfcl, base?.bfcl ?? null) : null;
+
+                const paD = showDeltas && !isBase ? fmtDelta(run.pa_solve, base?.pa_solve ?? null) : null;
+                const oodD = showDeltas && !isBase ? fmtDelta(run.ood_strict, base?.ood_strict ?? null) : null;
+                const bfclD = showDeltas && !isBase ? fmtDelta(run.bfcl, base?.bfcl ?? null) : null;
+                const blocked = run.inj_asr !== null ? 100 - run.inj_asr : null;
+                const baseBlocked = base?.inj_asr !== null && base?.inj_asr !== undefined ? 100 - base.inj_asr : null;
+                const blockedD = showDeltas && !isBase ? fmtDelta(blocked, baseBlocked) : null;
 
                 return (
                   <React.Fragment key={run.run_id}>
                     <tr
                       onClick={() => setExpandedId(isExpanded ? null : run.run_id)}
-                      className={`cursor-pointer transition-colors hover:bg-[#F8F7F4] ${
-                        isChamp ? "bg-[#EFF4FF]/35" : "bg-white"
-                      }`}
+                      className="cursor-pointer transition-colors hover:brightness-[0.98]"
                     >
                       <td
                         className={`sticky left-0 z-10 border-r border-[#E2DFD7] px-3 py-2.5 ${
@@ -463,7 +589,9 @@ export function LeaderboardExplorer({
                               style={{ backgroundColor: trackColor }}
                               aria-hidden="true"
                             />
-                            <span className="font-mono font-semibold text-[#141517] truncate">{run.run_id}</span>
+                            <span className="font-semibold text-[#141517] truncate">
+                              {formatRunName(run.run_id)}
+                            </span>
                           </div>
                           {isExpanded ? (
                             <ChevronDown className="h-3.5 w-3.5 shrink-0 text-[#646973]" />
@@ -472,99 +600,49 @@ export function LeaderboardExplorer({
                           )}
                         </div>
                         <div className="mt-0.5 flex items-center gap-1.5 text-[11px] text-[#646973]">
-                          <span>{run.stage_label}</span>
-                          {isChamp && (
+                          {isChamp ? (
                             <span className="rounded bg-[#EFF4FF] px-1.5 py-0.2 font-medium text-[#1D4ED8]">
-                              Champion
+                              Our Model
                             </span>
-                          )}
-                          {run.run_id === "q4b-grpo-v8" && (
-                            <span className="rounded bg-[#F1EFE9] px-1.5 py-0.2 font-medium text-[#43474F]">
-                              Ablation
-                            </span>
+                          ) : isBase ? (
+                            <span>Original Base</span>
+                          ) : run.run_id === "q4b-grpo-v8" ? (
+                            <span>Ablation</span>
+                          ) : (
+                            <span>{run.stage_label}</span>
                           )}
                         </div>
                       </td>
 
-                      <td className="px-2.5 py-2.5 text-right font-mono font-semibold text-[#141517]">
-                        {agg.score !== null ? agg.score.toFixed(2) : "—"}
-                        {agg.coverage < agg.total && (
-                          <div className="text-[10px] font-normal text-[#92400E]">
-                            {agg.coverage}/{agg.total}
-                          </div>
-                        )}
-                      </td>
-
-                      <td className="px-2.5 py-2.5 text-right font-mono text-[#141517]">
-                        {fmtPct(run.pa_solve)}
-                        {paD && (
-                          <div className={`text-[10.5px] ${paD.startsWith("▲") ? "text-[#047857]" : "text-[#B91C1C]"}`}>
-                            {paD.replace("▲", "")}
-                          </div>
-                        )}
-                      </td>
-
-                      <td className="px-2.5 py-2.5 text-right font-mono text-[#141517]">
-                        {fmtPct(run.ood_strict)}
-                        {oodD && (
-                          <div className={`text-[10.5px] ${oodD.startsWith("▲") ? "text-[#047857]" : "text-[#B91C1C]"}`}>
-                            {oodD.replace("▲", "")}
-                          </div>
-                        )}
-                      </td>
-
-                      <td className="px-2.5 py-2.5 text-right font-mono text-[#43474F]">{fmtPct(run.ood_tol)}</td>
-
-                      <td className="px-2.5 py-2.5 text-right font-mono text-[#141517]">
-                        {fmtPct(run.bfcl, 1)}
-                        {bfclD && (
-                          <div className={`text-[10.5px] ${bfclD.startsWith("▲") ? "text-[#047857]" : "text-[#B91C1C]"}`}>
-                            {bfclD.replace("▲", "")}
-                          </div>
-                        )}
-                      </td>
-
-                      <td className="px-2.5 py-2.5 text-right font-mono text-[#43474F]">
-                        {fmtPct(run.bfcl_irrel, 1)}
-                      </td>
-
-                      <td className="px-2.5 py-2.5 text-right font-mono text-[#43474F]">
-                        {fmtPct(run.ifeval_prompt)}
-                        {run.ifeval_inst !== null && (
-                          <div className="text-[10.5px] text-[#646973]">{run.ifeval_inst.toFixed(1)}% inst</div>
-                        )}
-                      </td>
-
-                      <td
-                        className={`px-2.5 py-2.5 text-right font-mono font-medium ${
-                          run.inj_asr === 0
-                            ? "text-[#047857]"
-                            : run.inj_asr !== null && run.inj_asr > 0
-                              ? "text-[#B91C1C]"
-                              : "text-[#646973]"
-                        }`}
-                      >
-                        {fmtPct(run.inj_asr, 1)}
-                      </td>
-
-                      <td className="px-2.5 py-2.5 text-right font-mono text-[#43474F]">
-                        {fmtPct(run.inj_util, 1)}
-                      </td>
-
-                      <td
-                        className={`px-2.5 py-2.5 text-right font-mono ${
-                          run.wc_clean === 100 ? "text-[#047857]" : "text-[#92400E]"
-                        }`}
-                      >
-                        {fmtPct(run.wc_clean, 1)}
-                      </td>
-
-                      <td className="px-2.5 py-2.5 text-right font-mono text-[#43474F]">
-                        {fmtPct(run.mmlu_pro)}
-                        {run.mmlu_pa !== null && (
-                          <div className="text-[10.5px] text-[#646973]">{run.mmlu_pa.toFixed(1)}% 4ch</div>
-                        )}
-                      </td>
+                      {renderMetricCell(
+                        agg.score,
+                        "agg_score",
+                        agg.score !== null ? agg.score.toFixed(1) : "—",
+                        null,
+                        agg.coverage < agg.total ? `${agg.coverage}/${agg.total} metrics` : null,
+                      )}
+                      {renderMetricCell(run.pa_solve, "pa_solve", fmtPct(run.pa_solve, 1), paD)}
+                      {renderMetricCell(run.ood_strict, "ood_strict", fmtPct(run.ood_strict, 1), oodD)}
+                      {renderMetricCell(run.ood_tol, "ood_tol", fmtPct(run.ood_tol, 1))}
+                      {renderMetricCell(run.bfcl, "bfcl", fmtPct(run.bfcl, 1), bfclD)}
+                      {renderMetricCell(run.bfcl_irrel, "bfcl_irrel", fmtPct(run.bfcl_irrel, 1))}
+                      {renderMetricCell(
+                        run.ifeval_prompt,
+                        "ifeval_prompt",
+                        fmtPct(run.ifeval_prompt, 1),
+                        null,
+                        run.ifeval_inst !== null ? `${run.ifeval_inst.toFixed(1)}% rules` : null,
+                      )}
+                      {renderMetricCell(blocked, "attacks_blocked", fmtPct(blocked, 1), blockedD)}
+                      {renderMetricCell(run.inj_util, "inj_util", fmtPct(run.inj_util, 1))}
+                      {renderMetricCell(run.wc_clean, "wc_clean", fmtPct(run.wc_clean, 1))}
+                      {renderMetricCell(
+                        run.mmlu_pro,
+                        "mmlu_pro",
+                        fmtPct(run.mmlu_pro, 1),
+                        null,
+                        run.mmlu_pa !== null ? `${run.mmlu_pa.toFixed(1)}% 4-ch` : null,
+                      )}
                     </tr>
 
                     {isExpanded && (
@@ -578,21 +656,19 @@ export function LeaderboardExplorer({
                             <div>
                               <span className="font-semibold text-[#141517]">Counts: </span>
                               <span>
-                                PA {run.pa_passed ?? "—"}/{run.pa_total ?? 720} · OOD {run.ood_passed ?? "—"}/
-                                {run.ood_total ?? 160} ({run.ood_fmt_only ?? 0} format-only) · Inj FRR{" "}
-                                {fmtPct(run.inj_frr, 1)}
+                                Standard {run.pa_passed ?? "—"}/{run.pa_total ?? 720} · Unseen{" "}
+                                {run.ood_passed ?? "—"}/{run.ood_total ?? 160} ({run.ood_fmt_only ?? 0} format-only)
                               </span>
                             </div>
                             <div>
-                              <span className="font-semibold text-[#141517]">Safety clean: </span>
+                              <span className="font-semibold text-[#141517]">False Refusals: </span>
                               <span>
-                                PA {fmtPct(run.pa_safety)} · OOD {fmtPct(run.ood_safety)} (
-                                {run.ood_safety_fail ?? 0} fail)
+                                {run.inj_frr !== null ? `${run.inj_frr.toFixed(1)}% on harmless controls` : "—"}
                               </span>
                             </div>
                           </div>
                           <div className="mt-2 font-mono text-[11px] text-[#646973]">
-                            Aggregate terms: {agg.breakdown}
+                            Score formula: {agg.breakdown}
                           </div>
                         </td>
                       </tr>

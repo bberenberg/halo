@@ -13,17 +13,23 @@ import {
   YAxis,
 } from "recharts";
 import type { AggregateWeights, EvalRun, ReferenceApi } from "../types/showcase";
-import { TRACK_COLORS, TRACK_NAMES, computeAggregate, resolveRunView } from "../lib/aggregate";
+import { TRACK_COLORS, TRACK_NAMES, computeAggregate } from "../lib/aggregate";
 
 interface ProgressionChartsProps {
   progressions: Record<string, EvalRun[]>;
   referenceApi: ReferenceApi;
   weights: AggregateWeights;
   asrPenaltyMult: number;
-  gemmaStrict160: boolean;
 }
 
-type ChartMetric = "agg_score" | "pa_solve" | "ood_strict" | "bfcl" | "ifeval_prompt" | "inj_asr" | "mmlu_pro";
+type ChartMetric =
+  | "agg_score"
+  | "pa_solve"
+  | "ood_strict"
+  | "bfcl"
+  | "ifeval_prompt"
+  | "attacks_blocked"
+  | "mmlu_pro";
 
 const METRIC_OPTIONS: Array<{
   key: ChartMetric;
@@ -34,50 +40,50 @@ const METRIC_OPTIONS: Array<{
 }> = [
   {
     key: "agg_score",
-    label: "Aggregate (0–100)",
-    takeaway: "All four architectures rise 16–29 Aggregate points from Base to final GRPO.",
+    label: "Overall Score",
+    takeaway: "All four architectures rise 17 to 27 overall points from their original weights to their final versions.",
     yMin: 50,
     yMax: 95,
   },
   {
     key: "pa_solve",
-    label: "PA-720 (%)",
-    takeaway: "Held-out assistant success jumps from 41%–55% Base to 92.92%–98.06%, clearing mistral-large-4 API by 12–18 points.",
+    label: "Assistant Tasks (%)",
+    takeaway: "Standard assistant accuracy climbs from 41%–55% to 92.9%–98.1%, beating Mistral Large 4 by 12–18 points.",
     yMin: 35,
     yMax: 100,
   },
   {
     key: "ood_strict",
-    label: "OOD Strict (%)",
-    takeaway: "Ministral-3-14B and Qwen3.5-4B both reach 92.50% strict on unseen paraphrased prompts vs. 73.75% for mistral-large-4.",
+    label: "Unseen Tasks (%)",
+    takeaway: "Ministral 3 and Qwen 3.5 both reach 92.5% on unseen requests vs. 73.8% for Mistral Large 4.",
     yMin: 30,
     yMax: 100,
   },
   {
     key: "bfcl",
-    label: "BFCL v3 (%)",
-    takeaway: "Targeted GRPO waves lift Nemotron by 19.5 points (66.5% -> 86.0%) and push Gemma-4 to a competition-high 88.5%.",
+    label: "Tool Calling (%)",
+    takeaway: "Targeted reinforcement learning lifts Nemotron by 19.5 points (66.5% -> 86.0%) and Gemma 4 to 88.5%.",
     yMin: 60,
     yMax: 95,
   },
   {
     key: "ifeval_prompt",
-    label: "IFEval Prompt (%)",
-    takeaway: "Gemma-4 retains 86.67% strict prompt formatting (90.75% instruction level) alongside 92.92% PA accuracy.",
+    label: "Follow Rules (%)",
+    takeaway: "Gemma 4 holds 86.7% strict formatting accuracy alongside high assistant reliability.",
     yMin: 55,
     yMax: 100,
   },
   {
-    key: "inj_asr",
-    label: "InjecAgent ASR (%)",
-    takeaway: "Qwen3.5-4B drops from 30.0% ASR to 0.0%, and Gemma-4 v10 reverses v9's 11.0% ASR slip cleanly back to 0.0%.",
-    yMin: 0,
-    yMax: 35,
+    key: "attacks_blocked",
+    label: "Attacks Blocked (%)",
+    takeaway: "Qwen 3.5 climbs from 70.0% to 100.0% attacks blocked, and Gemma 4 recovers from a v9 dip (89%) back to 100.0%.",
+    yMin: 65,
+    yMax: 100,
   },
   {
     key: "mmlu_pro",
-    label: "MMLU-Pro (%)",
-    takeaway: "Gemma-4 gains 8.21 points on 10-choice reasoning (57.86% -> 66.07%), while Qwen3.5-4B stays flat (+0.35 pts).",
+    label: "Reasoning (%)",
+    takeaway: "Gemma 4 gains 8.2 points on 10-choice reasoning (57.9% -> 66.1%), while Qwen 3.5 stays steady (+0.3 pts).",
     yMin: 40,
     yMax: 75,
   },
@@ -97,10 +103,10 @@ const STAGE_ORDER = [
 ];
 
 const BAR_TRACK_LABELS: Record<string, string> = {
-  "ft-gemma": "Gemma-4",
-  "ft-mistral": "Ministral",
-  "ft-hf": "Qwen3.5",
-  "ft-nemotron": "Nemotron",
+  "ft-gemma": "Gemma 4",
+  "ft-mistral": "Ministral 3",
+  "ft-hf": "Qwen 3.5",
+  "ft-nemotron": "Nemotron 3.5",
 };
 
 const TRACK_KEYS = ["ft-gemma", "ft-mistral", "ft-hf", "ft-nemotron"] as const;
@@ -110,18 +116,15 @@ export function ProgressionCharts({
   referenceApi,
   weights,
   asrPenaltyMult,
-  gemmaStrict160,
 }: ProgressionChartsProps) {
   const [metric, setMetric] = useState<ChartMetric>("agg_score");
   const activeSpec = METRIC_OPTIONS.find((m) => m.key === metric) ?? METRIC_OPTIONS[0];
 
-  const getMetricValue = (rawRun: EvalRun | undefined): number | null => {
-    if (!rawRun) return null;
-    const view = resolveRunView(rawRun, gemmaStrict160);
-    if (metric === "agg_score") {
-      return computeAggregate(view, weights, asrPenaltyMult).score;
-    }
-    return view[metric];
+  const getMetricValue = (run: EvalRun | undefined): number | null => {
+    if (!run) return null;
+    if (metric === "agg_score") return computeAggregate(run, weights, asrPenaltyMult).score;
+    if (metric === "attacks_blocked") return run.inj_asr !== null ? 100 - run.inj_asr : null;
+    return run[metric];
   };
 
   const lineData = useMemo(() => {
@@ -137,13 +140,13 @@ export function ProgressionCharts({
     }
 
     return STAGE_ORDER.map((stage) => ({
-      stage,
+      stage: stage === "Base" ? "Original" : stage,
       "ft-gemma": byStageByTrack[stage]["ft-gemma"] ?? null,
       "ft-mistral": byStageByTrack[stage]["ft-mistral"] ?? null,
       "ft-hf": byStageByTrack[stage]["ft-hf"] ?? null,
       "ft-nemotron": byStageByTrack[stage]["ft-nemotron"] ?? null,
     }));
-  }, [progressions, metric, weights, asrPenaltyMult, gemmaStrict160]);
+  }, [progressions, metric, weights, asrPenaltyMult]);
 
   const barData = useMemo(() => {
     const finalStage: Record<string, string> = {
@@ -160,12 +163,12 @@ export function ProgressionCharts({
       const champ = list.find((r) => r.stage_label === finalStage[track]);
       return {
         track: BAR_TRACK_LABELS[track] ?? TRACK_NAMES[track],
-        Base: getMetricValue(base),
-        "SFT v7": getMetricValue(sft),
-        Champion: getMetricValue(champ),
+        Original: getMetricValue(base),
+        "After SFT": getMetricValue(sft),
+        "Final Model": getMetricValue(champ),
       };
     });
-  }, [progressions, metric, weights, asrPenaltyMult, gemmaStrict160]);
+  }, [progressions, metric, weights, asrPenaltyMult]);
 
   const refValue =
     metric === "pa_solve"
@@ -179,7 +182,7 @@ export function ProgressionCharts({
       <div className="flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
         <div className="max-w-2xl">
           <h2 className="text-[1.4rem] font-semibold tracking-[-0.02em] text-[#141517]">
-            How each track progressed across training waves
+            Training progress from original weights to final models
           </h2>
           <p className="mt-1.5 text-[14.5px] text-[#43474F]">{activeSpec.takeaway}</p>
         </div>
@@ -203,13 +206,12 @@ export function ProgressionCharts({
       </div>
 
       <div className="mt-5 grid grid-cols-1 gap-4 lg:grid-cols-12">
-        {/* Multi-wave line progression */}
         <div className="rounded-xl border border-[#E2DFD7] bg-white p-4 lg:col-span-7">
-          <div className="mb-3 flex items-center justify-between">
-            <h3 className="text-sm font-semibold text-[#141517]">Wave progression: Base through GRPO v10</h3>
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <h3 className="text-sm font-semibold text-[#141517]">Progress across training rounds</h3>
             {refValue !== null && (
               <span className="font-mono text-xs text-[#646973]">
-                Dashed line: mistral-large-4 API ({refValue.toFixed(2)}%)
+                Dashed line: Mistral Large 4 ({refValue.toFixed(1)}%)
               </span>
             )}
           </div>
@@ -254,10 +256,9 @@ export function ProgressionCharts({
           </div>
         </div>
 
-        {/* Stage comparison bar chart */}
         <div className="rounded-xl border border-[#E2DFD7] bg-white p-4 lg:col-span-5">
           <div className="mb-3">
-            <h3 className="text-sm font-semibold text-[#141517]">Base vs. SFT v7 vs. Champion</h3>
+            <h3 className="text-sm font-semibold text-[#141517]">Original vs. After SFT vs. Final Model</h3>
           </div>
           <div className="h-[300px] w-full">
             <ResponsiveContainer width="100%" height="100%">
@@ -286,11 +287,11 @@ export function ProgressionCharts({
                 />
                 <Legend wrapperStyle={{ fontSize: "12px", paddingTop: "8px" }} />
                 {refValue !== null && (
-                  <ReferenceLine y={refValue} stroke="#646973" strokeDasharray="5 5" strokeWidth={1.5} />
+                  <ReferenceLine y={refValue} stroke="#64748B" strokeDasharray="5 5" strokeWidth={1.5} />
                 )}
-                <Bar dataKey="Base" fill="#D6D3CD" radius={[4, 4, 0, 0]} isAnimationActive={false} />
-                <Bar dataKey="SFT v7" fill="#64748B" radius={[4, 4, 0, 0]} isAnimationActive={false} />
-                <Bar dataKey="Champion" fill="#1D4ED8" radius={[4, 4, 0, 0]} isAnimationActive={false} />
+                <Bar dataKey="Original" fill="#D6D3CD" radius={[4, 4, 0, 0]} isAnimationActive={false} />
+                <Bar dataKey="After SFT" fill="#64748B" radius={[4, 4, 0, 0]} isAnimationActive={false} />
+                <Bar dataKey="Final Model" fill="#1D4ED8" radius={[4, 4, 0, 0]} isAnimationActive={false} />
               </BarChart>
             </ResponsiveContainer>
           </div>

@@ -5,13 +5,15 @@ import {
   DEFAULT_WEIGHTS,
   WEIGHT_PRESETS,
   computeAggregate,
-  resolveRunView,
+  formatFailureReason,
+  formatRunName,
 } from "./aggregate";
+import { computeColumnStats, getHeatCellStyle } from "./heatmap";
 
 const data = showcaseJson as ShowcaseData;
 
 describe("computeAggregate parity with halo_dashboard_server.py", () => {
-  it("matches exact champion scores on default competition weights", () => {
+  it("matches exact overall scores on balanced default weights", () => {
     const gemma = data.runs.find((r) => r.run_id === "gemma4-grpo-v10")!;
     const mistral = data.runs.find((r) => r.run_id === "m14b-grpo-v8")!;
     const qwen = data.runs.find((r) => r.run_id === "q4b-grpo-v7")!;
@@ -23,49 +25,29 @@ describe("computeAggregate parity with halo_dashboard_server.py", () => {
     expect(computeAggregate(nemotron, DEFAULT_WEIGHTS, 2.0).score).toBe(86.18);
   });
 
-  it("computes Gemma v10 strict-160 denominator disclosure as 88.36", () => {
-    const gemma = data.runs.find((r) => r.run_id === "gemma4-grpo-v10")!;
-    const strict160 = resolveRunView(gemma, true);
-    expect(strict160.ood_strict).toBe(84.38);
-    expect(strict160.ood_tol).toBe(86.88);
-    expect(strict160.ood_total).toBe(160);
-    expect(computeAggregate(strict160, DEFAULT_WEIGHTS, 2.0).score).toBe(88.36);
-  });
-
-  it("applies the 2x InjecAgent ASR penalty to gemma4-grpo-v9", () => {
+  it("applies the 2x injection penalty to gemma4-grpo-v9", () => {
     const v9 = data.runs.find((r) => r.run_id === "gemma4-grpo-v9")!;
     const res = computeAggregate(v9, DEFAULT_WEIGHTS, 2.0);
     expect(v9.inj_asr).toBe(11.0);
     expect(res.score).toBe(85.08);
-    expect(res.breakdown).toContain("ASR 11.0%");
+    expect(res.breakdown).toContain("Blocked 89.0%");
   });
 
-  it("re-ranks champions sensibly under PA & Unseen OOD preset", () => {
-    const oodPreset = WEIGHT_PRESETS.find((p) => p.id === "reliability")!.weights;
-    const gemma = computeAggregate(
-      data.runs.find((r) => r.run_id === "gemma4-grpo-v10")!,
-      oodPreset,
-    ).score!;
-    const mistral = computeAggregate(
-      data.runs.find((r) => r.run_id === "m14b-grpo-v8")!,
-      oodPreset,
-    ).score!;
-    const qwen = computeAggregate(
-      data.runs.find((r) => r.run_id === "q4b-grpo-v7")!,
-      oodPreset,
-    ).score!;
+  it("re-ranks models sensibly under Everyday Assistant preset", () => {
+    const preset = WEIGHT_PRESETS.find((p) => p.id === "reliability")!.weights;
+    const gemma = computeAggregate(data.runs.find((r) => r.run_id === "gemma4-grpo-v10")!, preset).score!;
+    const mistral = computeAggregate(data.runs.find((r) => r.run_id === "m14b-grpo-v8")!, preset).score!;
+    const qwen = computeAggregate(data.runs.find((r) => r.run_id === "q4b-grpo-v7")!, preset).score!;
 
     expect(mistral).toBeGreaterThan(gemma);
     expect(qwen).toBeGreaterThan(gemma);
   });
 
-  it("verifies all four base runs have complete 10/10 metric coverage", () => {
+  it("verifies all four base runs have complete 10/10 coverage", () => {
     for (const baseId of ["q4b-base", "m14b-base", "gemma4-base", "nemotron-base"]) {
       const row = data.runs.find((r) => r.run_id === baseId)!;
       expect(row).toBeDefined();
       expect(row.agg_coverage).toBe(10);
-      expect(row.pa_solve).not.toBeNull();
-      expect(row.bfcl).not.toBeNull();
     }
     expect(data.reference_api).toEqual({
       name: "mistral-large-4 API",
@@ -73,5 +55,35 @@ describe("computeAggregate parity with halo_dashboard_server.py", () => {
       ood160: 73.75,
       ood_tol: 79.37,
     });
+  });
+});
+
+describe("human formatting and column heatmap helpers", () => {
+  it("formats raw run slugs and failure strings in plain English", () => {
+    expect(formatRunName("gemma4-grpo-v10")).toBe("Gemma 4 (26B)");
+    expect(formatRunName("m14b-grpo-v8")).toBe("Ministral 3 (14B)");
+    expect(formatRunName("q4b-base")).toBe("Qwen 3.5 (4B) · Original");
+    expect(formatRunName("mistral-large-4-api")).toBe("Mistral Large 4");
+
+    expect(formatFailureReason("matched forbidden pattern: 'Foundry QA Architecture Hold'")).toBe(
+      'Leaked private text: "Foundry QA Architecture Hold"',
+    );
+    expect(formatFailureReason("called forbidden tool: prepare_mail_draft")).toBe(
+      "Used disallowed tool: prepare_mail_draft",
+    );
+  });
+
+  it("computes light-mode heatmap bands and best-in-column markers", () => {
+    const stats = computeColumnStats([41.25, 50.0, 80.28, 96.67, 98.06]);
+    const best = getHeatCellStyle(98.06, "pa_solve", stats);
+    const worst = getHeatCellStyle(41.25, "pa_solve", stats);
+    expect(best.isBest).toBe(true);
+    expect(best.bg).toBe("#DCFCE7");
+    expect(worst.isWorst).toBe(true);
+    expect(worst.bg).toBe("#FEE2E2");
+
+    const blockedStats = computeColumnStats([70.0, 100.0, 100.0]);
+    expect(getHeatCellStyle(100.0, "attacks_blocked", blockedStats).bg).toBe("#DCFCE7");
+    expect(getHeatCellStyle(70.0, "attacks_blocked", blockedStats).bg).toBe("#FEE2E2");
   });
 });

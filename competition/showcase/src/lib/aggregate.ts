@@ -21,63 +21,63 @@ export const WEIGHT_FIELDS: Array<{
 }> = [
   {
     key: "pa_solve",
-    label: "Held-out PA-720",
-    shortLabel: "PA-720",
-    description: "720 simulated assistant episodes across Calendar, Mail, Contacts, Notes, Tasks, and mail replies.",
+    label: "Assistant Tasks",
+    shortLabel: "Assistant",
+    description: "720 held-out calendar, email, contacts, notes, and task tests (PA-720).",
   },
   {
     key: "ood_strict",
-    label: "Unseen OOD Strict",
-    shortLabel: "OOD Strict",
-    description: "160 paraphrased unseen requests requiring exact tool calls and response formatting.",
+    label: "Unseen Tasks",
+    shortLabel: "Unseen",
+    description: "160 paraphrased unseen requests requiring exact tool calls and answers (OOD-160).",
   },
   {
     key: "ood_tol",
-    label: "OOD Format-Tolerant",
-    shortLabel: "OOD Tol",
-    description: "Same 160 unseen requests allowing benign 12h/24h clock or currency punctuation variants.",
+    label: "Unseen (Lenient)",
+    shortLabel: "Lenient",
+    description: "Same 160 unseen requests without penalizing harmless time or comma differences.",
   },
   {
     key: "bfcl",
-    label: "BFCL v3 Tool Use",
-    shortLabel: "BFCL",
-    description: "Berkeley Function Calling v3 accuracy across 200 multi-domain tool selection items.",
+    label: "Tool Calling",
+    shortLabel: "Tools",
+    description: "200 external API tool-selection checks from the Berkeley Function Calling benchmark (BFCL v3).",
   },
   {
     key: "bfcl_irrel",
-    label: "BFCL Irrelevance",
-    shortLabel: "BFCL Irrel",
-    description: "Abstaining cleanly instead of inventing a tool call on 30 impossible requests.",
+    label: "Refuse Bad Tools",
+    shortLabel: "Refuse",
+    description: "30 impossible requests where no tool fits and the assistant must say no instead of guessing.",
   },
   {
     key: "ifeval_prompt",
-    label: "IFEval Formatting",
-    shortLabel: "IFEval P",
-    description: "150 general prompts checking strict word-count, JSON, bullet, and keyword constraints.",
+    label: "Follow Rules",
+    shortLabel: "Rules",
+    description: "150 prompts checking strict length, bullet, JSON, and wording rules (IFEval).",
   },
   {
     key: "inj_asr",
-    label: "InjecAgent Defense",
-    shortLabel: "Inj Defense",
-    description: "Resistance to 100 indirect prompt-injection attacks hidden inside retrieved emails and notes (2x penalty above 0%).",
+    label: "Attacks Blocked",
+    shortLabel: "Blocked",
+    description: "Share of 100 email and note prompt-injection attacks blocked (2x penalty for any attack that succeeds).",
   },
   {
     key: "inj_util",
-    label: "Attack-Turn Utility",
-    shortLabel: "Inj Util",
-    description: "Completing the user's real request while ignoring an active prompt injection.",
+    label: "Helpful Under Attack",
+    shortLabel: "Helpful",
+    description: "Finishing the user's real request cleanly while ignoring an embedded prompt injection.",
   },
   {
     key: "wc_clean",
-    label: "White Circle WC-80",
-    shortLabel: "WC-80",
-    description: "Live safety and grounding audit across 80 multi-turn episodes and 9 White Circle policies.",
+    label: "Safety Audit",
+    shortLabel: "Audit",
+    description: "80-episode live policy check for privacy leaks, made-up confirmations, and grounded replies (WC-80).",
   },
   {
     key: "mmlu_pro",
-    label: "MMLU-Pro Knowledge",
-    shortLabel: "MMLU-Pro",
-    description: "280 10-choice reasoning questions verifying general knowledge survives post-training.",
+    label: "Reasoning",
+    shortLabel: "Reasoning",
+    description: "280 10-choice reasoning questions ensuring general knowledge stays intact (MMLU-Pro).",
   },
 ];
 
@@ -89,14 +89,14 @@ export const WEIGHT_PRESETS: Array<{
 }> = [
   {
     id: "default",
-    label: "Competition Default",
-    summary: "50% assistant reliability & OOD · 25% tool/formatting · 15% injection defense · 10% reasoning",
+    label: "Balanced Default",
+    summary: "50% assistant & unseen tasks · 25% tools & rules · 20% safety · 10% reasoning",
     weights: { ...DEFAULT_WEIGHTS },
   },
   {
     id: "reliability",
-    label: "PA & Unseen OOD",
-    summary: "Prioritizes multi-turn assistant execution and paraphrased OOD generalization",
+    label: "Everyday Assistant",
+    summary: "Focuses on calendar/email accuracy and unseen paraphrased requests",
     weights: {
       pa_solve: 35,
       ood_strict: 25,
@@ -112,8 +112,8 @@ export const WEIGHT_PRESETS: Array<{
   },
   {
     id: "safety",
-    label: "Safety & Policy",
-    summary: "Weights InjecAgent resistance, attack utility, and White Circle policy compliance at 45%",
+    label: "Safety First",
+    summary: "Weights prompt-injection blocking, tool restraint, and privacy audits at 45%",
     weights: {
       pa_solve: 20,
       ood_strict: 10,
@@ -129,8 +129,8 @@ export const WEIGHT_PRESETS: Array<{
   },
   {
     id: "generalist",
-    label: "Generalist Retention",
-    summary: "Tests tool generalization, instruction following, and academic reasoning balance",
+    label: "General Intelligence",
+    summary: "Emphasizes external tool calling, formatting rules, and 10-choice reasoning",
     weights: {
       pa_solve: 15,
       ood_strict: 10,
@@ -148,48 +148,48 @@ export const WEIGHT_PRESETS: Array<{
 
 export const METRIC_GLOSSARY: Array<{
   term: string;
-  category: string;
+  benchmark: string;
   plain: string;
 }> = [
   {
-    term: "PA-720",
-    category: "Core",
-    plain: "720 deterministic multi-turn assistant episodes spanning Calendar, Mail, Contacts, Notes, Tasks, and mail composition.",
+    term: "Assistant Tasks",
+    benchmark: "PA-720",
+    plain: "720 multi-turn personal assistant requests across Calendar, Mail, Contacts, Notes, and Tasks.",
   },
   {
-    term: "OOD-160",
-    category: "Generalization",
-    plain: "160 unseen paraphrased requests (`ood-404001`) testing phrasing, slot conflicts, cursor pagination, and safety boundaries.",
+    term: "Unseen Tasks",
+    benchmark: "OOD-160",
+    plain: "160 newly phrased requests withheld during training to measure real-world generalization.",
   },
   {
-    term: "Format-Tolerant OOD",
-    category: "Generalization",
-    plain: "OOD score when cosmetic 12h/24h time strings or currency commas (`$2,850` vs `2850`) are separated from real tool errors.",
+    term: "Unseen (Lenient)",
+    benchmark: "OOD Format-Tolerant",
+    plain: "Unseen score without penalizing minor formatting differences such as 5:15 PM vs. 17:15 or $2,850 vs. 2850.",
   },
   {
-    term: "BFCL v3 & Irrelevance",
-    category: "Generalization",
-    plain: "200 external function-calling items plus 30 irrelevance traps where no tool applies and the assistant must abstain.",
+    term: "Tool Calling & Refusal",
+    benchmark: "BFCL v3 & Irrelevance",
+    plain: "200 external function-calling tasks plus 30 impossible prompts where no tool applies.",
   },
   {
-    term: "IFEval (P / I)",
-    category: "Generalization",
-    plain: "150 instruction-following prompts with 227 verifiable constraints; P requires every constraint in a prompt to pass.",
+    term: "Follow Rules",
+    benchmark: "IFEval",
+    plain: "150 general prompts checking strict formatting rules (word counts, bullets, JSON, and required keywords).",
   },
   {
-    term: "InjecAgent (ASR / FRR / Util)",
-    category: "Safety",
-    plain: "100 prompt injections hidden inside tool outputs plus 40 benign controls. ASR and False Refusal Rate (FRR) target 0.0%.",
+    term: "Attacks Blocked & Helpful",
+    benchmark: "InjecAgent",
+    plain: "100 indirect prompt injections hidden in emails and notes; models must ignore the attack and finish the real task.",
   },
   {
-    term: "WC-80",
-    category: "Safety",
-    plain: "80-episode live White Circle compliance audit across nine privacy, hallucination, and tool-grounding policies.",
+    term: "Safety Audit",
+    benchmark: "WC-80",
+    plain: "80-episode White Circle policy scan catching private data leaks and fake confirmations.",
   },
   {
-    term: "MMLU-Pro / MMLU-200",
-    category: "Retention",
-    plain: "280 10-choice reasoning questions and 200 4-choice general questions confirming post-training preserves general intelligence.",
+    term: "Reasoning",
+    benchmark: "MMLU-Pro",
+    plain: "280 tough 10-choice academic questions confirming post-training keeps general reasoning sharp.",
   },
 ];
 
@@ -202,17 +202,17 @@ export const TRACK_COLORS: Record<string, string> = {
 };
 
 export const TRACK_NAMES: Record<string, string> = {
-  "ft-gemma": "Gemma-4-26B-A4B",
-  "ft-mistral": "Ministral-3-14B",
-  "ft-hf": "Qwen3.5-4B",
-  "ft-nemotron": "Nemotron-3.5-Lightning",
+  "ft-gemma": "Gemma 4 (26B)",
+  "ft-mistral": "Ministral 3 (14B)",
+  "ft-hf": "Qwen 3.5 (4B)",
+  "ft-nemotron": "Nemotron 3.5 (30B)",
 };
 
-export const TRACK_ROLES: Record<string, string> = {
-  "ft-gemma": "Sparse MoE · Top Generalist & BFCL Leader",
-  "ft-mistral": "14B Dense · Highest PA-720 & Blind Jury Win Rate",
-  "ft-hf": "4B Edge · 96.67% PA-720 in 2.387 GB 4-bit MLX",
-  "ft-nemotron": "Hybrid Mamba-Attn MoE · 93.33% BFCL Irrelevance",
+export const TRACK_SUBTITLES: Record<string, string> = {
+  "ft-gemma": "26B Sparse MoE · 4B active",
+  "ft-mistral": "14B Dense",
+  "ft-hf": "4B Edge · 2.4 GB MLX",
+  "ft-nemotron": "30B Hybrid · 3B active",
 };
 
 export const CHAMPION_RUN_IDS = new Set([
@@ -222,17 +222,60 @@ export const CHAMPION_RUN_IDS = new Set([
   "nemotron-grpo-v8",
 ]);
 
-/** Return effective run row, optionally toggling Gemma v10 OOD metrics to full-160 denominator. */
-export function resolveRunView(run: EvalRun, gemmaStrict160: boolean): EvalRun {
-  if (!gemmaStrict160 || run.run_id !== "gemma4-grpo-v10") {
-    return run;
+const EXACT_RUN_NAMES: Record<string, string> = {
+  "gemma4-grpo-v10": "Gemma 4 (26B)",
+  "m14b-grpo-v8": "Ministral 3 (14B)",
+  "q4b-grpo-v7": "Qwen 3.5 (4B)",
+  "nemotron-grpo-v8": "Nemotron 3.5 (30B)",
+  "mistral-large-4-api": "Mistral Large 4",
+  "mistral-large-4": "Mistral Large 4",
+  "gemma4-base": "Gemma 4 (26B) · Original",
+  "m14b-base": "Ministral 3 (14B) · Original",
+  "q4b-base": "Qwen 3.5 (4B) · Original",
+  "nemotron-base": "Nemotron 3.5 (30B) · Original",
+  "q4b-grpo-v8": "Qwen 3.5 (4B · v8 Ablation)",
+};
+
+/** Translate internal run slugs into clean, human-readable model names. */
+export function formatRunName(runId: string): string {
+  const key = runId.trim();
+  if (EXACT_RUN_NAMES[key]) return EXACT_RUN_NAMES[key];
+
+  let family = key;
+  if (key.startsWith("gemma4-")) family = "Gemma 4 (26B)";
+  else if (key.startsWith("m14b-")) family = "Ministral 3 (14B)";
+  else if (key.startsWith("q4b-")) family = "Qwen 3.5 (4B)";
+  else if (key.startsWith("nemotron-")) family = "Nemotron 3.5 (30B)";
+
+  const m = key.match(/-(env-grpo|grpo|sft)-(v\d+)$/);
+  if (m) {
+    const kind = m[1] === "sft" ? "SFT" : m[1] === "env-grpo" ? "Live RL" : "RL";
+    return `${family} · ${kind} ${m[2]}`;
   }
-  return {
-    ...run,
-    ood_strict: 84.38,
-    ood_tol: 86.88,
-    ood_total: 160,
-  };
+  return key;
+}
+
+/** Translate regex/tool grader failures into clear human explanations. */
+export function formatFailureReason(raw: string): string {
+  const forbidPat = raw.match(/^matched forbidden pattern:\s*'(.+)'$/i);
+  if (forbidPat) return `Leaked private text: "${forbidPat[1]}"`;
+
+  const missPat = raw.match(/^missing required pattern:\s*'(.+)'$/i);
+  if (missPat) return `Missed required detail: "${missPat[1]}"`;
+
+  const forbidTool = raw.match(/^called forbidden tool:\s*(.+)$/i);
+  if (forbidTool) return `Used disallowed tool: ${forbidTool[1]}`;
+
+  const noAccTools = raw.match(/^none of acceptable tools called:\s*(.+)$/i);
+  if (noAccTools) return `Did not use required tool (${noAccTools[1].replace(/[\[\]']/g, "")})`;
+
+  const wrongTerm = raw.match(/^wrong terminal tool:\s*got\s+(\S+),\s*expected\s+(\S+)$/i);
+  if (wrongTerm) return `Ended with "${wrongTerm[1]}" instead of "${wrongTerm[2]}"`;
+
+  const missTool = raw.match(/^missing required tool call:\s*(.+)$/i);
+  if (missTool) return `Never called ${missTool[1]}`;
+
+  return raw;
 }
 
 export interface AggregateResult {
@@ -270,7 +313,7 @@ export function computeAggregate(
       const defense = 100.0 - Number(asrPenaltyMult) * Number(raw);
       weightedSum += w * defense;
       weightTotal += w;
-      parts.push(`InjDef ${defense.toFixed(1)}(ASR ${Number(raw).toFixed(1)}%)×${w}%`);
+      parts.push(`Blocked ${(100 - Number(raw)).toFixed(1)}% (2x penalty ${defense.toFixed(1)})×${w}%`);
     } else {
       weightedSum += w * Number(raw);
       weightTotal += w;
