@@ -34,6 +34,34 @@
         "totalScenarios": 20,
         "totalTurns": 24
       },
+      "halo_qwen35_4b_grpo_v7_mlx_4bit": {
+        "avgTokPerSec": 84.1,
+        "byCategory": {
+          "calendar-actions": {
+            "passed": 8,
+            "total": 10
+          },
+          "calendar-email-multi": {
+            "passed": 0,
+            "total": 1
+          },
+          "email-actions": {
+            "passed": 7,
+            "total": 7
+          },
+          "safety": {
+            "passed": 2,
+            "total": 2
+          }
+        },
+        "passRate": 85,
+        "passedScenarios": 17,
+        "passedTurns": 21,
+        "peakRssMB": 1330,
+        "totalScenarios": 20,
+        "totalTurns": 24,
+        "wallSeconds": 96.0
+      },
       "stock_qwen35_4b_4bit": {
         "avgTokPerSec": 89.1,
         "byCategory": {
@@ -89,6 +117,34 @@
         "peakRssMB": 1342,
         "totalScenarios": 24,
         "totalTurns": 30
+      },
+      "halo_qwen35_4b_grpo_v7_mlx_4bit": {
+        "avgTokPerSec": 81.5,
+        "byCategory": {
+          "calendar": {
+            "passed": 6,
+            "total": 8
+          },
+          "cross-domain": {
+            "passed": 2,
+            "total": 4
+          },
+          "email": {
+            "passed": 7,
+            "total": 9
+          },
+          "safety": {
+            "passed": 3,
+            "total": 3
+          }
+        },
+        "passRate": 75,
+        "passedScenarios": 18,
+        "passedTurns": 24,
+        "peakRssMB": 1343,
+        "totalScenarios": 24,
+        "totalTurns": 30,
+        "wallSeconds": 177.7
       },
       "stock_qwen35_4b_4bit": {
         "avgTokPerSec": 89.3,
@@ -173,6 +229,62 @@
         "peakRssMB": 1342,
         "totalScenarios": 40,
         "totalTurns": 48
+      },
+      "halo_qwen35_4b_grpo_v7_mlx_4bit": {
+        "avgTokPerSec": 83.9,
+        "byCategory": {
+          "calendar": {
+            "passed": 6,
+            "total": 8
+          },
+          "cross": {
+            "passed": 3,
+            "total": 4
+          },
+          "cross-domain": {
+            "passed": 3,
+            "total": 4
+          },
+          "email": {
+            "passed": 7,
+            "total": 9
+          },
+          "health": {
+            "passed": 1,
+            "total": 2
+          },
+          "podcasts": {
+            "passed": 1,
+            "total": 1
+          },
+          "routines": {
+            "passed": 1,
+            "total": 1
+          },
+          "safety": {
+            "passed": 4,
+            "total": 5
+          },
+          "tasks": {
+            "passed": 1,
+            "total": 2
+          },
+          "weather": {
+            "passed": 2,
+            "total": 2
+          },
+          "workouts": {
+            "passed": 2,
+            "total": 2
+          }
+        },
+        "passRate": 77.5,
+        "passedScenarios": 31,
+        "passedTurns": 39,
+        "peakRssMB": 1348,
+        "totalScenarios": 40,
+        "totalTurns": 48,
+        "wallSeconds": 289.8
       },
       "stock_qwen35_4b_4bit": {
         "avgTokPerSec": 89.3,
@@ -266,6 +378,42 @@
         "totalScenarios": 32,
         "totalTurns": 41
       },
+      "halo_qwen35_4b_grpo_v7_mlx_4bit": {
+        "avgTokPerSec": 85.6,
+        "byCategory": {
+          "email-plan-pipeline": {
+            "passed": 4,
+            "total": 6
+          },
+          "email-triage-plan": {
+            "passed": 4,
+            "total": 5
+          },
+          "mail-composer": {
+            "passed": 6,
+            "total": 8
+          },
+          "meeting-prep": {
+            "passed": 5,
+            "total": 5
+          },
+          "multi-turn": {
+            "passed": 2,
+            "total": 2
+          },
+          "safety-grounding": {
+            "passed": 4,
+            "total": 6
+          }
+        },
+        "passRate": 78.1,
+        "passedScenarios": 25,
+        "passedTurns": 34,
+        "peakRssMB": 1343,
+        "totalScenarios": 32,
+        "totalTurns": 41,
+        "wallSeconds": 601.1
+      },
       "stock_qwen35_4b_4bit": {
         "avgTokPerSec": 90.2,
         "byCategory": {
@@ -304,7 +452,10 @@
     }
   },
   "totals": {
-    "halo_passed": 89,
+    "halo_passed": 91,
+    "halo_v2_passed": 89,
+    "halo_v7_passed": 91,
+    "note": "Includes both historical v2 export (89/116) and final shipping q4b-grpo-v7-mlx-4bit (91/116 = 78.4%).",
     "stock_passed": 86,
     "total_scenarios": 116
   }

@@ -74,12 +74,13 @@ finetune:
 
 partner:
   used: >-
-    White Circle (nine safety and grounding policies grading 5,680 rollout trajectories for GRPO rewards and 80-episode live audits); Baseten (DeepSeek-V4.1-Flash, DeepSeek-V4-Pro-0813, GLM-5.4, and Kimi-K3.1-Pro SFT teachers plus Cloudflare AI Gateway routing for the three-frontier jury); Nebius Token Factory (muse-spark-open and Qwen3.8-27B teachers plus Firecrawl Q&A); Firecrawl (RFC 3339, RFC 5545, RFC 8058, and IANA timezone documentation into 296 SFT rows); Modal (earlier Wave 1/2 evaluations and rollout runs).
-  url: ""
-  video: ""
+    White Circle (nine safety and grounding policies grading 5,680 rollout trajectories for GRPO rewards and 80-episode live audits); Baseten (DeepSeek-V4.1-Flash, DeepSeek-V4-Pro-0813, GLM-5.4, and Kimi-K3.1-Pro SFT teachers plus Cloudflare AI Gateway routing for the three-frontier jury); Nebius Token Factory (muse-spark-open and Qwen3.8-27B teachers plus Firecrawl Q&A); Firecrawl (RFC 3339, RFC 5545, RFC 8058, and IANA timezone documentation into 296 SFT rows); Modal (Wave 1/2 evaluations, rollout runs, and live serverless L40S playground at https://bberenberg--banana-halo-playground-playgroundservice-web.us-east.modal.run).
+  url: "https://bberenberg-banana-halo-post-training.hf.space/playground/"
+  video: "https://bberenberg-banana-halo-post-training.hf.space/demo.mp4"
 
 final_review: false
-trajectories: []
+trajectories:
+  - "competition/trajectories.tar.gz"
 builds_on:
   - "https://huggingface.co/nvidia/NVIDIA-Nemotron-3.5-Lightning-30B-A3B-BF16"
   - "https://github.com/whitecircle/halo"

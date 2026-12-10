@@ -8,6 +8,7 @@ const NAV_LINKS = [
   { href: "#engineering", label: "Fixes" },
   { href: "#limitations", label: "Limits" },
   { href: "#reproduce", label: "Reproduce" },
+  { href: "./playground/", label: "Playground" },
   { href: "./paper/", label: "Paper" },
 ];
 

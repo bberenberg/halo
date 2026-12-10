@@ -440,8 +440,8 @@ export function PaperHeroFrontier({
           Silicon memory tiers.
         </strong>{" "}
         Vertical segments plot accuracy gain from base weights (hollow) to final GRPO checkpoints
-        (filled) on OOD-160 (n = 160; n = 159 completed for Gemma 4) and PA-720 (n = 720), with
-        95% Wilson intervals and 4-bit resident Mac RAM plotted on log or linear scale.
+        (filled) on OOD-160 (n = 160) and PA-720 (n = 720), with 95% Wilson intervals and 4-bit
+        resident Mac RAM plotted on log or linear scale.
       </figcaption>
     </figure>
   );

@@ -80,7 +80,7 @@ const TIERS: TierSpec[] = [
     macLabel: "32 GB+ Mac",
     ramCapacityGb: 32,
     residentRamGb: 15.4,
-    archFootprint: "26B MoE (4B active) · ~15.4 GB MLX",
+    archFootprint: "26B MoE (4B active) · 14.23 GB 4-bit MLX",
     modelName: "Gemma 4 (26B)",
     benchmarkReason:
       "Banana's 32 GB+ Mac default, scoring 90.6% on the 32-case app suite and 95.0% on the 40-turn suite. Only 4B of its 26B parameters run per token, keeping responses fast.",

@@ -5,7 +5,7 @@ const PIPELINE_STEPS = [
   {
     index: "01",
     step: "Five-app sandbox",
-    stat: "114 offline checks",
+    stat: "122 offline checks",
     summary: "Simulator covering Calendar, Mail, Contacts, Notes, and Tasks with split leak checks.",
   },
   {
@@ -23,7 +23,7 @@ const PIPELINE_STEPS = [
   {
     index: "04",
     step: "4-bit MLX export",
-    stat: "2.39 GB and 7.62 GB",
+    stat: "2.39 to 14.23 GB",
     summary: "Per-family template and tokenizer fixes, followed by 4-bit MLX quantization for Macs.",
   },
 ];
@@ -43,9 +43,9 @@ const PLATFORMS = [
   },
   {
     name: "Modal",
-    role: "4-bit Mac packaging and cloud evals",
+    role: "4-bit Mac packaging and live playground",
     detail:
-      "Built the 2.39 GB Qwen 3.5 and 7.62 GB Ministral 3 4-bit MLX packages alongside early H100 and H200 rollouts.",
+      "Built the 2.39 GB Qwen 3.5, 7.62 GB Ministral 3, and 14.23 GB Gemma 4 4-bit MLX packages, ran early H100/H200 rollouts, and hosts the live L40S comparison playground.",
   },
   {
     name: "Baseten & Cloudflare Gateway",
@@ -83,7 +83,7 @@ pip install -e .`;
 const REPRO_COMMANDS: Array<{ id: string; label: string; command: string }> = [
   {
     id: "tests",
-    label: "Offline tests (114)",
+    label: "Offline tests (122)",
     command: `python3 -m unittest discover -s competition/personal_assistant/tests -p 'test_*.py' -v`,
   },
   {
@@ -94,8 +94,11 @@ const REPRO_COMMANDS: Array<{ id: string; label: string; command: string }> = [
 # 2.39 GB: Qwen 3.5 (4B)
 mlx_lm.chat --model bberenberg/qwen35-4b-pa-grpo-v7-mlx-4bit
 
-# Or 7.62 GB: Ministral 3 (14B)
-mlx_lm.chat --model bberenberg/ministral3-14b-pa-grpo-v8-mlx-4bit`,
+# 7.62 GB: Ministral 3 (14B)
+mlx_lm.chat --model bberenberg/ministral3-14b-pa-grpo-v8-mlx-4bit
+
+# 14.23 GB: Gemma 4 (26B-A4B MoE)
+mlx_lm.chat --model bberenberg/gemma4-26b-a4b-pa-grpo-v10-mlx-4bit`,
   },
   {
     id: "ft-hf",
@@ -224,9 +227,9 @@ const LIMITATION_ITEMS = [
   },
   {
     index: "03",
-    topic: "Gemma 4 context cap hit",
+    topic: "Gemma 4 context window requirement",
     detail:
-      "On OOD-160 under vLLM --max-model-len 16384, one long cross-domain episode (pa-fresh-0041-cross-domain-meeting_prep) hit 16,385 input tokens, 1 token past the limit. Gemma 4 scores 135/159 (84.91%) over completed runs (88.46 Aggregate) or 135/160 (84.38%) counting the error as failed (88.36 Aggregate).",
+      "At --max-model-len 16384, one long unseen episode (pa-fresh-0041) hit 16,385 input tokens (135/159 = 84.91% completed). Rerunning Gemma 4 v10 at --max-model-len 24576 cleared all 160/160 OOD episodes cleanly (0 errors, 85.62% strict, 88.12% tolerant, 88.60 Aggregate).",
   },
   {
     index: "04",
@@ -236,9 +239,9 @@ const LIMITATION_ITEMS = [
   },
   {
     index: "05",
-    topic: "MLX live speed measured on v2",
+    topic: "Apple Silicon mlx-serve coverage",
     detail:
-      "Final Qwen 4B (2.387 GB) and Ministral 14B (7.615 GB) 4-bit MLX packages are exported and runnable, and Gemma 4 v10 quantized cleanly at 4.502 bpw. Our M1 Max speed and 116-scenario local harness run (88.8 tok/s, 1,342 MB RSS, 89/116 vs. 86/116 stock) was measured on the earlier grpo-v2 export.",
+      "On M1 Max (64 GB) inside Banana's unmodified 116-scenario mlx-serve harness, final q4b-grpo-v7 (2.387 GB) scored 91/116 (78.4% vs. 86/116 stock; 81.5-85.6 tok/s, 1,330-1,348 MB RSS) and gemma4-grpo-v10 (14.233 GB) scored 99/116 (85.3%, 16/16 safety; 52.3-55.9 tok/s, 13,215-13,418 MB RSS, 0 errors). Banana Beta's mlx-serve 26.11.4 binary omits a mistral3 plugin (PluginDeclinedNoLegacy), so Ministral 14B (7.615 GB) runs via mlx-lm.",
   },
   {
     index: "06",
@@ -322,8 +325,8 @@ export function MethodAndPlatforms() {
             <p>
               Each model family needed specific fixes before weights merged cleanly: Gemma 4
               chat-template prefix alignment, Mistral tokenizer collisions during LoRA merges, and
-              Nemotron Mamba cache precision. We then quantized Qwen 3.5 (2.39 GB) and Ministral 3
-              (7.62 GB) to 4-bit MLX for local Mac runs.
+              Nemotron Mamba cache precision. We then quantized Qwen 3.5 (2.39 GB), Ministral 3
+              (7.62 GB), and Gemma 4 (14.23 GB) to 4-bit MLX for local Mac runs.
             </p>
           </div>
         </div>
@@ -474,7 +477,7 @@ export function MethodAndPlatforms() {
               <code className="rounded bg-[#EEE5D5] px-1 py-0.5 text-[0.9em]">ft-mistral</code>,{" "}
               <code className="rounded bg-[#EEE5D5] px-1 py-0.5 text-[0.9em]">ft-gemma</code>, or{" "}
               <code className="rounded bg-[#EEE5D5] px-1 py-0.5 text-[0.9em]">ft-nemotron</code>).
-              All 114 offline tests run on CPU with no API keys. On an Apple silicon Mac, you can
+              All 122 offline tests run on CPU with no API keys. On an Apple silicon Mac, you can
               also chat with the 4-bit MLX weights directly.
             </p>
           </div>

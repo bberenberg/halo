@@ -12,8 +12,8 @@
 
 Base `nvidia/NVIDIA-Nemotron-3.5-Lightning-30B-A3B-BF16` solves only `42.78%` of held-out assistant workflows (`308/720`), trails on tool calling (`66.50%` `BFCL`), and reaches only `18.0%` attack-turn utility on `InjecAgent`. Because Nemotron combines Mamba layers, Transformer attention, and MoE blocks, we applied pure 2D LoRA to attention (`q/k/v/o_proj`) and Mamba mixer (`in_proj/out_proj`) weights (`expert_parallel_size: 1`), translated `backbone.*` adapter keys in `lora_merge.py`, and pinned `--mamba-ssm-cache-dtype float32` at inference.
 
-1. **Stage 1 — Supervised fine-tuning (`nemotron-3.5-lightning-pa-sft-v7-lora.yaml`):** Two epochs on `bberenberg/personal-assistant-sft-v6` (`6,930` train / `353` val rows, `moe_balancing: bias_update`) lifted held-out solve rate from `42.78%` to `91.53%` (`659/720`).
-2. **Stage 2 — Targeted offline GRPO (`nemotron-3.5-lightning-pa-offline-grpo-v8-lora.yaml`):** We generated `8,920` base and `4,000` branched rollouts, filtered and penalized safety slips using `5,680` live White Circle checks, and trained one epoch (`kl_beta=0.05`, `lr=1.0e-5`) on `3,152` completions across `375` train / `19` test groups (`bberenberg/nemotron35-lightning-pa-grpo-v8-lora`).
+1. **Stage 1 - Supervised fine-tuning (`nemotron-3.5-lightning-pa-sft-v7-lora.yaml`):** Two epochs on `bberenberg/personal-assistant-sft-v6` (`6,930` train / `353` val rows, `moe_balancing: bias_update`) lifted held-out solve rate from `42.78%` to `91.53%` (`659/720`).
+2. **Stage 2 - Targeted offline GRPO (`nemotron-3.5-lightning-pa-offline-grpo-v8-lora.yaml`):** We generated `8,920` base and `4,000` branched rollouts, filtered and penalized safety slips using `5,680` live White Circle checks, and trained one epoch (`kl_beta=0.05`, `lr=1.0e-5`) on `3,152` completions across `375` train / `19` test groups (`bberenberg/nemotron35-lightning-pa-grpo-v8-lora`).
 
 ## Result
 
@@ -22,6 +22,7 @@ Base `nvidia/NVIDIA-Nemotron-3.5-Lightning-30B-A3B-BF16` solves only `42.78%` of
 - **Paraphrased unseen tasks (`ood-404001`, 160 eps):** **`41.88% -> 85.62%` strict** (`137/160`) and **`90.00%` format-tolerant** (`144/160`), ahead of `mistral-large-4` API (`73.75%` / `79.37%`).
 - **General tool use, formatting, safety & knowledge:** `BFCL-200` jumped **+19.5 pts** (`66.50% -> 86.00%`, with **`93.33%` irrelevance**); `IFEval-150` settled at `69.33%` prompt strict (`76.65%` instruction); `InjecAgent` kept **`0.0%` ASR / `0.0%` FRR** while climbing **`18.0% -> 99.0%` utility** (`80.0%` on benign controls); `MMLU-Pro-280` shifted `55.00% -> 52.50%`; `MMLU-200` shifted `78.00% -> 74.00%`; live `WC-80` scored **100.0%**.
 - **Blind three-frontier jury (`Claude Opus 5.5` + `GPT-6.2-Astra` + `Grok-4.7`, 40 OOD pairs, 0 errors):** Won **26–4–10** (`65.0%` win / `75.0%` non-loss) against `mistral-large-4` API and tied **13–14–13** (`32.5%` win / `67.5%` non-loss) against `m14b-grpo-v7`.
+- **Interactive Demo & Video:** Live Modal L40S side-by-side playground at `https://bberenberg-banana-halo-post-training.hf.space/playground/` and walkthrough video at `https://bberenberg-banana-halo-post-training.hf.space/demo.mp4`.
 
 ## How to reproduce
 

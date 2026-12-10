@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 
 const textModules = import.meta.glob(
-  ["../**/*.{ts,tsx,css}", "../../index.html", "../../paper/index.html"],
+  ["../**/*.{ts,tsx,css}", "../../index.html", "../../paper/index.html", "../../playground/index.html"],
   { query: "?raw", import: "default", eager: true }
 ) as Record<string, string>;
 

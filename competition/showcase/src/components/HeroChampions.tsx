@@ -27,7 +27,7 @@ type TrackOrderKey = (typeof TRACK_SIZE_ORDER)[number];
 const MODEL_HARDWARE_NOTES: Record<TrackOrderKey, string> = {
   "ft-hf": "2.39 GB MLX · 8-16 GB Mac",
   "ft-mistral": "7.62 GB MLX · 16-24 GB Mac",
-  "ft-gemma": "4B active · 32 GB+ Mac",
+  "ft-gemma": "14.23 GB MLX · 32 GB+ Mac",
   "ft-nemotron": "3B active · 32 GB+ Mac",
 };
 
@@ -223,8 +223,8 @@ export function HeroChampions({
         </div>
 
         <div className="mt-6 flex flex-wrap items-center gap-4">
-          <a href="#trajectories" className="banana-btn px-4 py-2 text-[13px]">
-            <span>Read the transcripts</span>
+          <a href="./playground/" className="banana-btn px-4 py-2 text-[13px]">
+            <span>Try the live playground</span>
             <ArrowDownRight className="h-4 w-4" aria-hidden="true" />
           </a>
           <a
@@ -232,6 +232,12 @@ export function HeroChampions({
             className="text-[13px] font-semibold text-[#221D38] underline decoration-[#CFC2AC] underline-offset-4 hover:decoration-[#221D38]"
           >
             Read the technical paper
+          </a>
+          <a
+            href="#trajectories"
+            className="text-[13px] font-medium text-[#625A78] underline decoration-[#DED4C2] underline-offset-4 hover:text-[#221D38]"
+          >
+            Jump to transcripts
           </a>
         </div>
       </div>
@@ -738,10 +744,10 @@ export function HeroChampions({
             Figure 1. All four trained local models beat Mistral Large 4 on unseen tasks, including
             a 2.39 GB 4B checkpoint.
           </strong>{" "}
-          Bars and vertical whiskers show unseen tasks (n = 160; n = 159 completed for Gemma 4 due
-          to one 16,385-token context hit) and standard tasks (n = 720) with two-sided 95% Wilson
-          intervals. Mistral Large 4 API scores {referenceApi.ood160.toFixed(1)}% unseen and{" "}
-          {referenceApi.pa720.toFixed(1)}% standard. Click any row or point to filter the scoreboard.
+          Bars and vertical whiskers show unseen tasks (n = 160) and standard tasks (n = 720) with
+          two-sided 95% Wilson intervals. Mistral Large 4 API scores {referenceApi.ood160.toFixed(1)}%
+          unseen and {referenceApi.pa720.toFixed(1)}% standard. Click any row or point to filter the
+          scoreboard.
         </figcaption>
       </figure>
     </section>

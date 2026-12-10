@@ -9,6 +9,11 @@ from pathlib import Path
 
 import yaml
 
+from competition.personal_assistant.export_trajectories import (
+    collect_env_secrets,
+    verify_clean_archive,
+)
+
 REPO_ROOT = Path(__file__).resolve().parents[3]
 TEMPLATE_PATH = REPO_ROOT / "competition" / "submission.yaml"
 TRACK_NAMES = ("ft-hf", "ft-mistral", "ft-gemma", "ft-nemotron")
@@ -33,6 +38,8 @@ class TrackManifestValidationTests(unittest.TestCase):
             for section in ("run", "result", "optimization", "finetune", "partner")
         }
 
+        env_secrets = collect_env_secrets(REPO_ROOT / ".env")
+        verified_archives: dict[str, dict] = {}
         for track_dir in TRACK_DIRS:
             manifest_path = track_dir / "submission.yaml"
             self.assertTrue(manifest_path.is_file(), f"Missing {manifest_path}")
@@ -44,7 +51,15 @@ class TrackManifestValidationTests(unittest.TestCase):
             self.assertEqual(doc["track"], track_dir.name)
             self.assertFalse(doc["final_review"], f"{manifest_path} must keep final_review=false until release")
             self.assertEqual(doc["writeup"], "")
-            self.assertEqual(doc["trajectories"], [])
+            trajectories = doc.get("trajectories") or []
+            self.assertTrue(trajectories, f"No trajectories listed in {manifest_path}")
+            for rel_traj in trajectories:
+                if rel_traj not in verified_archives:
+                    verified_archives[rel_traj] = verify_clean_archive(REPO_ROOT / rel_traj, env_secrets)
+                report = verified_archives[rel_traj]
+                self.assertTrue(report["members"], f"No members in {rel_traj}")
+                for member in report["members"]:
+                    self.assertEqual(member["hits"], {})
             self.assertRegex(doc["base_commit"], r"^[0-9a-f]{40}$")
 
             self.assertIsInstance(doc["result"]["baseline"], (int, float))
@@ -79,6 +94,8 @@ class TrackManifestValidationTests(unittest.TestCase):
 
     def test_no_secret_patterns_in_manifests_docs_or_artifacts(self) -> None:
         files_to_scan = [REPO_ROOT / "competition" / "WRITEUP_DRAFT.md"]
+        env_secrets = collect_env_secrets(REPO_ROOT / ".env")
+        verified_archives: dict[str, dict] = {}
         for track_dir in TRACK_DIRS:
             files_to_scan.extend([track_dir / "submission.yaml", track_dir / "SUBMISSION.md"])
             files_to_scan.extend(sorted((track_dir / "artifacts").glob("*.json")))
@@ -99,6 +116,8 @@ class TrackManifestValidationTests(unittest.TestCase):
             "white-circle": "white circle",
             "firecrawl": "firecrawl",
         }
+        env_secrets = collect_env_secrets(REPO_ROOT / ".env")
+        verified_archives: dict[str, dict] = {}
         for track_dir in TRACK_DIRS:
             doc = yaml.safe_load((track_dir / "submission.yaml").read_text(encoding="utf-8"))
             self.assertNotIn("lovable", doc["partner_tracks"])

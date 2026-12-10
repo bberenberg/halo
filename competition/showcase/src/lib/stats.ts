@@ -48,7 +48,7 @@ export const MODEL_FOOTPRINTS: Record<ModelFootprint["track"], ModelFootprint> =
     residentRamGb: 15.4,
     ramCapacityGb: 32,
     mlxGb: 14.23,
-    mlxNote: "Quantized 4-bit (4.502 bpw; v2 repo 14.233 GB)",
+    mlxNote: "14.233 GB 4-bit MLX (4.502 bpw)",
   },
   "ft-nemotron": {
     track: "ft-nemotron",

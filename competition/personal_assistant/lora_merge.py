@@ -349,6 +349,7 @@ def build_vllm_cmd(
     enable_thinking: bool = False,
     served_model_name: str | None = None,
     tensor_parallel_size: int = 1,
+    max_model_len: int = 16384,
 ) -> list[str]:
     """Build the ``vllm serve`` CLI invocation for a supported model profile."""
     if profile not in MODEL_PROFILES:
@@ -357,6 +358,8 @@ def build_vllm_cmd(
         )
     if tensor_parallel_size < 1:
         raise ValueError(f"tensor_parallel_size must be >= 1, got {tensor_parallel_size}")
+    if max_model_len < 1024:
+        raise ValueError(f"max_model_len must be >= 1024, got {max_model_len}")
     spec = MODEL_PROFILES[profile]
     cmd = [
         "vllm",
@@ -382,7 +385,7 @@ def build_vllm_cmd(
     cmd.extend(
         [
             "--max-model-len",
-            "16384",
+            str(max_model_len),
             "--gpu-memory-utilization",
             "0.88",
             "--enable-prefix-caching",

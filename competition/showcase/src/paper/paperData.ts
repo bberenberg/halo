@@ -194,7 +194,7 @@ export const COMPUTE_LEDGER_TABLE: ComputeLedgerRow[] = [
     totalMin: 584,
     rolloutsAndWc: "v7: 6.8k+4k (4,536 WC); v10: 12.4k+4k (5,120 WC); 0 err",
     grpoHyper: "DAPO z_norm, r=32/64, kl=0.05, lr=8.0e-6, frozen routers",
-    mlxPackage: "Quantized 4-bit (4.502 bpw); v2 repo 14.233 GB",
+    mlxPackage: "14.233 GB (4.502 bpw) on Modal",
   },
   {
     track: "ft-nemotron",

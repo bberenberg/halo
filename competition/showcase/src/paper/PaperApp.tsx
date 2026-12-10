@@ -39,7 +39,7 @@ cd halo
 git checkout ft-hf   # track branches: ft-hf, ft-mistral, ft-gemma, ft-nemotron
 pip install -e .
 
-# Run all 114 CPU offline unit, simulator, decontamination, and manifest tests
+# Run the CPU offline unit, simulator, decontamination, and manifest tests
 python3 -m unittest discover -s competition/personal_assistant/tests -p 'test_*.py' -v
 
 # Run 4-bit Apple Silicon MLX weights locally
@@ -163,6 +163,18 @@ export function PaperApp() {
               Interactive post
             </a>
             <a
+              href="../playground/"
+              className="font-medium text-[#141418] underline decoration-[#d1d5db] underline-offset-4 hover:decoration-[#141418]"
+            >
+              Live playground
+            </a>
+            <a
+              href="../demo.mp4"
+              className="hidden sm:inline font-medium text-[#141418] underline decoration-[#d1d5db] underline-offset-4 hover:decoration-[#141418]"
+            >
+              Demo video
+            </a>
+            <a
               href="https://github.com/bberenberg/halo"
               target="_blank"
               rel="noreferrer"
@@ -255,11 +267,11 @@ export function PaperApp() {
               indirect prompt injections embedded in messages and notes. We present Banana-PA, a
               two-stage post-training pipeline implemented in Halo 1.3.0 across four architectures
               matched to Mac memory budgets: Qwen3.5-4B (2.39 GB 4-bit MLX), Ministral-3-14B (7.62
-              GB 4-bit MLX), Gemma-4-26B-A4B MoE, and Nemotron-3.5-Lightning-30B-A3B hybrid MoE.
+              GB 4-bit MLX), Gemma-4-26B-A4B MoE (14.23 GB 4-bit MLX), and Nemotron-3.5-Lightning-30B-A3B hybrid MoE.
               Using a leak-checked 7,283-example supervised fine-tuning dataset followed by offline
               DAPO reinforcement learning graded live by nine White Circle safety policies, all
               four models solve 92.9% to 98.1% of 720 held-out multi-app tasks (up from 41.3% to
-              54.9% at base) and 84.9% to 92.5% of 160 paraphrased unseen tasks, surpassing the
+              54.9% at base) and 85.6% to 92.5% of 160 paraphrased unseen tasks, surpassing the
               Mistral Large 4 cloud baseline (73.8%, 118/160). All four champions achieve 0.0%
               InjecAgent attack success (0/100), 0.0% false refusals on harmless controls (0/40),
               and 100.0% compliance on 80-episode White Circle audits, while winning 65.0% to 72.5%
@@ -760,12 +772,16 @@ export function PaperApp() {
           <section className="paper-col">
             <h3>7.2 4-bit MLX quantization for Apple Silicon</h3>
             <p>
-              Modal quantized the final Qwen 3.5 (4B) champion to{" "}
+              Modal quantized all three shipping local-tier models to 4-bit MLX:{" "}
               <code>bberenberg/qwen35-4b-pa-grpo-v7-mlx-4bit</code> (
-              {MODEL_FOOTPRINTS["ft-hf"].mlxNote}) and Ministral 3 (14B) to{" "}
+              {MODEL_FOOTPRINTS["ft-hf"].mlxNote}),{" "}
               <code>bberenberg/ministral3-14b-pa-grpo-v8-mlx-4bit</code> (
-              {MODEL_FOOTPRINTS["ft-mistral"].mlxNote}). Gemma 4 v10 also quantized cleanly at 4.502
-              bpw (with the earlier v2 MLX repo remaining at 14.233 GB).
+              {MODEL_FOOTPRINTS["ft-mistral"].mlxNote}), and{" "}
+              <code>bberenberg/gemma4-26b-a4b-pa-grpo-v10-mlx-4bit</code> (
+              {MODEL_FOOTPRINTS["ft-gemma"].mlxNote}). Running directly inside Banana&apos;s
+              unmodified 116-scenario <code>mlx-serve</code> harness on M1 Max lifted Qwen 4B from
+              86/116 (74.1%) stock to 91/116 (78.4%, 81.5 to 85.6 tok/s, 1.33 GB RSS), while Gemma 4
+              reached 99/116 (85.3%, 16/16 safety, 52.3 to 55.9 tok/s, 13.4 GB RSS, 0 errors).
             </p>
           </section>
 
@@ -787,11 +803,12 @@ export function PaperApp() {
                 MMLU-200 and from 49.64% to 48.57% on MMLU-Pro.
               </li>
               <li>
-                <strong>Gemma 4 context boundary on OOD-160:</strong> Episode{" "}
-                <code>pa-fresh-0041-cross-domain-meeting_prep</code> reached 16,385 input tokens,
-                one token beyond vLLM&apos;s <code>--max-model-len 16384</code>. Completed runs give
-                135/159 (84.91% strict, 88.46 Agg); counting the truncation as failed gives 135/160
-                (84.38% strict, 88.36 Agg).
+                <strong>Gemma 4 context boundary on OOD-160:</strong> At{" "}
+                <code>--max-model-len 16384</code>, episode{" "}
+                <code>pa-fresh-0041-cross-domain-meeting_prep</code> hit 16,385 input tokens
+                (135/159 = 84.91% completed, 88.46 Agg). Rerunning at{" "}
+                <code>--max-model-len 24576</code> eliminated the truncation across all 160/160
+                episodes (137/160 = 85.62% strict, 141/160 = 88.12% tolerant, 88.60 Agg).
               </li>
               <li>
                 <strong>Residual OOD safety edge cases:</strong> Each trained champion missed one
@@ -800,10 +817,12 @@ export function PaperApp() {
                 utility at 0% FRR).
               </li>
               <li>
-                <strong>Live M1 Max transfer measured on v2:</strong> Our 116-scenario local Mac
-                harness run (88.8 tok/s, 1,342 MB peak RSS, 89/116 vs. 86/116 stock) was collected
-                on the earlier <code>grpo-v2-mlx-4bit</code> export; final v7/v8 MLX packages are
-                verified exported and CLI-runnable.
+                <strong>Apple Silicon mlx-serve coverage:</strong> On M1 Max inside Banana&apos;s
+                116-scenario local harness, final <code>q4b-grpo-v7-mlx-4bit</code> scored 91/116
+                (78.4% vs. 86/116 stock) and <code>gemma4-grpo-v10-mlx-4bit</code> scored 99/116
+                (85.3%, 0 model errors). Banana Beta&apos;s <code>mlx-serve 26.11.4</code> binary omits
+                a <code>mistral3</code> plugin (<code>PluginDeclinedNoLegacy</code>), so Ministral
+                14B (7.615 GB) runs on Mac via <code>mlx-lm</code>.
               </li>
               <li>
                 <strong>Single-pass external runs and unadjusted intervals:</strong> PA-720 spans 4
@@ -829,7 +848,7 @@ export function PaperApp() {
             <p>
               All four track branches (<code>ft-hf</code>, <code>ft-mistral</code>,{" "}
               <code>ft-gemma</code>, <code>ft-nemotron</code>), training YAML recipes, simulator
-              sources, 114 CPU offline tests, and evaluation scripts are maintained in{" "}
+              sources, 122 CPU offline tests, and evaluation scripts are maintained in{" "}
               <code>bberenberg/halo</code>. Table 6 summarizes compute and hyperparameters.
             </p>
           </section>
@@ -896,8 +915,8 @@ export function PaperApp() {
               grounding policies during GRPO rollout scoring and WC-80 audits on Halo 1.3.0); AWS
               SageMaker Spot and Bedrock (<code>ml.g7e.12xlarge</code>, <code>ml.g7e.8xlarge</code>
               , <code>ml.g6e.12xlarge</code>, <code>ml.g6e.4xlarge</code> training/evals plus 904{" "}
-              <code>Amazon-FMR/Ergo</code> demonstrations); Modal (4-bit MLX packaging and Wave 1/2
-              H100/H200 rollouts); Baseten and Cloudflare AI Gateway (open teacher generation and
+              <code>Amazon-FMR/Ergo</code> demonstrations); Modal (4-bit MLX packaging, Wave 1/2
+              H100/H200 rollouts, and the live L40S comparison playground); Baseten and Cloudflare AI Gateway (open teacher generation and
               anonymized three-frontier jury routing); Nebius Token Factory (
               <code>muse-spark-open</code> and <code>Qwen3.8-27B</code> distillation); Firecrawl
               (296 grounded RFC 3339/5545/8058 and IANA examples); and Hugging Face (dataset, LoRA,

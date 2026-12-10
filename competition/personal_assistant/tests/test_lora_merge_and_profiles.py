@@ -642,6 +642,74 @@ class ProfileAndConfigTests(unittest.TestCase):
                 self.assertTrue((_REPO_ROOT / cfg["chat_template"]).is_file(), fname)
             re.compile(cfg["lora_target_modules"])
 
+    def test_max_model_len_plumbing_across_lora_merge_eval_and_sagemaker(self) -> None:
+        cmd_default = build_vllm_cmd("org/model", profile="gemma4")
+        idx_def = cmd_default.index("--max-model-len")
+        self.assertEqual(cmd_default[idx_def + 1], "16384")
+
+        cmd_24k = build_vllm_cmd("org/model", profile="gemma4", max_model_len=24576)
+        idx_24k = cmd_24k.index("--max-model-len")
+        self.assertEqual(cmd_24k[idx_24k + 1], "24576")
+
+        with self.assertRaises(ValueError):
+            build_vllm_cmd("org/model", profile="gemma4", max_model_len=512)
+
+        hf_args = hf_eval_all.parse_args(
+            [
+                "--model-id",
+                "google/gemma-4-26B-A4B-it",
+                "--profile",
+                "gemma4",
+                "--run-prefix",
+                "g4-ood24k",
+                "--run-ood160",
+                "--max-model-len",
+                "24576",
+            ]
+        )
+        self.assertEqual(hf_args.max_model_len, 24576)
+
+        sm_args = aws_sagemaker_launch.parse_args(
+            [
+                "eval",
+                "--name",
+                "g4-ood24k",
+                "--profile",
+                "gemma4",
+                "--model-id",
+                "google/gemma-4-26B-A4B-it",
+                "--run-prefix",
+                "g4-ood24k",
+                "--run-ood160",
+                "--max-model-len",
+                "24576",
+                "--dry-run",
+            ]
+        )
+        self.assertEqual(sm_args.max_model_len, 24576)
+        with patch("sys.stdout", io.StringIO()) as cap_out:
+            aws_sagemaker_launch.main(
+                [
+                    "eval",
+                    "--name",
+                    "g4-ood24k",
+                    "--profile",
+                    "gemma4",
+                    "--model-id",
+                    "google/gemma-4-26B-A4B-it",
+                    "--run-prefix",
+                    "g4-ood24k",
+                    "--run-ood160",
+                    "--max-model-len",
+                    "24576",
+                    "--dry-run",
+                ]
+            )
+            dry_eval = json.loads(cap_out.getvalue())
+        self.assertIn("--max-model-len", dry_eval["task"]["args"])
+        mml_idx = dry_eval["task"]["args"].index("--max-model-len")
+        self.assertEqual(dry_eval["task"]["args"][mml_idx + 1], "24576")
+
 
 if __name__ == "__main__":
     unittest.main()

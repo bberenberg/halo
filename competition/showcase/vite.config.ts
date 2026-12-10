@@ -16,6 +16,7 @@ export default defineConfig({
       input: {
         main: resolve(rootDir, "index.html"),
         paper: resolve(rootDir, "paper/index.html"),
+        playground: resolve(rootDir, "playground/index.html"),
       },
       output: {
         manualChunks: {

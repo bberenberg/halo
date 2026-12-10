@@ -1183,6 +1183,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     p_eval.add_argument("--run-external", action="store_true")
     p_eval.add_argument("--mmlu-count", type=int, default=200)
     p_eval.add_argument("--wc-audit-count", type=int, default=80)
+    p_eval.add_argument("--max-model-len", type=int, default=16384)
 
     p_ink = sub.add_parser("eval-inkling", help="Launch single-boot Inkling-2-Mini eval on Blackwell GPU.")
     _add_common_launch_args(p_ink, default_instance="ml.g7e.4xlarge", default_volume=250)
@@ -1367,6 +1368,8 @@ def main(argv: list[str] | None = None) -> None:
             "--wc-audit-count",
             str(args.wc_audit_count),
         ]
+        if int(args.max_model_len) != 16384:
+            cli_args.extend(["--max-model-len", str(int(args.max_model_len))])
         if args.lora_id:
             cli_args.extend(["--lora-id", args.lora_id])
         if args.enable_thinking:

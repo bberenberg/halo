@@ -1,0 +1,94 @@
+{
+  "commit_url": "https://huggingface.co/bberenberg/gemma4-26b-a4b-pa-grpo-v10-mlx-4bit/commit/d2dd875bef266352b349b3849d1c74533f84ea0e",
+  "file_count": 10,
+  "files": [
+    {
+      "bytes": 81,
+      "name": "README.md"
+    },
+    {
+      "bytes": 18821,
+      "name": "chat_template.jinja"
+    },
+    {
+      "bytes": 10480,
+      "name": "config.json"
+    },
+    {
+      "bytes": 208,
+      "name": "generation_config.json"
+    },
+    {
+      "bytes": 5320218461,
+      "name": "model-00001-of-00003.safetensors"
+    },
+    {
+      "bytes": 5363328390,
+      "name": "model-00002-of-00003.safetensors"
+    },
+    {
+      "bytes": 3516685659,
+      "name": "model-00003-of-00003.safetensors"
+    },
+    {
+      "bytes": 138985,
+      "name": "model.safetensors.index.json"
+    },
+    {
+      "bytes": 32169626,
+      "name": "tokenizer.json"
+    },
+    {
+      "bytes": 3761,
+      "name": "tokenizer_config.json"
+    }
+  ],
+  "lora_ids": [
+    "bberenberg/gemma4-26b-a4b-pa-sft-v7-lora",
+    "bberenberg/gemma4-26b-a4b-pa-grpo-v7-lora",
+    "bberenberg/gemma4-26b-a4b-pa-grpo-v10-lora"
+  ],
+  "merge_stats": [
+    {
+      "copied_sidecars": [
+        "chat_template.jinja",
+        "tokenizer_config.json",
+        "tokenizer.json",
+        "processor_config.json"
+      ],
+      "lora_id": "bberenberg/gemma4-26b-a4b-pa-sft-v7-lora",
+      "merged_bias_tensors": 0,
+      "merged_lora_tensors": 205,
+      "shards_rewritten": 2
+    },
+    {
+      "copied_sidecars": [
+        "chat_template.jinja",
+        "tokenizer_config.json",
+        "tokenizer.json",
+        "processor_config.json"
+      ],
+      "lora_id": "bberenberg/gemma4-26b-a4b-pa-grpo-v7-lora",
+      "merged_bias_tensors": 0,
+      "merged_lora_tensors": 205,
+      "shards_rewritten": 2
+    },
+    {
+      "copied_sidecars": [
+        "chat_template.jinja",
+        "tokenizer_config.json",
+        "tokenizer.json",
+        "processor_config.json"
+      ],
+      "lora_id": "bberenberg/gemma4-26b-a4b-pa-grpo-v10-lora",
+      "merged_bias_tensors": 0,
+      "merged_lora_tensors": 205,
+      "shards_rewritten": 2
+    }
+  ],
+  "model_id": "google/gemma-4-26B-A4B-it",
+  "q_bits": 4,
+  "q_group_size": 64,
+  "total_gb": 14.233,
+  "upload_repo": "bberenberg/gemma4-26b-a4b-pa-grpo-v10-mlx-4bit"
+}

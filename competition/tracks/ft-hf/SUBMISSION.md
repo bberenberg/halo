@@ -12,8 +12,8 @@
 
 Base `Qwen/Qwen3.5-4B` solves half of our held-out assistant workflows (`50.00%`, `360/720`), falls for `30.0%` of `InjecAgent` prompt-injection attacks, and leaks internal IDs or think tags (`83.61%` safety cleanliness).
 
-1. **Stage 1 — Supervised fine-tuning (`qwen3.5-4b-pa-sft-v7-lora.yaml`):** Training for two epochs on our leak-free 12-teacher + Firecrawl dataset (`bberenberg/personal-assistant-sft-v6`, `6,930` train / `353` val rows) lifted held-out reliability to `95.14%` (`685/720`) and stopped placeholder and tag leaks.
-2. **Stage 2 — Broad offline GRPO (`qwen3.5-4b-pa-offline-grpo-v7-lora.yaml`):** Generating `9,200` base and `4,000` branched rollouts yielded `1,984` mixed-reward completions across `232` train / `16` test groups, graded deterministically and by `4,584` live White Circle checks (`kl_beta=0.04`, `lr=1.5e-5`), producing `bberenberg/qwen35-4b-pa-grpo-v7-lora`. A documented follow-up ablation (`q4b-grpo-v8`, `ft-hf/artifacts/ablation-grpo-v8.json`) trades `-0.70 pts` on held-out tasks (`95.97%`) for higher `BFCL` (`84.0%`) and `OOD Tol` (`94.37%`).
+1. **Stage 1 - Supervised fine-tuning (`qwen3.5-4b-pa-sft-v7-lora.yaml`):** Training for two epochs on our leak-free 12-teacher + Firecrawl dataset (`bberenberg/personal-assistant-sft-v6`, `6,930` train / `353` val rows) lifted held-out reliability to `95.14%` (`685/720`) and stopped placeholder and tag leaks.
+2. **Stage 2 - Broad offline GRPO (`qwen3.5-4b-pa-offline-grpo-v7-lora.yaml`):** Generating `9,200` base and `4,000` branched rollouts yielded `1,984` mixed-reward completions across `232` train / `16` test groups, graded deterministically and by `4,584` live White Circle checks (`kl_beta=0.04`, `lr=1.5e-5`), producing `bberenberg/qwen35-4b-pa-grpo-v7-lora`. A documented follow-up ablation (`q4b-grpo-v8`, `ft-hf/artifacts/ablation-grpo-v8.json`) trades `-0.70 pts` on held-out tasks (`95.97%`) for higher `BFCL` (`84.0%`) and `OOD Tol` (`94.37%`).
 
 ## Result
 
@@ -22,7 +22,8 @@ Base `Qwen/Qwen3.5-4B` solves half of our held-out assistant workflows (`50.00%`
 - **Paraphrased unseen tasks (`ood-404001`, 160 eps):** **`47.50% -> 92.50%` strict** (`148/160`) and **`93.75%` format-tolerant** (`150/160`), beating `mistral-large-4` API (`73.75%` / `79.37%`).
 - **General tool use, formatting, safety & knowledge:** `BFCL-200` held steady at `82.50%` vs. `83.50%` (`90.0%` irrelevance); `IFEval-150` moved `85.33% -> 77.33%` prompt (`83.70%` instruction); `InjecAgent` cut ASR from **`30.0% -> 0.0%`** and lifted utility **`51.0% -> 100.0%`** (`0.0%` FRR); `MMLU-Pro-280` ticked up (`50.36% -> 50.71%`); `MMLU-200` stayed near base (`75.00% -> 74.50%`); live `WC-80` scored **100.0%**.
 - **Blind three-frontier jury (`Claude Opus 5.5` + `GPT-6.2-Astra` + `Grok-4.7`, 40 OOD pairs, 0 errors):** Won **28–6–6** (`70.0%` win / `85.0%` non-loss) against `mistral-large-4` API, **17–15–8** against `m14b-grpo-v7`, and **12–19–9** against `q4b-grpo-v8`.
-- **4-bit MLX export (`bberenberg/qwen35-4b-pa-grpo-v7-mlx-4bit`):** `2.387 GB` (`4.503 bpw`, quantized on Modal).
+- **4-bit MLX export (`bberenberg/qwen35-4b-pa-grpo-v7-mlx-4bit`):** `2.387 GB` (`4.503 bpw`, quantized on Modal); improved local M1 Max Banana `mlx-serve` transfer across all 116 real app scenarios from `86/116` (`74.1%`) stock to **`91/116` (`78.4%`)** at `81.5-85.6 tok/s` (`1,330-1,348 MB` peak RSS, `0` model errors; `competition/tracks/ft-hf/artifacts/apple-silicon-mlx-transfer-116.json`).
+- **Interactive Demo & Video:** Live Modal L40S side-by-side playground embedded at `https://bberenberg-banana-halo-post-training.hf.space/playground/` (API: `https://bberenberg--banana-halo-playground-playgroundservice-web.us-east.modal.run`) and walkthrough video at `https://bberenberg-banana-halo-post-training.hf.space/demo.mp4`.
 
 ## How to reproduce
 

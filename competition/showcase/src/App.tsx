@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import type { EvalRun, ShowcaseData } from "./types/showcase";
 import { TopNav } from "./components/TopNav";
 import { HeroChampions } from "./components/HeroChampions";
+import { DemoVideoBand } from "./components/DemoVideoBand";
 import { BananaStorySection } from "./components/BananaStorySection";
 import { FailureVsFixScene } from "./components/FailureVsFixScene";
 import { LeaderboardExplorer } from "./components/LeaderboardExplorer";
@@ -110,6 +111,8 @@ export function App() {
             asrPenaltyMult={data.aggregate_spec.asr_penalty_mult}
             onSelectTrackForTable={handleSelectTrackForTable}
           />
+
+          <DemoVideoBand />
 
           <BananaStorySection
             runs={data.runs}

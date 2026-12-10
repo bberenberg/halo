@@ -21,7 +21,7 @@ describe("computeAggregate parity with halo_dashboard_server.py", () => {
     const qwen = data.runs.find((r) => r.run_id === "q4b-grpo-v7")!;
     const nemotron = data.runs.find((r) => r.run_id === "nemotron-grpo-v8")!;
 
-    expect(computeAggregate(gemma, DEFAULT_WEIGHTS, 2.0).score).toBe(88.46);
+    expect(computeAggregate(gemma, DEFAULT_WEIGHTS, 2.0).score).toBe(88.6);
     expect(computeAggregate(mistral, DEFAULT_WEIGHTS, 2.0).score).toBe(88.38);
     expect(computeAggregate(qwen, DEFAULT_WEIGHTS, 2.0).score).toBe(88.28);
     expect(computeAggregate(nemotron, DEFAULT_WEIGHTS, 2.0).score).toBe(86.18);

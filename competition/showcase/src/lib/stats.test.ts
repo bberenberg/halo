@@ -16,10 +16,10 @@ describe("Wilson confidence intervals and footprint metadata", () => {
     expect(formatWilsonBracket(oodBest)).toBe("[87.3, 95.7]%");
     expect(formatCountAndCI(148, 160)).toBe("148/160 (92.5%, 95% CI 87.3-95.7%)");
 
-    const gemmaOod = wilsonInterval(135, 159);
-    expect(gemmaOod.rate).toBeCloseTo(84.91, 1);
-    expect(gemmaOod.lower).toBeCloseTo(78.52, 1);
-    expect(gemmaOod.upper).toBeCloseTo(89.65, 1);
+    const gemmaOod = wilsonInterval(137, 160);
+    expect(gemmaOod.rate).toBeCloseTo(85.625, 2);
+    expect(gemmaOod.lower).toBeCloseTo(79.35, 1);
+    expect(gemmaOod.upper).toBeCloseTo(90.23, 1);
 
     const mistralPa = wilsonInterval(706, 720);
     expect(mistralPa.rate).toBeCloseTo(98.06, 1);
