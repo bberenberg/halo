@@ -3,6 +3,7 @@ import showcaseJson from "../../public/showcase_data.json";
 import type { ShowcaseData } from "../types/showcase";
 import {
   DEFAULT_WEIGHTS,
+  TRACK_COLORS,
   TRACK_SUBTITLES,
   WEIGHT_PRESETS,
   computeAggregate,
@@ -72,6 +73,9 @@ describe("human formatting and column heatmap helpers", () => {
     expect(formatFailureReason("called forbidden tool: prepare_mail_draft")).toBe(
       "Used disallowed tool: prepare_mail_draft",
     );
+    expect(formatFailureReason("wrong terminal tool: got submit_reply, expected ask_owner")).toBe(
+      'Ended with "submit_reply", expected "ask_owner"',
+    );
   });
 
   it("computes Banana-themed heatmap bands and hardware tier subtitles", () => {
@@ -80,14 +84,15 @@ describe("human formatting and column heatmap helpers", () => {
     const middle = getHeatCellStyle(80.28, "pa_solve", stats);
     const worst = getHeatCellStyle(41.25, "pa_solve", stats);
     expect(best.isBest).toBe(true);
-    expect(best.bg).toBe("#DCFCE7");
+    expect(best.bg).toBe("#DCEFE4");
     expect(middle.bg).toBe("#FBF6EA");
     expect(worst.isWorst).toBe(true);
-    expect(worst.bg).toBe("#FEE2E2");
+    expect(worst.bg).toBe("#F9DFDF");
 
     const blockedStats = computeColumnStats([70.0, 100.0, 100.0]);
-    expect(getHeatCellStyle(100.0, "attacks_blocked", blockedStats).bg).toBe("#DCFCE7");
-    expect(getHeatCellStyle(70.0, "attacks_blocked", blockedStats).bg).toBe("#FEE2E2");
+    expect(getHeatCellStyle(100.0, "attacks_blocked", blockedStats).bg).toBe("#DCEFE4");
+    expect(getHeatCellStyle(70.0, "attacks_blocked", blockedStats).bg).toBe("#F9DFDF");
+    expect(TRACK_COLORS["ft-nemotron"]).toBe("#9E2A3B");
 
     expect(TRACK_SUBTITLES["ft-hf"]).toContain("8–16 GB Mac");
     expect(TRACK_SUBTITLES["ft-mistral"]).toContain("16–24 GB Mac");

@@ -1,6 +1,5 @@
 import { useEffect, useState } from "react";
-import type { AggregateWeights, EvalRun, ShowcaseData } from "./types/showcase";
-import { DEFAULT_WEIGHTS } from "./lib/aggregate";
+import type { EvalRun, ShowcaseData } from "./types/showcase";
 import { TopNav } from "./components/TopNav";
 import { HeroChampions } from "./components/HeroChampions";
 import { BananaStorySection } from "./components/BananaStorySection";
@@ -14,10 +13,10 @@ import { MethodAndPlatforms } from "./components/MethodAndPlatforms";
 export function App() {
   const [data, setData] = useState<ShowcaseData | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [weights, setWeights] = useState<AggregateWeights>({ ...DEFAULT_WEIGHTS });
   const [trackFilter, setTrackFilter] = useState("all");
-  const [weightsOpen, setWeightsOpen] = useState(false);
-  const [selectedEpisodeId, setSelectedEpisodeId] = useState("pa-fresh-0000-mail-composer-conflict_slot");
+  const [selectedEpisodeId, setSelectedEpisodeId] = useState(
+    "pa-fresh-0000-mail-composer-conflict_slot"
+  );
 
   useEffect(() => {
     let cancelled = false;
@@ -29,7 +28,6 @@ export function App() {
       .then((json) => {
         if (!cancelled) {
           setData(json);
-          setWeights({ ...json.aggregate_spec.weights });
         }
       })
       .catch((err: unknown) => {
@@ -54,8 +52,8 @@ export function App() {
   if (error) {
     return (
       <div className="mx-auto max-w-2xl px-4 py-16">
-        <div className="rounded-xl border border-[#FECACA] bg-[#FEF2F2] p-6 text-sm text-[#7F1D1D]">
-          <h1 className="font-display text-base font-semibold">Unable to load benchmark data</h1>
+        <div className="border border-[#E8BABA] bg-[#F9DFDF] p-6 text-sm text-[#881C1C]">
+          <h1 className="font-display text-base font-bold">Unable to load benchmark data</h1>
           <p className="mt-2">{error}. Verify showcase_data.json is served beside index.html.</p>
         </div>
       </div>
@@ -65,13 +63,13 @@ export function App() {
   if (!data) {
     return (
       <div className="min-h-screen bg-[#FBF6EA]">
-        <div className="h-16 border-b-2 border-[#E6DCCB]" />
+        <div className="h-16 border-b border-[#DED4C2]" />
         <main className="mx-auto max-w-[1180px] px-4 py-12 sm:px-6 lg:px-8">
           <div className="prose-col">
-            <div className="h-10 w-5/6 animate-pulse rounded-lg bg-[#EEE5D5]" />
+            <div className="h-10 w-5/6 animate-pulse rounded bg-[#EEE5D5]" />
             <div className="mt-4 h-5 w-2/3 animate-pulse rounded bg-[#EEE5D5]" />
           </div>
-          <div className="mt-10 h-80 animate-pulse rounded-xl border-2 border-[#E6DCCB] bg-white" />
+          <div className="mt-10 h-80 animate-pulse border-y border-[#DED4C2] bg-white" />
         </main>
       </div>
     );
@@ -85,16 +83,11 @@ export function App() {
   ].filter((x): x is EvalRun => Boolean(x));
 
   const conflictEpisode = data.curated_ood_diffs.find(
-    (e) => e.id === "pa-fresh-0000-mail-composer-conflict_slot",
+    (e) => e.id === "pa-fresh-0000-mail-composer-conflict_slot"
   );
 
   const handleSelectTrackForTable = (track: string) => {
     setTrackFilter(track);
-    document.getElementById("leaderboard")?.scrollIntoView({ behavior: "smooth" });
-  };
-
-  const handleOpenWeights = () => {
-    setWeightsOpen(true);
     document.getElementById("leaderboard")?.scrollIntoView({ behavior: "smooth" });
   };
 
@@ -113,10 +106,9 @@ export function App() {
             champions={championList}
             runs={data.runs}
             referenceApi={data.reference_api}
-            weights={weights}
+            weights={data.aggregate_spec.weights}
             asrPenaltyMult={data.aggregate_spec.asr_penalty_mult}
             onSelectTrackForTable={handleSelectTrackForTable}
-            onOpenWeightExplorer={handleOpenWeights}
           />
 
           <BananaStorySection
@@ -134,19 +126,16 @@ export function App() {
             runs={data.runs}
             tracks={data.tracks}
             referenceApi={data.reference_api}
-            weights={weights}
+            weights={data.aggregate_spec.weights}
             asrPenaltyMult={data.aggregate_spec.asr_penalty_mult}
             trackFilter={trackFilter}
-            weightsOpen={weightsOpen}
             onChangeTrackFilter={setTrackFilter}
-            onChangeWeights={setWeights}
-            onToggleWeightsOpen={() => setWeightsOpen((v) => !v)}
           />
 
           <ProgressionCharts
             progressions={data.progressions}
             referenceApi={data.reference_api}
-            weights={weights}
+            weights={data.aggregate_spec.weights}
             asrPenaltyMult={data.aggregate_spec.asr_penalty_mult}
           />
 

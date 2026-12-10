@@ -75,8 +75,8 @@ export function getHeatCellStyle(
   if (val === null || val === undefined || Number.isNaN(val) || stats.count === 0) {
     return {
       bg: "transparent",
-      color: "#625A78",
-      deltaColor: "#625A78",
+      color: "#756E8A",
+      deltaColor: "#756E8A",
       borderColor: "#E6DCCB",
       t: null,
       isBest: false,
@@ -118,10 +118,10 @@ export function getHeatCellStyle(
 
   if (t >= 0.85) {
     return {
-      bg: "#DCFCE7",
-      color: "#14532D",
-      deltaColor: "#15803D",
-      borderColor: isBest ? "#86EFAC" : "#BBF7D0",
+      bg: "#DCEFE4",
+      color: "#124D2E",
+      deltaColor: "#16653E",
+      borderColor: isBest ? "#8CC9A4" : "#B7DFC5",
       t,
       isBest,
       isWorst,
@@ -129,10 +129,10 @@ export function getHeatCellStyle(
   }
   if (t >= 0.65) {
     return {
-      bg: "#ECFDF5",
-      color: "#065F46",
-      deltaColor: "#047857",
-      borderColor: "#D1FAE5",
+      bg: "#EDF7F0",
+      color: "#165938",
+      deltaColor: "#16653E",
+      borderColor: "#CBE6D5",
       t,
       isBest,
       isWorst,
@@ -151,20 +151,20 @@ export function getHeatCellStyle(
   }
   if (t >= 0.2) {
     return {
-      bg: "#FEF3C7",
-      color: "#78350F",
-      deltaColor: "#92400E",
-      borderColor: "#FDE68A",
+      bg: "#FCF1D4",
+      color: "#7C4309",
+      deltaColor: "#8A4B08",
+      borderColor: "#E8CFA0",
       t,
       isBest,
       isWorst,
     };
   }
   return {
-    bg: "#FEE2E2",
-    color: "#7F1D1D",
-    deltaColor: "#B91C1C",
-    borderColor: isWorst ? "#FCA5A5" : "#FECACA",
+    bg: "#F9DFDF",
+    color: "#881C1C",
+    deltaColor: "#9E2626",
+    borderColor: isWorst ? "#DF9B9B" : "#E8BABA",
     t,
     isBest,
     isWorst,

@@ -1,29 +1,29 @@
 import { useState } from "react";
-import { ArrowRight, ArrowUpRight, Check, Copy, GitBranch } from "lucide-react";
+import { ArrowUpRight, Check, Copy } from "lucide-react";
 
 const PIPELINE_STEPS = [
   {
-    step: "1. Five-App Sandbox",
-    bg: "#CBE4F6",
+    index: "01",
+    step: "Five-app sandbox",
     stat: "114 offline checks",
     summary: "Simulator covering Calendar, Mail, Contacts, Notes, and Tasks with split leak checks.",
   },
   {
-    step: "2. SFT Dataset",
-    bg: "#FDF0C4",
+    index: "02",
+    step: "SFT dataset",
     stat: "7,283 examples",
     summary: "6,930 training and 353 validation episodes teaching tool schemas and RFC time formats.",
   },
   {
-    step: "3. Offline GRPO",
-    bg: "#D3F0E2",
+    index: "03",
+    step: "Offline GRPO",
     stat: "9 safety policies",
     summary: "White Circle scored 4,536 to 5,680 rollouts per wave before each RL update.",
   },
   {
-    step: "4. 4-Bit MLX Export",
-    bg: "#E4DBF6",
-    stat: "2.39 GB & 7.62 GB",
+    index: "04",
+    step: "4-bit MLX export",
+    stat: "2.39 GB and 7.62 GB",
     summary: "Per-family template and tokenizer fixes, followed by 4-bit MLX quantization for Macs.",
   },
 ];
@@ -31,49 +31,49 @@ const PIPELINE_STEPS = [
 const PLATFORMS = [
   {
     name: "White Circle",
-    role: "Live Safety Grading & Policy Audits",
+    role: "Live safety grading and policy audits",
     detail:
       "Graded 4,536 to 5,680 training rollouts per wave against nine privacy and grounding policies with zero API errors, plus 80-episode compliance checks.",
   },
   {
     name: "AWS SageMaker & Bedrock",
-    role: "Training, Evals & Demonstrations",
+    role: "Training, evals, and demonstrations",
     detail:
       "Ran SFT, vLLM rollouts, offline GRPO, and evaluations on RTX 6000 PRO and L40S GPUs; Bedrock supplied 904 teacher demonstrations.",
   },
   {
     name: "Modal",
-    role: "4-Bit Mac Packaging & Cloud Evals",
+    role: "4-bit Mac packaging and cloud evals",
     detail:
       "Built the 2.39 GB Qwen 3.5 and 7.62 GB Ministral 3 4-bit MLX packages alongside early H100 and H200 rollouts.",
   },
   {
     name: "Baseten & Cloudflare Gateway",
-    role: "Open Teachers & Blind Judges",
+    role: "Open teachers and blind judges",
     detail:
       "Served DeepSeek, GLM-5.4, and Kimi teacher runs, and routed anonymized 40-pair Claude Opus 5.5, GPT-6.2, and Grok 4.7 comparisons.",
   },
   {
     name: "Nebius Token Factory",
-    role: "Open-Weight Teacher Distillation",
+    role: "Open-weight teacher distillation",
     detail:
       "Generated multi-turn assistant examples from muse-spark-open (344 episodes) and Qwen3.8-27B (252 episodes).",
   },
   {
     name: "Firecrawl",
-    role: "Internet Standards Corpus",
+    role: "Internet standards corpus",
     detail:
       "Turned RFC 3339, RFC 5545, RFC 8058, and IANA timezone docs into 296 grounded date and email examples.",
   },
   {
     name: "Hugging Face",
-    role: "Weights & Datasets",
+    role: "Weights and datasets",
     detail:
       "Hosts base checkpoints, the 7,283-row training set, LoRA adapters, offline RL rollout datasets, and 4-bit MLX weights.",
   },
   {
     name: "Lovable",
-    role: "Interactive Publishing Target",
+    role: "Interactive publishing target",
     detail: "Web host target for this interactive writeup.",
   },
 ];
@@ -88,7 +88,7 @@ pip install -e .`;
 const REPRO_COMMANDS: Array<{ id: string; label: string; command: string }> = [
   {
     id: "tests",
-    label: "Offline Tests (114)",
+    label: "Offline tests (114)",
     command: `python3 -m unittest discover -s competition/personal_assistant/tests -p 'test_*.py' -v`,
   },
   {
@@ -195,48 +195,36 @@ export function MethodAndPlatforms() {
 
   return (
     <div className="pb-14">
-      {/* Method summary + Visual Pipeline */}
-      <section id="method" className="mt-16 scroll-mt-20 border-t-2 border-[#E6DCCB] pt-12">
+      {/* Method summary + 4-Row Editorial Pipeline List */}
+      <section id="method" className="mt-20 scroll-mt-20 border-t border-[#CFC2AC] pt-14">
         <div className="prose-col">
-          <h2 className="font-display text-[1.5rem] sm:text-[1.85rem] font-bold tracking-[-0.025em] text-[#221D38]">
+          <h2 className="font-display text-[1.5rem] sm:text-[1.85rem] font-bold tracking-[-0.01em] text-[#221D38]">
             How the training pipeline works
           </h2>
           <div className="banana-prose mt-4">
-            <p>
-              Training ran on Halo 1.3.0 in four stages.
-            </p>
+            <p>Training ran on Halo 1.3.0 in four stages.</p>
           </div>
         </div>
 
-        {/* 4-Stage Visual Training Pipeline */}
-        <figure className="figure-wide mt-6">
-          <div className="grid grid-cols-1 gap-3 md:grid-cols-4">
-            {PIPELINE_STEPS.map((st, idx) => (
-              <div key={st.step} className="relative flex flex-col justify-between rounded-xl border-2 border-[#E6DCCB] bg-white p-4">
-                <div>
-                  <span
-                    className="inline-block rounded-md px-2 py-0.5 font-mono text-[11px] font-bold text-[#221D38]"
-                    style={{ backgroundColor: st.bg }}
-                  >
-                    {st.stat}
-                  </span>
-                  <h3 className="mt-2.5 font-display text-sm font-bold text-[#221D38]">
-                    {st.step}
-                  </h3>
-                  <p className="mt-1.5 text-[13px] leading-relaxed text-[#2E2944]">
-                    {st.summary}
-                  </p>
-                </div>
-                {idx < PIPELINE_STEPS.length - 1 && (
-                  <ArrowRight
-                    className="hidden md:block absolute -right-3.5 top-1/2 -translate-y-1/2 z-10 h-5 w-5 rounded-full border border-[#CFC2AC] bg-[#FBF6EA] p-0.5 text-[#221D38]"
-                    aria-hidden="true"
-                  />
-                )}
+        <div className="mx-auto mt-6 max-w-[960px] divide-y divide-[#DED4C2] border-y border-[#DED4C2]">
+          {PIPELINE_STEPS.map((st) => (
+            <div
+              key={st.index}
+              className="grid grid-cols-1 gap-2 py-4 sm:grid-cols-[44px_210px_1fr] sm:items-baseline sm:gap-5"
+            >
+              <div className="font-display text-lg font-bold text-[#756E8A] tabular-nums">
+                {st.index}
               </div>
-            ))}
-          </div>
-        </figure>
+              <div>
+                <div className="font-display text-sm font-bold text-[#221D38]">{st.step}</div>
+                <div className="mt-0.5 font-mono text-xs text-[#625A78] tabular-nums">
+                  {st.stat}
+                </div>
+              </div>
+              <p className="text-[13.5px] leading-relaxed text-[#2E2944]">{st.summary}</p>
+            </div>
+          ))}
+        </div>
 
         <div className="prose-col mt-7">
           <div className="banana-prose space-y-4">
@@ -269,10 +257,10 @@ export function MethodAndPlatforms() {
         </div>
       </section>
 
-      {/* Platforms Used */}
-      <section id="platforms" className="mt-16 scroll-mt-20 border-t-2 border-[#E6DCCB] pt-12">
+      {/* Platforms Used: Hairline Specification Ledger */}
+      <section id="platforms" className="mt-14 scroll-mt-20">
         <div className="prose-col">
-          <h2 className="font-display text-[1.5rem] sm:text-[1.85rem] font-bold tracking-[-0.025em] text-[#221D38]">
+          <h2 className="font-display text-[1.5rem] sm:text-[1.85rem] font-bold tracking-[-0.01em] text-[#221D38]">
             Infrastructure used
           </h2>
           <div className="banana-prose mt-4">
@@ -283,23 +271,26 @@ export function MethodAndPlatforms() {
           </div>
         </div>
 
-        <div className="mx-auto mt-6 max-w-[960px] grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <div className="mx-auto mt-6 max-w-[960px] divide-y divide-[#DED4C2] border-y border-[#DED4C2]">
           {PLATFORMS.map((p) => (
-            <div key={p.name} className="rounded-xl border border-[#E6DCCB] bg-white p-4">
-              <div className="flex flex-wrap items-baseline justify-between gap-2">
-                <h3 className="font-display text-sm font-bold text-[#221D38]">{p.name}</h3>
-                <span className="font-mono text-[11px] font-medium text-[#625A78]">{p.role}</span>
-              </div>
-              <p className="mt-1.5 text-[13px] leading-relaxed text-[#2E2944]">{p.detail}</p>
+            <div
+              key={p.name}
+              className="grid grid-cols-1 gap-1.5 py-3.5 sm:grid-cols-12 sm:items-baseline sm:gap-4"
+            >
+              <h3 className="font-display text-sm font-bold text-[#221D38] sm:col-span-3">
+                {p.name}
+              </h3>
+              <div className="text-xs font-medium text-[#625A78] sm:col-span-3">{p.role}</div>
+              <p className="text-[13px] leading-relaxed text-[#2E2944] sm:col-span-6">{p.detail}</p>
             </div>
           ))}
         </div>
       </section>
 
       {/* Reproduce the Results */}
-      <section id="reproduce" className="mt-16 scroll-mt-20 border-t-2 border-[#E6DCCB] pt-12">
+      <section id="reproduce" className="mt-14 scroll-mt-20">
         <div className="prose-col">
-          <h2 className="font-display text-[1.5rem] sm:text-[1.85rem] font-bold tracking-[-0.025em] text-[#221D38]">
+          <h2 className="font-display text-[1.5rem] sm:text-[1.85rem] font-bold tracking-[-0.01em] text-[#221D38]">
             Run the tests or models yourself
           </h2>
           <div className="banana-prose mt-4">
@@ -317,20 +308,19 @@ export function MethodAndPlatforms() {
 
         <div className="mx-auto mt-6 max-w-[960px] space-y-4">
           {/* Step 1: Clone & Install */}
-          <div className="overflow-hidden rounded-xl border-2 border-[#E6DCCB] bg-white">
-            <div className="flex items-center justify-between gap-2 border-b border-[#E6DCCB] bg-[#FBF6EA] px-4 py-2.5">
-              <div className="flex items-center gap-2 font-mono text-xs font-bold text-[#221D38]">
-                <GitBranch className="h-3.5 w-3.5 text-[#625A78]" aria-hidden="true" />
-                <span>Step 1 · Clone repository and install Halo 1.3.0</span>
+          <div className="overflow-hidden rounded-sm border border-[#DED4C2] bg-white">
+            <div className="flex items-center justify-between gap-2 border-b border-[#DED4C2] bg-[#FBF6EA] px-4 py-2.5">
+              <div className="text-xs font-semibold text-[#221D38]">
+                Step 1 · Clone repository and install Halo 1.3.0
               </div>
               <button
                 type="button"
                 onClick={() => copyText(CLONE_STEP, setCopiedClone)}
-                className="inline-flex min-h-[30px] items-center gap-1.5 rounded-md border border-[#CFC2AC] bg-white px-2.5 py-1 font-mono text-xs font-medium text-[#221D38] hover:border-[#221D38] hover:bg-[#FFF2BC]"
+                className="inline-flex min-h-[30px] items-center gap-1.5 rounded-sm border border-[#CFC2AC] bg-white px-2.5 py-1 text-xs font-medium text-[#221D38] hover:border-[#221D38] hover:bg-[#FFF2BC]"
               >
                 {copiedClone ? (
                   <>
-                    <Check className="h-3.5 w-3.5 text-[#047857]" aria-hidden="true" />
+                    <Check className="h-3.5 w-3.5 text-[#16653E]" aria-hidden="true" />
                     <span>Copied</span>
                   </>
                 ) : (
@@ -347,9 +337,9 @@ export function MethodAndPlatforms() {
           </div>
 
           {/* Step 2: Test, Run on Mac, or Evaluate / Retrain */}
-          <div className="overflow-hidden rounded-xl border-2 border-[#E6DCCB] bg-white">
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E6DCCB] bg-[#FBF6EA] px-3 py-2">
-              <div className="flex flex-wrap gap-1.5" role="tablist" aria-label="Step 2 reproduction commands">
+          <div className="overflow-hidden rounded-sm border border-[#DED4C2] bg-white">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#DED4C2] bg-[#FBF6EA] px-4 py-2.5">
+              <div className="flex flex-wrap gap-4" role="tablist" aria-label="Step 2 reproduction commands">
                 {REPRO_COMMANDS.map((c) => (
                   <button
                     key={c.id}
@@ -360,10 +350,10 @@ export function MethodAndPlatforms() {
                       setActiveCmdId(c.id);
                       setCopiedCmd(false);
                     }}
-                    className={`rounded-md px-2.5 py-1 font-mono text-xs font-medium transition-colors ${
+                    className={`border-b-2 pb-1 text-xs font-medium transition-colors whitespace-nowrap ${
                       activeCmdId === c.id
-                        ? "bg-[#221D38] text-[#FBF6EA]"
-                        : "text-[#625A78] hover:bg-[#F2EAD8] hover:text-[#221D38]"
+                        ? "border-[#221D38] text-[#221D38]"
+                        : "border-transparent text-[#625A78] hover:text-[#221D38]"
                     }`}
                   >
                     {c.label}
@@ -374,11 +364,11 @@ export function MethodAndPlatforms() {
               <button
                 type="button"
                 onClick={() => copyText(activeCmd.command, setCopiedCmd)}
-                className="inline-flex min-h-[30px] items-center gap-1.5 rounded-md border border-[#CFC2AC] bg-white px-2.5 py-1 font-mono text-xs font-medium text-[#221D38] hover:border-[#221D38] hover:bg-[#FFF2BC]"
+                className="inline-flex min-h-[30px] items-center gap-1.5 rounded-sm border border-[#CFC2AC] bg-white px-2.5 py-1 text-xs font-medium text-[#221D38] hover:border-[#221D38] hover:bg-[#FFF2BC]"
               >
                 {copiedCmd ? (
                   <>
-                    <Check className="h-3.5 w-3.5 text-[#047857]" aria-hidden="true" />
+                    <Check className="h-3.5 w-3.5 text-[#16653E]" aria-hidden="true" />
                     <span>Copied</span>
                   </>
                 ) : (
@@ -397,7 +387,7 @@ export function MethodAndPlatforms() {
         </div>
 
         {/* Banana Editorial Footer */}
-        <footer className="figure-wide mt-16 flex flex-col gap-4 border-t-2 border-[#E6DCCB] pt-7 text-xs text-[#625A78] sm:flex-row sm:items-center sm:justify-between">
+        <footer className="figure-wide mt-16 flex flex-col gap-4 border-t border-[#CFC2AC] pt-7 text-xs text-[#625A78] sm:flex-row sm:items-center sm:justify-between">
           <div className="flex flex-wrap items-center gap-3">
             <img
               src="./banana-mark.webp"
@@ -406,7 +396,7 @@ export function MethodAndPlatforms() {
               alt=""
               className="h-6 w-6 rounded-[5px]"
             />
-            <span className="font-mono font-bold text-[#221D38]">Banana</span>
+            <span className="font-display font-bold text-[#221D38]">Banana</span>
             <span aria-hidden="true">·</span>
             <a
               href="https://bananatheapp.com/"
@@ -436,7 +426,7 @@ export function MethodAndPlatforms() {
             </a>
           </div>
 
-          <div className="flex flex-wrap items-center gap-3 font-mono">
+          <div className="flex flex-wrap items-center gap-3 tabular-nums">
             <span>Trained with Halo 1.3.0 · @bberenberg</span>
             <a
               href="../"

@@ -46,12 +46,12 @@
   --banana: #ffd84a;
   --banana-deep: #efbd2a;
   --banana-soft: #fff2bc;
-  --safe-fg: #047857;
-  --safe-bg: #ecfdf5;
-  --safe-border: #a7f3d0;
-  --fail-fg: #b91c1c;
-  --fail-bg: #fef2f2;
-  --fail-border: #fecaca;
+  --safe-fg: #16653e;
+  --safe-bg: #edf7f0;
+  --safe-border: #b7dfc5;
+  --fail-fg: #9e2626;
+  --fail-bg: #f9dfdf;
+  --fail-border: #e8baba;
   --mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, monospace;
   --sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
 }
@@ -95,10 +95,6 @@
   :focus-visible {
     outline: 3px solid var(--banana-deep);
     outline-offset: 2px;
-  }
-
-  input[type="range"] {
-    accent-color: var(--ink);
   }
 }
 

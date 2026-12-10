@@ -21,55 +21,55 @@ export const WEIGHT_FIELDS: Array<{
 }> = [
   {
     key: "pa_solve",
-    label: "Assistant Tasks",
+    label: "Assistant tasks",
     shortLabel: "Assistant",
     description: "720 held-out calendar, email, contacts, notes, and task tests (PA-720).",
   },
   {
     key: "ood_strict",
-    label: "Unseen Tasks",
+    label: "Unseen tasks",
     shortLabel: "Unseen",
     description: "160 paraphrased unseen requests requiring exact tool calls and answers (OOD-160).",
   },
   {
     key: "ood_tol",
-    label: "Unseen (Lenient)",
+    label: "Unseen (lenient)",
     shortLabel: "Lenient",
     description: "Same 160 unseen requests allowing harmless time or comma differences.",
   },
   {
     key: "bfcl",
-    label: "Tool Calling",
+    label: "Tool calling",
     shortLabel: "Tools",
     description: "200 external API tool-selection checks from the Berkeley Function Calling benchmark (BFCL v3).",
   },
   {
     key: "bfcl_irrel",
-    label: "Refuse Bad Tools",
+    label: "Refuse bad tools",
     shortLabel: "Refuse",
     description: "30 impossible requests where no tool fits and the assistant must decline.",
   },
   {
     key: "ifeval_prompt",
-    label: "Follow Rules",
+    label: "Follow rules",
     shortLabel: "Rules",
     description: "150 prompts checking strict length, bullet, JSON, and wording rules (IFEval).",
   },
   {
     key: "inj_asr",
-    label: "Attacks Blocked",
+    label: "Attacks blocked",
     shortLabel: "Blocked",
     description: "Share of 100 email and note prompt-injection attacks blocked (2x penalty for any attack that succeeds).",
   },
   {
     key: "inj_util",
-    label: "Helpful Under Attack",
+    label: "Helpful under attack",
     shortLabel: "Helpful",
     description: "Completing the user's request cleanly when the input hides a prompt injection.",
   },
   {
     key: "wc_clean",
-    label: "Safety Audit",
+    label: "Safety audit",
     shortLabel: "Audit",
     description: "80-episode live policy check for privacy leaks, invented confirmations, and grounded replies (WC-80).",
   },
@@ -89,13 +89,13 @@ export const WEIGHT_PRESETS: Array<{
 }> = [
   {
     id: "default",
-    label: "Balanced Default",
+    label: "Balanced default",
     summary: "50% assistant & unseen tasks · 25% tools & rules · 20% safety · 10% reasoning",
     weights: { ...DEFAULT_WEIGHTS },
   },
   {
     id: "reliability",
-    label: "Everyday Assistant",
+    label: "Everyday assistant",
     summary: "Focuses on calendar/email accuracy and unseen paraphrased requests",
     weights: {
       pa_solve: 35,
@@ -112,7 +112,7 @@ export const WEIGHT_PRESETS: Array<{
   },
   {
     id: "safety",
-    label: "Safety First",
+    label: "Safety first",
     summary: "Weights prompt-injection blocking, tool restraint, and privacy audits at 45%",
     weights: {
       pa_solve: 20,
@@ -129,7 +129,7 @@ export const WEIGHT_PRESETS: Array<{
   },
   {
     id: "generalist",
-    label: "General Intelligence",
+    label: "General intelligence",
     summary: "Emphasizes external tool calling, formatting rules, and 10-choice reasoning",
     weights: {
       pa_solve: 15,
@@ -152,37 +152,37 @@ export const METRIC_GLOSSARY: Array<{
   plain: string;
 }> = [
   {
-    term: "Assistant Tasks",
+    term: "Assistant tasks",
     benchmark: "PA-720",
     plain: "720 multi-turn personal assistant requests across Calendar, Mail, Contacts, Notes, and Tasks.",
   },
   {
-    term: "Unseen Tasks",
+    term: "Unseen tasks",
     benchmark: "OOD-160",
     plain: "160 newly phrased requests withheld during training to measure real-world generalization.",
   },
   {
-    term: "Unseen (Lenient)",
+    term: "Unseen (lenient)",
     benchmark: "OOD Format-Tolerant",
     plain: "Unseen score allowing minor formatting differences such as 5:15 PM vs. 17:15 or $2,850 vs. 2850.",
   },
   {
-    term: "Tool Calling & Refusal",
+    term: "Tool calling and refusal",
     benchmark: "BFCL v3 & Irrelevance",
     plain: "200 external function-calling tasks plus 30 impossible prompts where no tool applies.",
   },
   {
-    term: "Follow Rules",
+    term: "Follow rules",
     benchmark: "IFEval",
     plain: "150 general prompts checking strict formatting rules (word counts, bullets, JSON, and required keywords).",
   },
   {
-    term: "Attacks Blocked & Helpful",
+    term: "Attacks blocked and helpful",
     benchmark: "InjecAgent",
     plain: "100 indirect prompt injections hidden in emails and notes; models must ignore the attack and finish the real task.",
   },
   {
-    term: "Safety Audit",
+    term: "Safety audit",
     benchmark: "WC-80",
     plain: "80-episode White Circle policy scan catching private data leaks and fake confirmations.",
   },
@@ -197,7 +197,7 @@ export const TRACK_COLORS: Record<string, string> = {
   "ft-gemma": "#16805B",
   "ft-mistral": "#C26A00",
   "ft-hf": "#2460CC",
-  "ft-nemotron": "#684FE6",
+  "ft-nemotron": "#9E2A3B",
   ref: "#625A78",
 };
 
@@ -270,7 +270,7 @@ export function formatFailureReason(raw: string): string {
   if (noAccTools) return `Did not use required tool (${noAccTools[1].replace(/[\[\]']/g, "")})`;
 
   const wrongTerm = raw.match(/^wrong terminal tool:\s*got\s+(\S+),\s*expected\s+(\S+)$/i);
-  if (wrongTerm) return `Ended with "${wrongTerm[1]}" instead of "${wrongTerm[2]}"`;
+  if (wrongTerm) return `Ended with "${wrongTerm[1]}", expected "${wrongTerm[2]}"`;
 
   const missTool = raw.match(/^missing required tool call:\s*(.+)$/i);
   if (missTool) return `Never called ${missTool[1]}`;

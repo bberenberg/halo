@@ -78,13 +78,13 @@ export function BlindJuryArena({ judges }: BlindJuryArenaProps) {
     return judges;
   }, [judges, view]);
 
-  const leftLegendLabel = view === "vs-ml4" ? "Our Model Wins" : "First Model Wins";
-  const rightLegendLabel = view === "vs-ml4" ? "Mistral Large 4 Wins" : "Second Model Wins";
+  const leftLegendLabel = view === "vs-ml4" ? "Our model wins" : "First model wins";
+  const rightLegendLabel = view === "vs-ml4" ? "Mistral Large 4 wins" : "Second model wins";
 
   return (
-    <section id="jury" className="mt-16 scroll-mt-20 border-t-2 border-[#E6DCCB] pt-12">
+    <section id="jury" className="mt-20 scroll-mt-20 border-t border-[#CFC2AC] pt-14">
       <div className="prose-col">
-        <h2 className="font-display text-[1.5rem] sm:text-[1.85rem] font-bold tracking-[-0.025em] text-[#221D38]">
+        <h2 className="font-display text-[1.5rem] sm:text-[1.85rem] font-bold tracking-[-0.01em] text-[#221D38]">
           Blind comparisons against Mistral Large 4
         </h2>
 
@@ -98,70 +98,55 @@ export function BlindJuryArena({ judges }: BlindJuryArenaProps) {
           <p>
             All four trained models won a majority against Mistral Large 4. Ministral 3 won 29 of
             40 (72.5% wins, 82.5% win or tie), and Qwen 3.5 (4B) won 28 of 40 (70.0% wins, 85.0%
-            win or tie). Each square below represents one episode. Click any row for per-judge
+            win or tie). Each square below represents one episode. Select a matchup for per-judge
             tallies.
           </p>
         </div>
       </div>
 
-      {/* Live Visual 6: 40-Episode Waffle Strip Blind Jury Arena */}
+      {/* Figure 7: 40-Episode Waffle Strip Blind Jury Arena */}
       <figure className="figure-wide mt-7">
-        <div className="flex flex-wrap items-center justify-between gap-3 pb-3">
-          <div className="inline-flex flex-wrap gap-1.5" role="group" aria-label="Filter blind judging comparisons">
+        <div className="flex flex-wrap items-center gap-6 pb-3" role="group" aria-label="Filter blind judging comparisons">
+          {(
+            [
+              { id: "vs-ml4", label: "Our 4 models vs. Mistral Large 4" },
+              { id: "head-to-head", label: "Model vs. model" },
+              { id: "all", label: `All ${judges.length} runs` },
+            ] as const
+          ).map((opt) => (
             <button
+              key={opt.id}
               type="button"
-              onClick={() => setView("vs-ml4")}
-              className={`rounded-md px-3 py-1.5 font-mono text-xs font-medium transition-colors ${
-                view === "vs-ml4"
-                  ? "bg-[#221D38] text-[#FBF6EA]"
-                  : "border border-[#E6DCCB] bg-white text-[#625A78] hover:border-[#221D38] hover:text-[#221D38]"
+              onClick={() => setView(opt.id)}
+              className={`border-b-2 pb-1.5 text-xs font-medium transition-colors whitespace-nowrap ${
+                view === opt.id
+                  ? "border-[#221D38] text-[#221D38]"
+                  : "border-transparent text-[#625A78] hover:text-[#221D38]"
               }`}
             >
-              Our 4 Models vs. Mistral Large 4
+              {opt.label}
             </button>
-            <button
-              type="button"
-              onClick={() => setView("head-to-head")}
-              className={`rounded-md px-3 py-1.5 font-mono text-xs font-medium transition-colors ${
-                view === "head-to-head"
-                  ? "bg-[#221D38] text-[#FBF6EA]"
-                  : "border border-[#E6DCCB] bg-white text-[#625A78] hover:border-[#221D38] hover:text-[#221D38]"
-              }`}
-            >
-              Model vs. Model
-            </button>
-            <button
-              type="button"
-              onClick={() => setView("all")}
-              className={`rounded-md px-3 py-1.5 font-mono text-xs font-medium transition-colors ${
-                view === "all"
-                  ? "bg-[#221D38] text-[#FBF6EA]"
-                  : "border border-[#E6DCCB] bg-white text-[#625A78] hover:border-[#221D38] hover:text-[#221D38]"
-              }`}
-            >
-              All {judges.length} Runs
-            </button>
-          </div>
+          ))}
         </div>
 
-        <div className="overflow-hidden rounded-xl border-2 border-[#E6DCCB] bg-white">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E6DCCB] bg-[#FBF6EA] px-4 py-2.5 text-xs text-[#2E2944]">
-            <div className="flex flex-wrap items-center gap-4 font-mono">
-              <span className="inline-flex items-center gap-1.5 font-semibold text-[#047857]">
-                <span className="h-3 w-3 rounded-[2px] bg-[#047857]" aria-hidden="true" />
+        <div className="border-y border-[#DED4C2] bg-white">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#DED4C2] bg-[#FBF6EA] px-4 py-2.5 text-xs text-[#2E2944]">
+            <div className="flex flex-wrap items-center gap-4">
+              <span className="inline-flex items-center gap-1.5 font-semibold text-[#16653E]">
+                <span className="h-3 w-3 rounded-[2px] bg-[#16653E]" aria-hidden="true" />
                 {leftLegendLabel}
               </span>
               <span className="inline-flex items-center gap-1.5">
                 <span className="h-3 w-3 rounded-[2px] bg-[#D8CFBE]" aria-hidden="true" />
                 Tie
               </span>
-              <span className="inline-flex items-center gap-1.5 font-semibold text-[#B91C1C]">
-                <span className="h-3 w-3 rounded-[2px] bg-[#B91C1C]" aria-hidden="true" />
+              <span className="inline-flex items-center gap-1.5 font-semibold text-[#9E2626]">
+                <span className="h-3 w-3 rounded-[2px] bg-[#9E2626]" aria-hidden="true" />
                 {rightLegendLabel}
               </span>
             </div>
-            <span className="font-mono text-[11.5px] text-[#625A78]">
-              1 square = 1 unseen episode · Click any matchup for individual judges
+            <span className="text-xs text-[#625A78]">
+              1 square = 1 unseen episode · Select a matchup for judge tallies
             </span>
           </div>
 
@@ -176,7 +161,6 @@ export function BlindJuryArena({ judges }: BlindJuryArenaProps) {
               const perJudge = parsePerJudge(j.per_judge_summary);
               const axesList = parseAxes(j.axes);
 
-              // Waffle array ordered Wins -> Ties -> Losses (2 rows × 20 when total=40)
               const squares = [
                 ...Array.from({ length: w }, () => "w" as const),
                 ...Array.from({ length: t }, () => "t" as const),
@@ -198,7 +182,7 @@ export function BlindJuryArena({ judges }: BlindJuryArenaProps) {
                         <ChevronRight className="h-4 w-4 shrink-0 text-[#625A78]" />
                       )}
                       <div className="min-w-0">
-                        <div className="font-mono text-[13px] font-bold text-[#221D38] truncate">
+                        <div className="font-display text-[13px] font-bold text-[#221D38] truncate">
                           {formatMatchupTitle(j.name)}
                         </div>
                         <div className="text-[11.5px] text-[#625A78] truncate">{j.judge_panel}</div>
@@ -212,17 +196,19 @@ export function BlindJuryArena({ judges }: BlindJuryArenaProps) {
                     >
                       <div
                         className="grid gap-[2px]"
-                        style={{ gridTemplateColumns: `repeat(${total >= 20 ? 20 : total}, minmax(0, 1fr))` }}
+                        style={{
+                          gridTemplateColumns: `repeat(${total >= 20 ? 20 : total}, minmax(0, 1fr))`,
+                        }}
                       >
                         {squares.map((kind, idx) => (
                           <span
                             key={idx}
                             className={`h-2.5 w-full rounded-[1.5px] ${
                               kind === "w"
-                                ? "bg-[#047857]"
+                                ? "bg-[#16653E]"
                                 : kind === "t"
                                   ? "bg-[#D8CFBE]"
-                                  : "bg-[#B91C1C]"
+                                  : "bg-[#9E2626]"
                             }`}
                           />
                         ))}
@@ -230,34 +216,45 @@ export function BlindJuryArena({ judges }: BlindJuryArenaProps) {
                     </div>
 
                     <div className="flex flex-wrap items-center justify-between gap-3 text-xs tabular-nums md:col-span-4 md:justify-end">
-                      <span className="font-medium text-[#221D38]">
-                        {w} wins · {t} ties · {l} losses
+                      <span className="font-mono text-[#221D38]">
+                        {w}W · {t}T · {l}L
                       </span>
-                      <span className="font-mono font-bold text-[#047857]">
+                      <span className="font-mono font-bold text-[#16653E]">
                         {winRate}% win ({winOrTie}% win/tie)
                       </span>
                     </div>
                   </button>
 
                   {isOpen && (
-                    <div className="border-t border-[#E6DCCB] bg-[#FBF6EA] px-4 py-3.5 text-xs text-[#2E2944]">
-                      <div className="grid grid-cols-1 gap-3 md:grid-cols-12 md:items-center">
-                        <div className="grid grid-cols-1 gap-2 sm:grid-cols-3 md:col-span-7">
+                    <div className="border-t border-[#E6DCCB] bg-[#FBF6EA]/70 px-4 py-4 text-xs text-[#2E2944]">
+                      <div className="grid grid-cols-1 gap-5 md:grid-cols-12 md:items-start">
+                        <div className="grid grid-cols-1 divide-y divide-[#DED4C2] sm:grid-cols-3 sm:divide-x sm:divide-y-0 md:col-span-7">
                           {perJudge.length > 0 ? (
                             perJudge.map((pj) => {
                               const tot = Math.max(1, pj.w + pj.t + pj.l);
                               return (
-                                <div key={pj.judge} className="rounded-lg border border-[#E6DCCB] bg-white p-2.5">
-                                  <div className="flex items-center justify-between font-mono text-[11px] font-bold text-[#221D38]">
+                                <div key={pj.judge} className="py-2 sm:px-3 sm:py-0 first:sm:pl-0 last:sm:pr-0">
+                                  <div className="flex items-center justify-between text-[11.5px] font-semibold text-[#221D38]">
                                     <span>{pj.judge}</span>
-                                    <span className="text-[#047857]">{pj.nl}</span>
+                                    <span className="font-mono text-[#16653E] tabular-nums">
+                                      {pj.nl}
+                                    </span>
                                   </div>
-                                  <div className="mt-1.5 flex h-2 w-full overflow-hidden rounded-full bg-[#F2EAD8]">
-                                    <div style={{ width: `${(pj.w / tot) * 100}%` }} className="bg-[#047857]" />
-                                    <div style={{ width: `${(pj.t / tot) * 100}%` }} className="bg-[#D8CFBE]" />
-                                    <div style={{ width: `${(pj.l / tot) * 100}%` }} className="bg-[#B91C1C]" />
+                                  <div className="mt-1.5 flex h-1.5 w-full overflow-hidden rounded-full bg-[#EFE8DA]">
+                                    <div
+                                      style={{ width: `${(pj.w / tot) * 100}%` }}
+                                      className="bg-[#16653E]"
+                                    />
+                                    <div
+                                      style={{ width: `${(pj.t / tot) * 100}%` }}
+                                      className="bg-[#D8CFBE]"
+                                    />
+                                    <div
+                                      style={{ width: `${(pj.l / tot) * 100}%` }}
+                                      className="bg-[#9E2626]"
+                                    />
                                   </div>
-                                  <div className="mt-1 font-mono text-[10.5px] text-[#625A78] tabular-nums">
+                                  <div className="mt-1.5 font-mono text-[11px] text-[#625A78] tabular-nums">
                                     {pj.w}W · {pj.t}T · {pj.l}L
                                   </div>
                                 </div>
@@ -270,18 +267,18 @@ export function BlindJuryArena({ judges }: BlindJuryArenaProps) {
                           )}
                         </div>
 
-                        <div className="md:col-span-5">
-                          <div className="font-mono text-[11px] font-semibold text-[#625A78] mb-1.5">
-                            Rubric averages (0–5) · Agreement {j.agreement}
+                        <div className="border-t border-[#DED4C2] pt-3 md:col-span-5 md:border-l md:border-t-0 md:pl-5 md:pt-0">
+                          <div className="mb-2 text-[11.5px] font-medium text-[#625A78]">
+                            Rubric averages (0-5) · Agreement{" "}
+                            <span className="font-mono text-[#221D38] tabular-nums">
+                              {j.agreement}
+                            </span>
                           </div>
-                          <div className="grid grid-cols-4 gap-1.5">
+                          <div className="grid grid-cols-4 divide-x divide-[#DED4C2]">
                             {axesList.map((ax) => (
-                              <div
-                                key={ax.label}
-                                className="rounded-md border border-[#E6DCCB] bg-white px-2 py-1.5 text-center"
-                              >
-                                <div className="font-mono text-[10px] text-[#625A78]">{ax.label}</div>
-                                <div className="font-mono text-xs font-bold text-[#221D38] tabular-nums">
+                              <div key={ax.label} className="px-2 first:pl-0 last:pr-0">
+                                <div className="text-[11px] text-[#625A78]">{ax.label}</div>
+                                <div className="mt-0.5 font-mono text-xs font-bold text-[#221D38] tabular-nums">
                                   {ax.score}
                                 </div>
                               </div>
@@ -297,8 +294,9 @@ export function BlindJuryArena({ judges }: BlindJuryArenaProps) {
           </div>
         </div>
 
-        <figcaption className="mt-2.5 font-mono text-xs text-[#625A78]">
-          Figure 7. Blind three-judge results across 40 unseen tasks per pair. Click a row to view individual judge ballots and 0–5 rubric scores.
+        <figcaption className="mt-2.5 text-xs text-[#625A78]">
+          Figure 7. Blind three-judge results across 40 unseen tasks per pair. Select a matchup to
+          view individual judge ballots and 0-5 rubric scores.
         </figcaption>
       </figure>
     </section>

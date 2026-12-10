@@ -22,7 +22,7 @@ export interface MetricSpec {
 export const METRIC_OPTIONS: MetricSpec[] = [
   {
     key: "agg_score",
-    label: "Overall Score",
+    label: "Overall score",
     takeaway: "Overall scores rise 17 to 28 points from original weights to final checkpoints.",
     domain: [40, 100],
     ticks: [40, 50, 60, 70, 80, 90, 100],
@@ -30,7 +30,7 @@ export const METRIC_OPTIONS: MetricSpec[] = [
   },
   {
     key: "pa_solve",
-    label: "Assistant Tasks (%)",
+    label: "Assistant tasks (%)",
     takeaway: "Assistant task accuracy rises from 41%–55% to 92.9%–98.1% (Mistral Large 4: 80.3%).",
     domain: [40, 100],
     ticks: [40, 55, 70, 85, 100],
@@ -38,7 +38,7 @@ export const METRIC_OPTIONS: MetricSpec[] = [
   },
   {
     key: "ood_strict",
-    label: "Unseen Tasks (%)",
+    label: "Unseen tasks (%)",
     takeaway: "Ministral 3 and Qwen 3.5 reach 92.5% on unseen tasks (Mistral Large 4: 73.8%).",
     domain: [20, 100],
     ticks: [20, 40, 60, 80, 100],
@@ -46,7 +46,7 @@ export const METRIC_OPTIONS: MetricSpec[] = [
   },
   {
     key: "bfcl",
-    label: "Tool Calling (%)",
+    label: "Tool calling (%)",
     takeaway: "Nemotron gains 19.5 points on external tool calling (66.5% to 86.0%). Gemma 4 reaches 88.5%.",
     domain: [60, 100],
     ticks: [60, 70, 80, 90, 100],
@@ -54,7 +54,7 @@ export const METRIC_OPTIONS: MetricSpec[] = [
   },
   {
     key: "ifeval_prompt",
-    label: "Follow Rules (%)",
+    label: "Follow rules (%)",
     takeaway: "Gemma 4 scores 86.7% on strict IFEval formatting.",
     domain: [50, 100],
     ticks: [50, 60, 70, 80, 90, 100],
@@ -62,7 +62,7 @@ export const METRIC_OPTIONS: MetricSpec[] = [
   },
   {
     key: "attacks_blocked",
-    label: "Attacks Blocked (%)",
+    label: "Attacks blocked (%)",
     takeaway: "Qwen 3.5 rises from 70% to 100% blocked. Gemma 4 dips in SFT v7 (84%) and GRPO v9 (89%), then returns to 100% in v10.",
     domain: [60, 100],
     ticks: [60, 70, 80, 90, 100],
@@ -126,6 +126,7 @@ export interface QuadrantTrack {
   startBlocked: number;
   startUtil: number;
   startFrr: number | null;
+  sftV7Blocked: number | null;
   v9Blocked: number | null;
   v9Util: number | null;
   endBlocked: number;
@@ -232,6 +233,7 @@ export function buildQuadrantTracks(
     const base = list.find((r) => r.stage_label === "Base");
     const finalStage = QUAD_FINAL_STAGE[track];
     const finalRun = list.find((r) => r.stage_label === finalStage);
+    const sftV7 = track === "ft-gemma" ? list.find((r) => r.stage_label === "SFT v7") : undefined;
     const v9 = track === "ft-gemma" ? list.find((r) => r.stage_label === "GRPO v9") : undefined;
 
     return {
@@ -242,6 +244,7 @@ export function buildQuadrantTracks(
       startBlocked: base && base.inj_asr !== null ? 100 - base.inj_asr : 100,
       startUtil: base?.inj_util ?? 100,
       startFrr: base?.inj_frr ?? null,
+      sftV7Blocked: sftV7 && sftV7.inj_asr !== null ? 100 - sftV7.inj_asr : null,
       v9Blocked: v9 && v9.inj_asr !== null ? 100 - v9.inj_asr : null,
       v9Util: v9?.inj_util ?? null,
       endBlocked: finalRun && finalRun.inj_asr !== null ? 100 - finalRun.inj_asr : 100,

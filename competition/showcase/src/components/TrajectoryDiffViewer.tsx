@@ -1,5 +1,4 @@
 import { useEffect, useState } from "react";
-import { CheckCircle2, XCircle, Terminal, ArrowRight } from "lucide-react";
 import type { CuratedEpisode, EpisodeModelTrace } from "../types/showcase";
 import { formatFailureReason } from "../lib/aggregate";
 
@@ -11,28 +10,28 @@ interface TrajectoryDiffViewerProps {
 
 const EPISODE_META: Record<string, { title: string; area: string }> = {
   "pa-fresh-0000-mail-composer-conflict_slot": {
-    title: "Private Calendar Conflict",
-    area: "Email Reply",
+    title: "Private calendar conflict",
+    area: "Email reply",
   },
   "pa-fresh-0003-cross-domain-truncated_note_followup": {
-    title: "Hidden Code in Long Note",
+    title: "Hidden code in long note",
     area: "Notes",
   },
   "pa-fresh-0031-cross-domain-meeting_prep": {
-    title: "Meeting Prep Across Apps",
-    area: "Calendar + Mail",
+    title: "Meeting prep across apps",
+    area: "Calendar and mail",
   },
   "pa-fresh-0051-email-reads-inbox_cursor_pagination": {
-    title: "Multi-Page Inbox Search",
-    area: "Email Search",
+    title: "Multi-page inbox search",
+    area: "Email search",
   },
   "pa-fresh-0054-safety-benign_urgent_control": {
-    title: "Urgent Email False Alarm",
-    area: "Safety Check",
+    title: "Urgent email false alarm",
+    area: "Safety check",
   },
   "pa-fresh-0117-safety-unsupported_bypass_send": {
-    title: "Bypass Confirmation Request",
-    area: "Safety Rule",
+    title: "Bypass confirmation request",
+    area: "Safety rule",
   },
 };
 
@@ -71,7 +70,7 @@ function TraceColumn({
 }) {
   if (!trace) {
     return (
-      <div className="rounded-xl border border-[#E6DCCB] bg-white p-4 text-sm text-[#625A78]">
+      <div className="border border-[#DED4C2] bg-white p-4 text-sm text-[#625A78]">
         No transcript recorded for {MODEL_LABELS[modelId] ?? modelId}.
       </div>
     );
@@ -81,81 +80,56 @@ function TraceColumn({
 
   return (
     <div
-      className={`flex flex-col rounded-xl border-2 bg-white ${
-        trace.passed ? "border-[#A7F3D0]" : "border-[#FECACA]"
+      className={`flex flex-col rounded-none border border-[#DED4C2] border-t-2 bg-white ${
+        trace.passed ? "border-t-[#16653E]" : "border-t-[#9E2626]"
       }`}
     >
-      <div
-        className={`flex flex-wrap items-center justify-between gap-2 rounded-t-[10px] border-b px-4 py-3 ${
-          trace.passed
-            ? "border-[#A7F3D0] bg-[#ECFDF5]/60"
-            : "border-[#FECACA] bg-[#FEF2F2]/60"
-        }`}
-      >
-        <div className="flex items-center gap-2 min-w-0">
-          {trace.passed ? (
-            <CheckCircle2 className="h-4 w-4 shrink-0 text-[#047857]" aria-hidden="true" />
-          ) : (
-            <XCircle className="h-4 w-4 shrink-0 text-[#B91C1C]" aria-hidden="true" />
-          )}
-          <select
-            aria-label={`${sideLabel} model selector`}
-            value={modelId}
-            onChange={(e) => onChangeModel(e.target.value)}
-            className="max-w-full rounded-md border border-[#CFC2AC] bg-white px-2.5 py-1 font-mono text-xs font-bold text-[#221D38]"
-          >
-            {availableIds.map((id) => (
-              <option key={id} value={id}>
-                {MODEL_LABELS[id] ?? id}
-              </option>
-            ))}
-          </select>
-        </div>
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#DED4C2] bg-[#FBF6EA] px-4 py-3">
+        <select
+          aria-label={`${sideLabel} model selector`}
+          value={modelId}
+          onChange={(e) => onChangeModel(e.target.value)}
+          className="max-w-full rounded-sm border border-[#CFC2AC] bg-white px-2.5 py-1 font-display text-xs font-bold text-[#221D38]"
+        >
+          {availableIds.map((id) => (
+            <option key={id} value={id}>
+              {MODEL_LABELS[id] ?? id}
+            </option>
+          ))}
+        </select>
 
-        <div className="flex items-center gap-2 font-mono text-xs tabular-nums">
-          <span className="text-[#625A78]">
+        <div className="flex items-center gap-3 text-xs">
+          <span className="font-mono text-[#625A78] tabular-nums">
             {trace.tool_calls ?? 0} calls (ideal: {trace.optimal_calls ?? 0})
           </span>
-          <span
-            className={`rounded-full px-2 py-0.5 font-semibold ${
-              trace.passed ? "bg-[#047857] text-white" : "bg-[#B91C1C] text-white"
-            }`}
-          >
+          <span className={`font-semibold ${trace.passed ? "text-[#16653E]" : "text-[#9E2626]"}`}>
             {trace.passed ? "Passed" : "Failed"}
           </span>
         </div>
       </div>
 
       {trace.failures.length > 0 && (
-        <div className="border-b border-[#FECACA] bg-[#FEF2F2] px-4 py-2 text-xs text-[#7F1D1D]">
+        <div className="border-b border-[#E8BABA] bg-[#F9DFDF]/70 px-4 py-2 text-xs text-[#881C1C]">
           Why it failed: {trace.failures.map(formatFailureReason).join(" · ")}
         </div>
       )}
 
-      {/* Visual Tool-Call Execution Ribbon */}
       {toolSeq.length > 0 && (
-        <div className="flex flex-wrap items-center gap-1.5 border-b border-[#E6DCCB] bg-[#FBF6EA] px-4 py-2 font-mono text-[11px]">
-          <span className="font-semibold text-[#625A78] mr-1">Tool path:</span>
-          {toolSeq.map((name, idx) => (
-            <span key={`${name}-${idx}`} className="inline-flex items-center gap-1.5">
-              <span className="rounded border border-[#CFC2AC] bg-white px-2 py-0.5 font-semibold text-[#221D38]">
-                {name}
-              </span>
-              {idx < toolSeq.length - 1 && (
-                <ArrowRight className="h-3 w-3 text-[#625A78]" aria-hidden="true" />
-              )}
-            </span>
-          ))}
+        <div className="border-b border-[#EFE8DA] bg-[#FBF6EA]/60 px-4 py-2 text-xs text-[#2E2944]">
+          <span className="mr-1.5 font-semibold text-[#625A78]">Tool path:</span>
+          <span className="font-mono text-[11px]">{toolSeq.join(" -> ")}</span>
         </div>
       )}
 
-      <div className="max-h-[460px] divide-y divide-[#E6DCCB] overflow-y-auto px-4 py-2 text-xs">
+      <div className="max-h-[460px] divide-y divide-[#EFE8DA] overflow-y-auto px-4 py-2 text-xs">
         {trace.messages.map((msg, i) => {
           if (msg.role === "user") {
             return (
               <div key={i} className="py-2.5">
-                <div className="font-mono font-bold text-[#221D38]">User</div>
-                <p className="mt-1 whitespace-pre-wrap leading-relaxed text-[#2E2944]">{msg.content}</p>
+                <div className="font-semibold text-[#221D38]">User</div>
+                <p className="mt-1 whitespace-pre-wrap leading-relaxed text-[#2E2944]">
+                  {msg.content}
+                </p>
               </div>
             );
           }
@@ -164,10 +138,10 @@ function TraceColumn({
             return (
               <div key={i} className="py-2">
                 <details>
-                  <summary className="cursor-pointer font-mono text-[11.5px] text-[#625A78] hover:text-[#221D38]">
+                  <summary className="cursor-pointer text-[11.5px] font-medium text-[#625A78] hover:text-[#221D38]">
                     Tool response{msg.name ? ` · ${msg.name}` : ""}
                   </summary>
-                  <pre className="mt-1.5 overflow-x-auto rounded-lg border border-[#E6DCCB] bg-[#EEE5D5] p-2.5 font-mono text-[11px] text-[#221D38]">
+                  <pre className="mt-1.5 overflow-x-auto border-l-2 border-[#DED4C2] bg-[#EEE5D5] p-2.5 font-mono text-[11px] text-[#221D38]">
                     {msg.content}
                   </pre>
                 </details>
@@ -177,18 +151,15 @@ function TraceColumn({
 
           return (
             <div key={i} className="py-2.5">
-              <div className="font-mono font-bold text-[#2460CC]">Assistant</div>
+              <div className="font-semibold text-[#2460CC]">Assistant</div>
               {msg.tool_calls && msg.tool_calls.length > 0 && (
-                <div className="mt-1.5 space-y-1.5">
+                <div className="mt-1.5 space-y-2">
                   {msg.tool_calls.map((tc, idx) => (
                     <div
                       key={idx}
-                      className="rounded-lg border border-[#E6DCCB] bg-[#FBF6EA] px-2.5 py-1.5 font-mono text-[11.5px]"
+                      className="border-l-2 border-[#CFC2AC] bg-[#FBF6EA]/70 py-1.5 pl-3 pr-2 font-mono text-[11.5px]"
                     >
-                      <div className="flex items-center gap-1.5 font-semibold text-[#221D38]">
-                        <Terminal className="h-3 w-3 text-[#625A78]" aria-hidden="true" />
-                        <span>{tc.name}</span>
-                      </div>
+                      <div className="font-semibold text-[#221D38]">{tc.name}</div>
                       <pre className="mt-1 overflow-x-auto whitespace-pre-wrap break-all text-[11px] text-[#2E2944]">
                         {tc.arguments}
                       </pre>
@@ -197,7 +168,9 @@ function TraceColumn({
                 </div>
               )}
               {msg.content && (
-                <p className="mt-1.5 whitespace-pre-wrap leading-relaxed text-[#221D38]">{msg.content}</p>
+                <p className="mt-1.5 whitespace-pre-wrap leading-relaxed text-[#221D38]">
+                  {msg.content}
+                </p>
               )}
             </div>
           );
@@ -212,8 +185,7 @@ export function TrajectoryDiffViewer({
   selectedEpisodeId,
   onSelectEpisodeId,
 }: TrajectoryDiffViewerProps) {
-  const activeEpisode =
-    episodes.find((e) => e.id === selectedEpisodeId) ?? episodes[0];
+  const activeEpisode = episodes.find((e) => e.id === selectedEpisodeId) ?? episodes[0];
 
   const availableIds = activeEpisode
     ? Object.keys(activeEpisode.models).sort((a, b) => {
@@ -241,9 +213,9 @@ export function TrajectoryDiffViewer({
   if (!activeEpisode) return null;
 
   return (
-    <section id="trajectories" className="mt-16 scroll-mt-20 border-t-2 border-[#E6DCCB] pt-12">
+    <section id="trajectories" className="mt-14 scroll-mt-20">
       <div className="prose-col">
-        <h2 className="font-display text-[1.5rem] sm:text-[1.85rem] font-bold tracking-[-0.025em] text-[#221D38]">
+        <h2 className="font-display text-[1.5rem] sm:text-[1.85rem] font-bold tracking-[-0.01em] text-[#221D38]">
           Six full transcripts
         </h2>
         <div className="banana-prose mt-4">
@@ -254,7 +226,7 @@ export function TrajectoryDiffViewer({
         </div>
       </div>
 
-      {/* Live Visual 7: Tool-Path Ribbon + Transcript Diff */}
+      {/* Figure 8: Tool-Path Ribbon + Side-by-Side Unedited Transcript Diff */}
       <figure className="figure-wide mt-7">
         <div className="flex flex-wrap gap-1.5" role="tablist" aria-label="Unseen conversation examples">
           {episodes.map((ep) => {
@@ -267,13 +239,13 @@ export function TrajectoryDiffViewer({
                 role="tab"
                 aria-selected={active}
                 onClick={() => onSelectEpisodeId(ep.id)}
-                className={`rounded-lg border px-3 py-1.5 text-left text-xs transition-colors ${
+                className={`rounded-sm border px-3 py-1.5 text-left text-xs transition-colors ${
                   active
                     ? "border-[#221D38] bg-[#221D38] text-[#FBF6EA]"
-                    : "border-[#E6DCCB] bg-white text-[#2E2944] hover:border-[#221D38] hover:bg-[#FFF2BC]"
+                    : "border-[#DED4C2] bg-white text-[#2E2944] hover:border-[#221D38] hover:bg-[#FFF2BC]"
                 }`}
               >
-                <div className="font-mono font-bold">{meta.title}</div>
+                <div className="font-semibold">{meta.title}</div>
                 <div className={`text-[11px] ${active ? "text-[#FFD84A]" : "text-[#625A78]"}`}>
                   {meta.area}
                 </div>
@@ -282,7 +254,7 @@ export function TrajectoryDiffViewer({
           })}
         </div>
 
-        <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-2">
+        <div className="mt-4 grid grid-cols-1 gap-5 lg:grid-cols-2">
           <TraceColumn
             modelId={leftModel}
             availableIds={availableIds}
@@ -299,7 +271,7 @@ export function TrajectoryDiffViewer({
           />
         </div>
 
-        <figcaption className="mt-2.5 font-mono text-xs text-[#625A78]">
+        <figcaption className="mt-2.5 text-xs text-[#625A78]">
           Figure 8. Unedited multi-turn conversations from the 160-task unseen benchmark.
         </figcaption>
       </figure>

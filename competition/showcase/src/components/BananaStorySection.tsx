@@ -21,7 +21,6 @@ interface TierSpec {
   activeParams: number;
   totalParams: number;
   activeLabel: string;
-  pillBg: string;
   benchmarkReason: string;
   highlightShift: (base: EvalRun, champ: EvalRun) => string;
 }
@@ -38,7 +37,6 @@ const TIERS: TierSpec[] = [
     activeParams: 4,
     totalParams: 4,
     activeLabel: "4B dense (all 4B active)",
-    pillBg: "#CBE4F6",
     benchmarkReason:
       "Passed 42/44 Banana tool contracts in compact screening (SmolLM3 passed 22/44; Qwen 2B ignored no-save rules). Shipped as Banana's under-24 GB tier with direct tool use off after base weights failed 30% of injection tests.",
     highlightShift: (base, champ) => {
@@ -58,9 +56,8 @@ const TIERS: TierSpec[] = [
     activeParams: 14,
     totalParams: 14,
     activeLabel: "14B dense (all 14B active)",
-    pillBg: "#FDF0C4",
     benchmarkReason:
-      "Ministral ran fast on native MLX in our family screen (40/44 contracts, 310 ms warm median). At 14B dense, it fits 16–24 GB Macs. Base weights falsely refused 12.5% of normal requests before training.",
+      "Ministral ran fast on native MLX in our family screen (40/44 contracts, 310 ms warm median). At 14B dense, it fits 16-24 GB Macs. Base weights falsely refused 12.5% of normal requests before training.",
     highlightShift: (base, champ) =>
       `Assistant ${(base.pa_solve ?? 0).toFixed(1)}% -> ${(champ.pa_solve ?? 0).toFixed(1)}% (#1) · False refusals ${(base.inj_frr ?? 12.5).toFixed(1)}% -> ${(champ.inj_frr ?? 0).toFixed(1)}% · 72.5% blind judge wins`,
   },
@@ -75,7 +72,6 @@ const TIERS: TierSpec[] = [
     activeParams: 4,
     totalParams: 26,
     activeLabel: "26B Mixture-of-Experts (4B active per token)",
-    pillBg: "#D3F0E2",
     benchmarkReason:
       "Already Banana's 32 GB+ Mac default (90.6% on the 32-case app suite, 95.0% on the 40-turn suite). Each token activates 4B of its 26B parameters, keeping generation fast.",
     highlightShift: (base, champ) =>
@@ -92,7 +88,6 @@ const TIERS: TierSpec[] = [
     activeParams: 3,
     totalParams: 30,
     activeLabel: "30B Hybrid (3B active per token)",
-    pillBg: "#E4DBF6",
     benchmarkReason:
       "Banana ships the smaller Nemotron 3.5 Bolt on 24 GB Macs, where hybrid Mamba layers reached 95% prompt-cache reuse. We trained the 30B Lightning sibling (3B active) to measure hybrid tool calling at larger scale.",
     highlightShift: (base, champ) =>
@@ -111,9 +106,9 @@ export function BananaStorySection({
     tierFilter === "all" ? TIERS : TIERS.filter((t) => t.filterGroup === tierFilter);
 
   return (
-    <section id="why-four-sizes" className="mt-16 scroll-mt-20 border-t-2 border-[#E6DCCB] pt-12">
+    <section id="why-four-sizes" className="mt-20 scroll-mt-20 border-t border-[#CFC2AC] pt-14">
       <div className="prose-col">
-        <h2 className="font-display text-[1.5rem] sm:text-[1.85rem] font-bold tracking-[-0.025em] text-[#221D38]">
+        <h2 className="font-display text-[1.5rem] sm:text-[1.85rem] font-bold tracking-[-0.01em] text-[#221D38]">
           Four Macs, four model sizes
         </h2>
 
@@ -142,25 +137,25 @@ export function BananaStorySection({
         </div>
       </div>
 
-      {/* Live Visual 2: Interactive Mac Unified Memory Budget & Active-Compute Diagram */}
+      {/* Figure 2: Open-Paper Editorial Ledger for Mac Unified Memory & Compute */}
       <figure className="figure-wide mt-8">
-        <div className="rounded-xl border-2 border-[#E6DCCB] bg-white p-4 sm:p-6">
-          <div className="flex flex-col gap-3 border-b border-[#E6DCCB] pb-4 sm:flex-row sm:items-center sm:justify-between">
+        <div className="border-t-2 border-b border-[#221D38] py-5">
+          <div className="flex flex-col gap-3 border-b border-[#DED4C2] pb-4 sm:flex-row sm:items-end sm:justify-between">
             <div>
-              <h3 className="font-display text-[15px] font-bold text-[#221D38]">
+              <h3 className="font-display text-base font-bold text-[#221D38]">
                 Resident memory and active compute by Mac tier
               </h3>
               <p className="mt-0.5 text-xs text-[#625A78]">
-                Shaded segment: model weights plus KV cache. Open segment: RAM left for macOS and open apps.
+                Shaded segment: model weights plus KV cache. Open track: RAM left for macOS and open apps.
               </p>
             </div>
 
-            <div className="flex flex-wrap gap-1.5" role="group" aria-label="Filter Mac memory tier">
+            <div className="flex flex-wrap gap-5" role="group" aria-label="Filter Mac memory tier">
               {(
                 [
-                  { id: "all", label: "All 4 Tiers" },
-                  { id: "8-16gb", label: "8–16 GB Mac" },
-                  { id: "16-24gb", label: "16–24 GB Mac" },
+                  { id: "all", label: "All 4 tiers" },
+                  { id: "8-16gb", label: "8-16 GB Mac" },
+                  { id: "16-24gb", label: "16-24 GB Mac" },
                   { id: "32gb+", label: "32 GB+ Mac" },
                 ] as const
               ).map((btn) => (
@@ -168,10 +163,10 @@ export function BananaStorySection({
                   key={btn.id}
                   type="button"
                   onClick={() => setTierFilter(btn.id)}
-                  className={`rounded-md px-2.5 py-1 font-mono text-xs font-medium transition-colors ${
+                  className={`border-b-2 pb-1.5 text-xs font-medium transition-colors whitespace-nowrap ${
                     tierFilter === btn.id
-                      ? "bg-[#221D38] text-[#FBF6EA]"
-                      : "border border-[#E6DCCB] bg-[#FBF6EA] text-[#625A78] hover:border-[#221D38] hover:text-[#221D38]"
+                      ? "border-[#221D38] text-[#221D38]"
+                      : "border-transparent text-[#625A78] hover:text-[#221D38]"
                   }`}
                 >
                   {btn.label}
@@ -180,7 +175,7 @@ export function BananaStorySection({
             </div>
           </div>
 
-          <div className="divide-y divide-[#E6DCCB]">
+          <div className="divide-y divide-[#DED4C2]">
             {visibleTiers.map((tier) => {
               const baseRun = runs.find((r) => r.track === tier.track && r.wave === "base");
               const champRun = champions[tier.track];
@@ -191,19 +186,14 @@ export function BananaStorySection({
               return (
                 <div
                   key={tier.track}
-                  className="grid grid-cols-1 gap-4 py-5 first:pt-4 last:pb-2 lg:grid-cols-12 lg:items-center"
+                  className="grid grid-cols-1 gap-5 py-5 lg:grid-cols-12 lg:items-center"
                 >
                   {/* Column 1: Model & Mac Tier */}
                   <div className="lg:col-span-3">
-                    <span
-                      className="inline-block rounded-md px-2 py-0.5 font-mono text-[11px] font-semibold text-[#221D38]"
-                      style={{ backgroundColor: tier.pillBg }}
-                    >
-                      {tier.macLabel}
-                    </span>
-                    <div className="mt-2 flex items-center gap-2">
+                    <div className="text-xs font-semibold text-[#625A78]">{tier.macLabel}</div>
+                    <div className="mt-1.5 flex items-center gap-2">
                       <span
-                        className="h-3 w-3 shrink-0 rounded-full"
+                        className="h-2.5 w-2.5 shrink-0 rounded-full"
                         style={{ backgroundColor: color }}
                         aria-hidden="true"
                       />
@@ -211,37 +201,35 @@ export function BananaStorySection({
                         {tier.modelName}
                       </span>
                     </div>
-                    <div className="mt-1 font-mono text-[11.5px] text-[#625A78]">
-                      {tier.weightFootprint}
-                    </div>
+                    <div className="mt-1 text-xs text-[#625A78]">{tier.weightFootprint}</div>
                   </div>
 
                   {/* Column 2: Memory & Active-Compute Bars */}
                   <div className="space-y-3 lg:col-span-4">
                     <div>
-                      <div className="flex items-center justify-between font-mono text-[11px] text-[#625A78]">
+                      <div className="flex items-center justify-between text-xs text-[#625A78]">
                         <span>Unified memory fit</span>
-                        <span className="font-semibold text-[#221D38] tabular-nums">
+                        <span className="font-mono font-semibold text-[#221D38] tabular-nums">
                           ~{tier.residentRamGb.toFixed(0)} GB of {tier.ramCapacityGb} GB
                         </span>
                       </div>
                       <div
-                        className="mt-1 flex h-4 w-full overflow-hidden rounded border border-[#CFC2AC] bg-[#FBF6EA]"
+                        className="mt-1.5 flex h-2 w-full overflow-hidden rounded-sm bg-[#EFE8DA]"
                         aria-label={`Model uses about ${tier.residentRamGb} GB of ${tier.ramCapacityGb} GB Mac memory`}
                       >
                         <div
-                          className="h-full border-r border-[#221D38]/25"
-                          style={{ width: `${ramPct}%`, backgroundColor: tier.pillBg }}
+                          className="h-full border-r border-[#9E9584] bg-[#CFC5B2]"
+                          style={{ width: `${ramPct}%` }}
                         />
                       </div>
                     </div>
 
                     <div>
-                      <div className="flex items-center justify-between font-mono text-[11px] text-[#625A78]">
+                      <div className="flex items-center justify-between text-xs text-[#625A78]">
                         <span>Compute per token</span>
                         <span className="font-semibold text-[#221D38]">{tier.activeLabel}</span>
                       </div>
-                      <div className="mt-1 flex h-3 w-full overflow-hidden rounded border border-[#E6DCCB] bg-[#FBF6EA]">
+                      <div className="mt-1.5 flex h-2 w-full overflow-hidden rounded-sm bg-[#EFE8DA]">
                         <div
                           className="h-full"
                           style={{ width: `${activePct}%`, backgroundColor: color }}
@@ -256,15 +244,15 @@ export function BananaStorySection({
                       {tier.benchmarkReason}
                     </p>
                     <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2">
-                      <span className="font-mono text-[11.5px] font-semibold text-[#047857] tabular-nums">
-                        {baseRun && champRun ? tier.highlightShift(baseRun, champRun) : "—"}
+                      <span className="font-mono text-xs font-semibold text-[#16653E] tabular-nums">
+                        {baseRun && champRun ? tier.highlightShift(baseRun, champRun) : "-"}
                       </span>
                       <button
                         type="button"
                         onClick={() => onSelectTrackForTable(tier.track)}
-                        className="font-mono text-xs font-semibold text-[#221D38] underline decoration-[#CFC2AC] underline-offset-4 hover:decoration-[#221D38]"
+                        className="text-xs font-semibold text-[#221D38] underline decoration-[#CFC2AC] underline-offset-4 hover:decoration-[#221D38]"
                       >
-                        See training runs ↓
+                        See training runs
                       </button>
                     </div>
                   </div>
@@ -274,8 +262,9 @@ export function BananaStorySection({
           </div>
         </div>
 
-        <figcaption className="mt-2.5 font-mono text-xs text-[#625A78]">
-          Figure 2. How earlier Banana Mac benchmarks mapped each memory tier to one open model. Active parameter bars compare per-token compute across dense and sparse architectures.
+        <figcaption className="mt-2.5 text-xs text-[#625A78]">
+          Figure 2. How earlier Banana Mac benchmarks mapped each memory tier to one open model.
+          Active parameter bars compare per-token compute across dense and sparse architectures.
         </figcaption>
       </figure>
     </section>

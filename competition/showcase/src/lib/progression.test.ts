@@ -103,10 +103,20 @@ describe("progression chart domains and transforms", () => {
     });
     expect(byTrack["ft-gemma"]).toMatchObject({
       finalStage: "GRPO v10",
+      sftV7Blocked: 84,
       v9Blocked: 89,
       endBlocked: 100,
       endUtil: 100,
     });
+    expect(METRIC_OPTIONS.map((m) => m.label)).toEqual([
+      "Overall score",
+      "Assistant tasks (%)",
+      "Unseen tasks (%)",
+      "Tool calling (%)",
+      "Follow rules (%)",
+      "Attacks blocked (%)",
+      "Reasoning (%)",
+    ]);
     expect(byTrack["ft-nemotron"]).toMatchObject({
       finalStage: "GRPO v8",
       startBlocked: 100,

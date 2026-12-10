@@ -1,12 +1,7 @@
 import { useState } from "react";
-import { SlidersHorizontal, ArrowDownRight } from "lucide-react";
+import { ArrowDownRight } from "lucide-react";
 import type { AggregateWeights, EvalRun, ReferenceApi } from "../types/showcase";
-import {
-  DEFAULT_WEIGHTS,
-  TRACK_COLORS,
-  TRACK_NAMES,
-  computeAggregate,
-} from "../lib/aggregate";
+import { TRACK_COLORS, TRACK_NAMES, computeAggregate } from "../lib/aggregate";
 
 interface HeroChampionsProps {
   champions: EvalRun[];
@@ -15,26 +10,25 @@ interface HeroChampionsProps {
   weights: AggregateWeights;
   asrPenaltyMult: number;
   onSelectTrackForTable: (track: string) => void;
-  onOpenWeightExplorer: () => void;
 }
 
 type LeapMetric = "ood_strict" | "pa_solve" | "agg_score";
 
 const TRACK_SIZE_ORDER = ["ft-hf", "ft-mistral", "ft-gemma", "ft-nemotron"] as const;
 
-const TRACK_TIER_BADGES: Record<string, { chip: string; bg: string }> = {
-  "ft-hf": { chip: "8–16 GB Mac · 2.4 GB MLX", bg: "#CBE4F6" },
-  "ft-mistral": { chip: "16–24 GB Mac · 7.6 GB MLX", bg: "#FDF0C4" },
-  "ft-gemma": { chip: "32 GB+ Mac · 4B active", bg: "#D3F0E2" },
-  "ft-nemotron": { chip: "32 GB+ Mac · 3B active", bg: "#E4DBF6" },
+const MODEL_HARDWARE_NOTES: Record<string, string> = {
+  "ft-hf": "2.4 GB MLX · 8-16 GB Mac",
+  "ft-mistral": "7.6 GB MLX · 16-24 GB Mac",
+  "ft-gemma": "4B active · 32 GB+ Mac",
+  "ft-nemotron": "3B active · 32 GB+ Mac",
 };
 
-const LEAP_SHORT_LABELS: Record<string, { name: string; sub: string }> = {
-  "ft-hf": { name: "Qwen 3.5 (4B)", sub: "2.4 GB · 8–16 GB Mac" },
-  "ft-mistral": { name: "Ministral 3 (14B)", sub: "7.6 GB · 16–24 GB Mac" },
-  "ft-gemma": { name: "Gemma 4 (26B)", sub: "4B active · 32 GB+ Mac" },
-  "ft-nemotron": { name: "Nemotron 3.5 (30B)", sub: "3B active · 32 GB+ Mac" },
-};
+const AXIS_MIN = 20;
+const AXIS_MAX = 106;
+const AXIS_TICKS = [20, 40, 60, 80, 100];
+
+const toTrackPct = (val: number) =>
+  Math.max(0, Math.min(100, ((val - AXIS_MIN) / (AXIS_MAX - AXIS_MIN)) * 100));
 
 export function HeroChampions({
   champions,
@@ -43,14 +37,9 @@ export function HeroChampions({
   weights,
   asrPenaltyMult,
   onSelectTrackForTable,
-  onOpenWeightExplorer,
 }: HeroChampionsProps) {
   const [metric, setMetric] = useState<LeapMetric>("ood_strict");
   const [focusedTrack, setFocusedTrack] = useState<string | null>(null);
-
-  const isCustomWeights = Object.keys(DEFAULT_WEIGHTS).some(
-    (k) => weights[k as keyof AggregateWeights] !== DEFAULT_WEIGHTS[k as keyof AggregateWeights],
-  );
 
   const bySize = TRACK_SIZE_ORDER.map((track) => {
     const raw = champions.find((c) => c.track === track);
@@ -60,13 +49,6 @@ export function HeroChampions({
     const baseAgg = computeAggregate(baseRun, weights, asrPenaltyMult);
     return { track, raw, baseRun, agg, baseAgg };
   }).filter((item): item is NonNullable<typeof item> => item !== null);
-
-  const rankByTrack: Record<string, number> = {};
-  [...bySize]
-    .sort((a, b) => (b.agg.score ?? -1) - (a.agg.score ?? -1))
-    .forEach((item, idx) => {
-      rankByTrack[item.track] = idx + 1;
-    });
 
   const getPairValues = (item: (typeof bySize)[number]) => {
     if (metric === "ood_strict") {
@@ -85,55 +67,16 @@ export function HeroChampions({
         ? referenceApi.pa720
         : null;
 
-  const allValues = bySize.flatMap((item) => {
-    const p = getPairValues(item);
-    return [p.base, p.final];
-  });
-  if (refVal !== null) allValues.push(refVal);
-
-  const rawMin = allValues.length ? Math.min(...allValues) : 30;
-  const rawMax = allValues.length ? Math.max(...allValues) : 100;
-  const yMin = Math.max(0, Math.floor((rawMin - 8) / 10) * 10);
-  const yMax = Math.min(100, Math.ceil((rawMax + 5) / 5) * 5);
-
-  // Desktop vertical arrow plot geometry
-  const W = 920;
-  const H = 356;
-  const padL = 62;
-  const padR = 28;
-  const padT = 56;
-  const padB = 64;
-  const plotW = W - padL - padR;
-  const plotH = H - padT - padB;
-  const mapY = (v: number) => padT + plotH * (1 - (v - yMin) / Math.max(1, yMax - yMin));
-
-  // Mobile horizontal arrow plot geometry
-  const MW = 340;
-  const MH = 250;
-  const mPadL = 16;
-  const mPadR = 16;
-  const mPadT = 28;
-  const mPadB = 22;
-  const mPlotW = MW - mPadL - mPadR;
-  const mapMX = (v: number) => mPadL + mPlotW * ((v - yMin) / Math.max(1, yMax - yMin));
-
-  const ticks: number[] = [];
-  for (let t = Math.ceil(yMin / 10) * 10; t <= yMax; t += 10) {
-    ticks.push(t);
-  }
+  const refPct = refVal !== null ? toTrackPct(refVal) : null;
 
   return (
     <section id="overview" className="scroll-mt-20 pt-8 sm:pt-12">
       <div className="prose-col">
-        <p className="font-mono text-[13px] font-medium text-[#625A78]">
-          Engineering
-        </p>
-
-        <h1 className="mt-3 font-display text-[1.9rem] sm:text-[2.6rem] font-bold leading-[1.08] tracking-[-0.035em] text-[#221D38]">
+        <h1 className="font-display text-[1.9rem] sm:text-[2.6rem] font-bold leading-[1.1] tracking-[-0.015em] text-[#221D38]">
           Post-training four local models for Banana
         </h1>
 
-        <p className="mt-4 font-mono text-[13px] text-[#625A78]">
+        <p className="mt-4 text-[13px] text-[#625A78]">
           By{" "}
           <a
             href="https://github.com/bberenberg"
@@ -191,52 +134,54 @@ export function HeroChampions({
           </p>
         </div>
 
-        <div className="mt-6 flex flex-wrap items-center gap-3">
+        <div className="mt-6">
           <a href="#trajectories" className="banana-btn px-4 py-2 text-[13px]">
             <span>Read the transcripts</span>
             <ArrowDownRight className="h-4 w-4" aria-hidden="true" />
           </a>
-
-          <button
-            type="button"
-            onClick={onOpenWeightExplorer}
-            className="inline-flex min-h-[40px] items-center gap-2 rounded-md border-2 border-[#CFC2AC] bg-white px-3.5 py-2 font-mono text-[13px] font-medium text-[#221D38] transition-colors hover:border-[#221D38] hover:bg-[#FBF6EA]"
-          >
-            <SlidersHorizontal className="h-4 w-4 text-[#625A78]" aria-hidden="true" />
-            <span>{isCustomWeights ? "Custom weights active" : "Adjust score weights"}</span>
-          </button>
         </div>
       </div>
 
-      {/* Live Visual 1: Interactive Size-vs-Accuracy Leap Vector Chart */}
-      <figure className="figure-wide mt-9">
-        <div className="rounded-xl border-2 border-[#E6DCCB] bg-white p-4 sm:p-6">
-          <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+      {/* Figure 1: Horizontal Range Dot-Plot (Original vs. Trained) */}
+      <figure className="figure-wide mt-10">
+        <div className="border-y border-[#DED4C2] bg-white px-4 py-6 sm:px-6">
+          <div className="flex flex-col gap-4 border-b border-[#EFE8DA] pb-4 lg:flex-row lg:items-end lg:justify-between">
             <div>
-              <h2 className="font-display text-[15px] font-bold text-[#221D38]">
+              <h2 className="font-display text-base font-bold text-[#221D38]">
                 Scores before and after training
               </h2>
-              <p className="mt-0.5 text-xs text-[#625A78]">
-                Hollow circle: original weights. Solid circle: trained model. Ordered by model size.
-              </p>
+              <div className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-[#625A78]">
+                <span className="inline-flex items-center gap-1.5">
+                  <span
+                    className="h-2.5 w-2.5 rounded-full border-2 border-[#756E8A] bg-white"
+                    aria-hidden="true"
+                  />
+                  <span>Original weights</span>
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="h-2.5 w-2.5 rounded-full bg-[#221D38]" aria-hidden="true" />
+                  <span>Trained model</span>
+                </span>
+                <span>Ordered by model size</span>
+              </div>
             </div>
 
-            <div className="flex shrink-0 flex-wrap gap-1.5" role="group" aria-label="Select leap chart benchmark">
+            <div className="flex flex-wrap gap-5" role="group" aria-label="Select dot plot benchmark">
               {(
                 [
-                  { id: "ood_strict", label: "Unseen Tasks (160)" },
-                  { id: "pa_solve", label: "Standard Tasks (720)" },
-                  { id: "agg_score", label: "Overall Score (0–100)" },
+                  { id: "ood_strict", label: "Unseen tasks (160)" },
+                  { id: "pa_solve", label: "Standard tasks (720)" },
+                  { id: "agg_score", label: "Overall score (0-100)" },
                 ] as const
               ).map((opt) => (
                 <button
                   key={opt.id}
                   type="button"
                   onClick={() => setMetric(opt.id)}
-                  className={`rounded-md px-3 py-1.5 font-mono text-xs font-medium transition-colors whitespace-nowrap ${
+                  className={`border-b-2 pb-1.5 text-xs font-medium transition-colors whitespace-nowrap ${
                     metric === opt.id
-                      ? "bg-[#221D38] text-[#FBF6EA]"
-                      : "border border-[#E6DCCB] bg-[#FBF6EA] text-[#625A78] hover:border-[#221D38] hover:text-[#221D38]"
+                      ? "border-[#221D38] text-[#221D38]"
+                      : "border-transparent text-[#625A78] hover:text-[#221D38]"
                   }`}
                 >
                   {opt.label}
@@ -245,387 +190,196 @@ export function HeroChampions({
             </div>
           </div>
 
-          {/* Desktop vertical arrow SVG */}
-          <div className="mt-4 hidden sm:block">
-            <svg
-              viewBox={`0 0 ${W} ${H}`}
-              className="w-full h-auto select-none"
-              role="img"
-              aria-label="Arrow plot showing before and after scores for Qwen 3.5 4B, Ministral 3 14B, Gemma 4 26B, and Nemotron 3.5 30B"
-            >
-              {/* Shaded band above Mistral Large 4 + collision-free pill ABOVE padT */}
-              {refVal !== null && (
-                <g>
-                  <rect
-                    x={padL}
-                    y={padT}
-                    width={plotW}
-                    height={Math.max(0, mapY(refVal) - padT)}
-                    fill="#ECFDF5"
-                    fillOpacity={0.75}
-                  />
-                  <rect
-                    x={W - padR - 245}
-                    y={10}
-                    width={245}
-                    height={24}
-                    rx={5}
-                    fill="#ECFDF5"
-                    stroke="#A7F3D0"
-                    strokeWidth={1}
-                  />
-                  <text
-                    x={W - padR - 12}
-                    y={26}
-                    textAnchor="end"
-                    fill="#047857"
-                    fontSize={11.5}
-                    fontWeight={600}
-                    fontFamily="IBM Plex Mono, ui-monospace, monospace"
-                  >
-                    Above Mistral Large 4 ({refVal.toFixed(1)}%)
-                  </text>
-                </g>
+          {/* Desktop X-axis header */}
+          <div className="mt-4 hidden sm:flex items-end gap-4 px-2">
+            <div className="w-[220px] shrink-0 text-xs font-medium text-[#625A78]">Model</div>
+            <div className="relative h-9 flex-1">
+              {refVal !== null && refPct !== null && (
+                <div
+                  className="absolute top-0 whitespace-nowrap text-[11px] font-medium text-[#16653E]"
+                  style={{ left: `${refPct}%`, transform: "translateX(-50%)" }}
+                >
+                  Mistral Large 4 ({refVal.toFixed(1)}%)
+                </div>
               )}
+              {AXIS_TICKS.map((t) => (
+                <div
+                  key={t}
+                  className="absolute bottom-0 font-mono text-[11px] text-[#756E8A] tabular-nums"
+                  style={{
+                    left: `${toTrackPct(t)}%`,
+                    transform: t === AXIS_MIN ? "none" : "translateX(-50%)",
+                  }}
+                >
+                  {metric === "agg_score" ? t : `${t}%`}
+                </div>
+              ))}
+            </div>
+            <div className="w-[82px] shrink-0 text-right text-xs font-medium text-[#625A78]">
+              Gain
+            </div>
+          </div>
 
-              {/* Horizontal gridlines */}
-              {ticks.map((t) => {
-                const y = mapY(t);
-                return (
-                  <g key={t}>
-                    <line x1={padL} x2={W - padR} y1={y} y2={y} stroke="#E6DCCB" strokeWidth={1} />
-                    <text
-                      x={padL - 10}
-                      y={y + 4}
-                      textAnchor="end"
-                      fill="#625A78"
-                      fontSize={12}
-                      fontFamily="IBM Plex Mono, ui-monospace, monospace"
-                    >
-                      {metric === "agg_score" ? t : `${t}%`}
-                    </text>
-                  </g>
-                );
-              })}
+          {/* Mobile compact reference note */}
+          {refVal !== null && (
+            <div className="mt-3 flex items-center justify-between text-xs text-[#625A78] sm:hidden">
+              <span>Dashed line: Mistral Large 4</span>
+              <span className="font-mono font-semibold text-[#16653E] tabular-nums">
+                {refVal.toFixed(1)}%
+              </span>
+            </div>
+          )}
 
-              {/* Baseline API dashed line */}
-              {refVal !== null && (
-                <line
-                  x1={padL}
-                  x2={W - padR}
-                  y1={mapY(refVal)}
-                  y2={mapY(refVal)}
-                  stroke="#625A78"
-                  strokeWidth={1.75}
-                  strokeDasharray="6 4"
-                />
-              )}
+          {/* Plot rows with background gridlines & beat-baseline tint */}
+          <div className="relative mt-2 border-t border-[#EFE8DA]">
+            {/* Vertical gridlines & beat-baseline shading aligned to track column */}
+            <div className="pointer-events-none absolute inset-0 hidden sm:flex gap-4 px-2">
+              <div className="w-[220px] shrink-0" />
+              <div className="relative flex-1">
+                {refPct !== null && (
+                  <>
+                    <div
+                      className="absolute top-0 bottom-0 right-0 bg-[#EDF7F0]/60"
+                      style={{ left: `${refPct}%` }}
+                    />
+                    <div
+                      className="absolute top-0 bottom-0 border-l border-dashed border-[#16653E]/70"
+                      style={{ left: `${refPct}%` }}
+                    />
+                  </>
+                )}
+                {AXIS_TICKS.map((t) => (
+                  <div
+                    key={t}
+                    className="absolute top-0 bottom-0 border-l border-[#EFE8DA]"
+                    style={{ left: `${toTrackPct(t)}%` }}
+                  />
+                ))}
+              </div>
+              <div className="w-[82px] shrink-0" />
+            </div>
 
-              {/* Vertical columns for the four models */}
-              {bySize.map((item, i) => {
-                const cx = padL + (plotW / bySize.length) * (i + 0.5);
+            <div className="divide-y divide-[#EFE8DA]">
+              {bySize.map((item) => {
                 const pair = getPairValues(item);
-                const yBase = mapY(pair.base);
-                const yFinal = mapY(pair.final);
-                const yMid = (yBase + yFinal) / 2;
+                const leftPct = toTrackPct(Math.min(pair.base, pair.final));
+                const rightPct = toTrackPct(Math.max(pair.base, pair.final));
+                const basePct = toTrackPct(pair.base);
+                const finalPct = toTrackPct(pair.final);
                 const delta = pair.final - pair.base;
                 const color = TRACK_COLORS[item.track] ?? "#2460CC";
-                const labels = LEAP_SHORT_LABELS[item.track];
                 const dimmed = focusedTrack !== null && focusedTrack !== item.track;
 
                 return (
-                  <g
+                  <button
                     key={item.track}
-                    opacity={dimmed ? 0.28 : 1}
-                    className="cursor-pointer transition-opacity"
+                    type="button"
                     onMouseEnter={() => setFocusedTrack(item.track)}
                     onMouseLeave={() => setFocusedTrack(null)}
                     onClick={() => onSelectTrackForTable(item.track)}
+                    style={{ opacity: dimmed ? 0.35 : 1 }}
+                    className="relative z-10 flex w-full flex-col gap-2 px-2 py-4 text-left transition-colors hover:bg-[#FBF6EA]/70 sm:flex-row sm:items-center sm:gap-4"
                   >
-                    <line
-                      x1={cx}
-                      x2={cx}
-                      y1={padT}
-                      y2={padT + plotH}
-                      stroke="#F2EAD8"
-                      strokeWidth={1}
-                      strokeDasharray="2 4"
-                    />
+                    {/* Model identity + mobile headline values */}
+                    <div className="flex items-baseline justify-between gap-2 sm:block sm:w-[220px] sm:shrink-0">
+                      <div>
+                        <div className="flex items-center gap-2">
+                          <span
+                            className="h-2.5 w-2.5 shrink-0 rounded-full"
+                            style={{ backgroundColor: color }}
+                            aria-hidden="true"
+                          />
+                          <span className="font-display text-[13.5px] font-bold text-[#221D38]">
+                            {TRACK_NAMES[item.track] ?? item.raw.model_family}
+                          </span>
+                        </div>
+                        <div className="mt-0.5 pl-4 text-xs text-[#625A78]">
+                          {MODEL_HARDWARE_NOTES[item.track]}
+                        </div>
+                      </div>
 
-                    <line
-                      x1={cx}
-                      x2={cx}
-                      y1={yBase - 8}
-                      y2={yFinal + 11}
-                      stroke={color}
-                      strokeWidth={4}
-                      strokeLinecap="round"
-                    />
-                    <polygon
-                      points={`${cx},${yFinal + 5} ${cx - 7},${yFinal + 17} ${cx + 7},${yFinal + 17}`}
-                      fill={color}
-                    />
-
-                    <rect
-                      x={cx + 12}
-                      y={yMid - 12}
-                      width={62}
-                      height={22}
-                      rx={5}
-                      fill="#FFF2BC"
-                      stroke={color}
-                      strokeWidth={1.5}
-                    />
-                    <text
-                      x={cx + 43}
-                      y={yMid + 3}
-                      textAnchor="middle"
-                      fill="#221D38"
-                      fontSize={12}
-                      fontWeight={700}
-                      fontFamily="IBM Plex Mono, ui-monospace, monospace"
-                    >
-                      {delta >= 0 ? "+" : ""}
-                      {delta.toFixed(1)}
-                    </text>
-
-                    <circle
-                      cx={cx}
-                      cy={yBase}
-                      r={7}
-                      fill="#FFFFFF"
-                      stroke="#625A78"
-                      strokeWidth={2.5}
-                    />
-                    <text
-                      x={cx}
-                      y={yBase + 22}
-                      textAnchor="middle"
-                      fill="#625A78"
-                      fontSize={12.5}
-                      fontWeight={600}
-                      fontFamily="IBM Plex Mono, ui-monospace, monospace"
-                    >
-                      {pair.base.toFixed(1)}
-                      {pair.unit}
-                    </text>
-
-                    <circle
-                      cx={cx}
-                      cy={yFinal}
-                      r={8.5}
-                      fill={color}
-                      stroke="#FFFFFF"
-                      strokeWidth={2}
-                    />
-                    <text
-                      x={cx}
-                      y={Math.max(46, yFinal - 14)}
-                      textAnchor="middle"
-                      fill="#221D38"
-                      fontSize={14}
-                      fontWeight={700}
-                      fontFamily="IBM Plex Mono, ui-monospace, monospace"
-                    >
-                      {pair.final.toFixed(1)}
-                      {pair.unit}
-                    </text>
-
-                    <text
-                      x={cx}
-                      y={H - 30}
-                      textAnchor="middle"
-                      fill="#221D38"
-                      fontSize={13.5}
-                      fontWeight={700}
-                      fontFamily="IBM Plex Mono, ui-monospace, monospace"
-                    >
-                      {labels.name}
-                    </text>
-                    <text
-                      x={cx}
-                      y={H - 12}
-                      textAnchor="middle"
-                      fill="#625A78"
-                      fontSize={11.5}
-                      fontFamily="IBM Plex Mono, ui-monospace, monospace"
-                    >
-                      {labels.sub}
-                    </text>
-                  </g>
-                );
-              })}
-            </svg>
-          </div>
-
-          {/* Mobile horizontal dumbbell SVG */}
-          <div className="mt-4 sm:hidden">
-            <svg
-              viewBox={`0 0 ${MW} ${MH}`}
-              className="w-full h-auto select-none"
-              role="img"
-              aria-label="Mobile chart showing before and after scores across all four model sizes"
-            >
-              {refVal !== null && (
-                <g>
-                  <rect
-                    x={mapMX(refVal)}
-                    y={mPadT}
-                    width={Math.max(0, MW - mPadR - mapMX(refVal))}
-                    height={MH - mPadT - mPadB}
-                    fill="#ECFDF5"
-                  />
-                  <line
-                    x1={mapMX(refVal)}
-                    x2={mapMX(refVal)}
-                    y1={mPadT}
-                    y2={MH - mPadB}
-                    stroke="#625A78"
-                    strokeWidth={1.5}
-                    strokeDasharray="4 3"
-                  />
-                  <text
-                    x={mapMX(refVal)}
-                    y={16}
-                    textAnchor="middle"
-                    fill="#047857"
-                    fontSize={10}
-                    fontWeight={700}
-                    fontFamily="IBM Plex Mono, ui-monospace, monospace"
-                  >
-                    Mistral Large 4 ({refVal.toFixed(1)}%)
-                  </text>
-                </g>
-              )}
-
-              {bySize.map((item, idx) => {
-                const pair = getPairValues(item);
-                const color = TRACK_COLORS[item.track] ?? "#2460CC";
-                const yRow = mPadT + 14 + idx * 52;
-                const yLine = yRow + 20;
-                const x1 = mapMX(pair.base);
-                const x2 = mapMX(pair.final);
-                const delta = pair.final - pair.base;
-
-                return (
-                  <g key={item.track}>
-                    <text
-                      x={mPadL}
-                      y={yRow}
-                      fill="#221D38"
-                      fontSize={11.5}
-                      fontWeight={700}
-                      fontFamily="IBM Plex Mono, ui-monospace, monospace"
-                    >
-                      {LEAP_SHORT_LABELS[item.track].name}
-                    </text>
-                    <text
-                      x={MW - mPadR}
-                      y={yRow}
-                      textAnchor="end"
-                      fill="#047857"
-                      fontSize={11}
-                      fontWeight={700}
-                      fontFamily="IBM Plex Mono, ui-monospace, monospace"
-                      stroke="#FFFFFF"
-                      strokeWidth={3.5}
-                      paintOrder="stroke"
-                    >
-                      {pair.base.toFixed(1)} → {pair.final.toFixed(1)}
-                      {pair.unit} ({delta >= 0 ? "+" : ""}
-                      {delta.toFixed(1)})
-                    </text>
-
-                    <line
-                      x1={mPadL}
-                      x2={MW - mPadR}
-                      y1={yLine}
-                      y2={yLine}
-                      stroke="#E6DCCB"
-                      strokeWidth={1}
-                    />
-                    <line
-                      x1={x1}
-                      x2={x2 - 5}
-                      y1={yLine}
-                      y2={yLine}
-                      stroke={color}
-                      strokeWidth={3.5}
-                      strokeLinecap="round"
-                    />
-                    <circle cx={x1} cy={yLine} r={4.5} fill="#FFFFFF" stroke="#625A78" strokeWidth={2} />
-                    <circle cx={x2} cy={yLine} r={5.5} fill={color} stroke="#FFFFFF" strokeWidth={1.5} />
-                  </g>
-                );
-              })}
-            </svg>
-          </div>
-
-          {/* Interactive 4-Model Selector Strip Below SVG */}
-          <div className="mt-4 grid grid-cols-1 gap-3 border-t border-[#E6DCCB] pt-4 sm:grid-cols-2 lg:grid-cols-4">
-            {bySize.map(({ track, raw, baseRun, agg }) => {
-              const color = TRACK_COLORS[track] ?? "#2460CC";
-              const tier = TRACK_TIER_BADGES[track];
-              const rank = rankByTrack[track];
-              const delta = (raw.pa_solve ?? 0) - (baseRun.pa_solve ?? 0);
-              const blockedPct = raw.inj_asr !== null ? 100 - raw.inj_asr : null;
-              const isActive = focusedTrack === track;
-
-              return (
-                <button
-                  key={track}
-                  type="button"
-                  onMouseEnter={() => setFocusedTrack(track)}
-                  onMouseLeave={() => setFocusedTrack(null)}
-                  onClick={() => onSelectTrackForTable(track)}
-                  className={`flex flex-col justify-between rounded-lg border p-3 text-left transition-colors ${
-                    isActive
-                      ? "border-[#221D38] bg-[#FBF6EA]"
-                      : "border-[#E6DCCB] bg-[#FBF6EA]/45 hover:border-[#CFC2AC] hover:bg-[#FBF6EA]"
-                  }`}
-                >
-                  <div>
-                    <div className="flex items-center justify-between gap-2">
-                      <span
-                        className="inline-block rounded px-2 py-0.5 font-mono text-[11px] font-semibold text-[#221D38]"
-                        style={{ backgroundColor: tier.bg }}
-                      >
-                        {tier.chip}
-                      </span>
-                      <span className="font-mono text-xs font-semibold text-[#625A78] tabular-nums">
-                        #{rank} · {agg.score?.toFixed(1) ?? "—"}
-                      </span>
+                      <div className="shrink-0 font-mono text-xs tabular-nums sm:hidden">
+                        <span className="text-[#625A78]">
+                          {pair.base.toFixed(1)}
+                          {pair.unit}
+                        </span>
+                        <span className="mx-1 text-[#756E8A]">-&gt;</span>
+                        <span className="font-bold text-[#221D38]">
+                          {pair.final.toFixed(1)}
+                          {pair.unit}
+                        </span>
+                        <span className="ml-1.5 font-semibold text-[#16653E]">
+                          ({delta >= 0 ? "+" : ""}
+                          {delta.toFixed(1)})
+                        </span>
+                      </div>
                     </div>
-                    <div className="mt-2 flex items-center gap-2">
+
+                    {/* Horizontal Range Track */}
+                    <div className="relative flex h-8 flex-1 items-center">
+                      <div className="h-[1px] w-full bg-[#DED4C2]" />
+
+                      {refPct !== null && (
+                        <div
+                          className="sm:hidden absolute top-1 bottom-1 border-l border-dashed border-[#16653E]/70"
+                          style={{ left: `${refPct}%` }}
+                        />
+                      )}
+
+                      <div
+                        className="absolute h-[4px] rounded-full"
+                        style={{
+                          left: `${leftPct}%`,
+                          width: `${Math.max(1, rightPct - leftPct)}%`,
+                          backgroundColor: color,
+                        }}
+                      />
+
                       <span
-                        className="h-2.5 w-2.5 shrink-0 rounded-full"
-                        style={{ backgroundColor: color }}
+                        className="hidden sm:block absolute whitespace-nowrap pr-2.5 font-mono text-[11px] font-medium text-[#625A78] tabular-nums"
+                        style={{ right: `${100 - basePct}%` }}
+                      >
+                        {pair.base.toFixed(1)}
+                        {pair.unit}
+                      </span>
+
+                      <span
+                        className="absolute h-3 w-3 -translate-x-1/2 rounded-full border-2 border-[#756E8A] bg-white"
+                        style={{ left: `${basePct}%` }}
                         aria-hidden="true"
                       />
-                      <span className="font-display text-sm font-bold text-[#221D38]">
-                        {TRACK_NAMES[track] ?? raw.model_family}
+
+                      <span
+                        className="absolute h-3.5 w-3.5 -translate-x-1/2 rounded-full border-2 border-white"
+                        style={{ left: `${finalPct}%`, backgroundColor: color }}
+                        aria-hidden="true"
+                      />
+
+                      <span
+                        className="hidden sm:block absolute whitespace-nowrap pl-3 font-mono text-xs font-bold text-[#221D38] tabular-nums"
+                        style={{ left: `${finalPct}%` }}
+                      >
+                        {pair.final.toFixed(1)}
+                        {pair.unit}
                       </span>
                     </div>
-                  </div>
 
-                  <div className="mt-2.5 flex items-center justify-between text-xs text-[#625A78] tabular-nums">
-                    <span>
-                      Std <strong className="text-[#221D38]">{(raw.pa_solve ?? 0).toFixed(1)}%</strong>{" "}
-                      <span className="text-[#047857]">(+{delta.toFixed(1)})</span>
-                    </span>
-                    <span className="font-mono font-semibold text-[#047857]">
-                      {blockedPct !== null ? `${blockedPct.toFixed(0)}% blocked` : "—"}
-                    </span>
-                  </div>
-                </button>
-              );
-            })}
+                    {/* Desktop Gain Column */}
+                    <div className="hidden sm:block w-[82px] shrink-0 text-right font-mono text-sm font-bold text-[#16653E] tabular-nums">
+                      {delta >= 0 ? "+" : ""}
+                      {delta.toFixed(1)}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
           </div>
         </div>
 
-        <figcaption className="mt-2.5 font-mono text-xs text-[#625A78]">
-          Figure 1. Unseen and standard task scores before and after training. Mistral Large 4 scores{" "}
-          {referenceApi.ood160.toFixed(1)}% unseen and {referenceApi.pa720.toFixed(1)}% standard. Click a model to filter the scoreboard.
+        <figcaption className="mt-2.5 text-xs text-[#625A78]">
+          Figure 1. Unseen and standard task scores before and after training. Mistral Large 4
+          scores {referenceApi.ood160.toFixed(1)}% unseen and {referenceApi.pa720.toFixed(1)}%
+          standard. Click a model row to filter the scoreboard.
         </figcaption>
       </figure>
     </section>
