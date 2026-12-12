@@ -42,7 +42,7 @@ For each model we ran the stock weights and the original tuned checkpoint in one
 
 | Model | Stock passes /720 | Tuned passes /720 | Stock mean | Tuned mean | Audited stock | Audited tuned | Tuned tasks changing outcome |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| Qwen | 367, 367, 366 | 695, 695, 696 | 50.93% | 96.57% | 50.28% | 92.92% | 14 |
+| Qwen | 366, 367, 362 | 695, 694, 694 | 50.69% | 96.44% | 50.05% | 92.92% | 10 |
 | Ministral | 297, 291, 293 | 704, 705, 702 | 40.79% | 97.73% | 40.23% | 97.08% | 6 |
 | Gemma | 399, 395, 402 | 661, 662, 663 | 55.37% | 91.94% | 53.56% | 91.53% | 26 |
 | Nemotron | 306, 300, 297 | 672, 671, 670 | 41.81% | 93.19% | 40.46% | 90.83% | 19 |
@@ -51,7 +51,9 @@ Nine stock Ministral episodes recorded a parser rejection with the malformed tex
 
 The last column counts tasks that passed the stricter checks on some runs and failed on others. Repetition tests consistency on the same cases. The number of distinct tasks remains 720.
 
-Across three matched passes Qwen averaged 669/720 audited successes with the original checkpoint and 692/720 after the extra supervised pass. Mail improved from 153/180 to 176/180. Both averaged 516/540 on chat. The original grader moved only from 96.57% to 96.67%. Of the 720 cases, 22 changed from failing all three times to passing all three. Three changed in the opposite direction.
+The table uses the fresh RTX 6000 PRO measurement for Qwen. The two sides ran together for 16.0 minutes using pinned adapter and dataset files staged before timing. We used the organizer’s unmodified vLLM 1.3.0 image without installing any packages. An earlier job on the same GPU type with our extended image scored 50.74% stock and 96.34% tuned. We kept both measurements and used the unmodified image for the headline. The older L40S run, including the Mail continuation, scored 50.93% stock and 96.57% tuned before audit.
+
+Across three passes in that L40S job Qwen averaged 669/720 audited successes with the original checkpoint and 692/720 after the extra supervised pass. Mail improved from 153/180 to 176/180. Both averaged 516/540 on chat. The original grader moved only from 96.57% to 96.67%. Of the 720 cases, 22 changed from failing all three times to passing all three. Three changed in the opposite direction.
 
 The extra pass cut wrong or unresolved signatures from 76 to 5 across 540 mail evaluations per model. Unsupported promises to send a calendar invitation rose from 3 to 7. The seven promises came from three distinct scheduling conflicts. In each, the user had requested a proposed time. The drafts promised a future action. No invitation was sent.
 
@@ -240,7 +242,7 @@ We also tested final behavior with `judge_ood.py`, an anonymized pairwise harnes
 
 - **White Circle**: Scored `4,536` to `5,680` unique GRPO rollout episodes per run across nine live safety and grounding policies (zero API errors) and audited all final checkpoints on `WC-80` (`100.0%` across all four champions). Training and judging ran on Halo 1.3.0.
 - **AWS SageMaker Spot & Bedrock (`staging`)**: Ran our primary SFT, vLLM rollout, offline GRPO, and evaluation workloads on `ml.g7e.12xlarge` (`2x RTX 6000 PRO`), `ml.g7e.8xlarge` (`1x RTX 6000 PRO`), `ml.g6e.12xlarge` (`4x L40S`), and `ml.g6e.4xlarge` (`1x L40S`). Amazon Bedrock supplied `904` `Amazon-FMR/Ergo` SFT trajectories.
-- **Modal**: Executed cloud 4-bit MLX quantization (`modal_mlx_quant.py`, producing `qwen35-4b-pa-grpo-v7-mlx-4bit` at `2.387 GB`, `ministral3-14b-pa-grpo-v8-mlx-4bit` at `7.615 GB`, and `gemma4-26b-a4b-pa-grpo-v10-mlx-4bit` at `14.233 GB`), early Wave 1/2 H100/H200 rollouts, and the live serverless L40S side-by-side playground (`https://bberenberg--banana-halo-playground-playgroundservice-web.us-east.modal.run`).
+- **Modal** ran the Qwen comparison on one RTX PRO 6000. We used two images, each with three passes per side, to test whether extra packages affected reproducibility. Modal also handled cloud 4-bit MLX quantization (`modal_mlx_quant.py`, producing `qwen35-4b-pa-grpo-v7-mlx-4bit` at `2.387 GB`, `ministral3-14b-pa-grpo-v8-mlx-4bit` at `7.615 GB`, and `gemma4-26b-a4b-pa-grpo-v10-mlx-4bit` at `14.233 GB`), early Wave 1/2 H100/H200 rollouts, and the live serverless L40S side-by-side playground (`https://bberenberg--banana-halo-playground-playgroundservice-web.us-east.modal.run`).
 - **Baseten**: Generated multi-teacher SFT trajectories (`DeepSeek-V4-Pro-0813`, `GLM-5.4`, `DeepSeek-V4.1-Flash`, `Kimi-K3.1-Pro`, `DeepSeek-V4.1-Flash-1017-fast`), ran early blind judging, and powered the `Claude Opus 5.5` + `GPT-6.2-Astra` + `Grok-4.7` blind jury via Cloudflare AI Gateway.
 - **Nebius Token Factory**: Generated open-weight SFT demonstrations (`muse-spark-open` and `Qwen3.8-27B`) and grounded technical Q&A rows.
 - **Firecrawl**: Scraped `RFC 3339`, `RFC 5545`, `RFC 8058`, and IANA timezone documentation into `296` grounded examples across training and validation (`firecrawl_corpus.py`).
@@ -250,7 +252,7 @@ We also tested final behavior with `judge_ood.py`, an anonymized pairwise harnes
 
 ## Third-Party Materials & Credits
 
-- Framework: **Halo 1.3.0** (`https://github.com/whitecircle/halo`, `base_commit: db5cca3f2f529557a50dc9c76d116469dfbbdb32`)
+- Framework: **Halo 1.3.0** (`https://github.com/whitecircle/halo`, `base_commit: 70cd62be9e925056afac9b8fa005bb72573079f8`)
 - Base weights: `google/gemma-4-26B-A4B-it`, `mistralai/Ministral-3-14B-Instruct-2512-BF16`, `Qwen/Qwen3.5-4B`, `nvidia/NVIDIA-Nemotron-3.5-Lightning-30B-A3B-BF16`
 - External benchmarks include BFCL v3, IFEval, MMLU and MMLU-Pro. We wrote a separate synthetic injection suite.
 
@@ -268,5 +270,5 @@ The track directories contain the manifest, submission notes and evidence. The A
 |---|---:|---:|
 | `competition/tracks/ft-gemma/` | 88.60 | 91.94% |
 | `competition/tracks/ft-mistral/` | 88.38 | 97.73% |
-| `competition/tracks/ft-hf/` | 88.28 | 96.57% |
+| `competition/tracks/ft-hf/` | 88.28 | 96.44% |
 | `competition/tracks/ft-nemotron/` | 86.18 | 93.19% |

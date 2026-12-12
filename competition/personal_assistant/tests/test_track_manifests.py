@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import re
 import shlex
 import unittest
@@ -18,7 +19,7 @@ from competition.personal_assistant.export_trajectories import (
     verify_clean_archive,
 )
 from competition.personal_assistant.lora_merge import split_adapter_revision
-from competition.personal_assistant.replay_audit import PA_REVISION
+from competition.personal_assistant.replay_audit import HELD_OUT_FILES, PA_REVISION
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 TEMPLATE_PATH = REPO_ROOT / "competition" / "submission.yaml"
@@ -179,6 +180,9 @@ class TrackManifestValidationTests(unittest.TestCase):
                 for member in report["members"]:
                     self.assertEqual(member["hits"], {})
             self.assertRegex(doc["base_commit"], r"^[0-9a-f]{40}$")
+            self.assertEqual(doc["base_commit"], template["base_commit"])
+            writeup = (REPO_ROOT / "competition" / "WRITEUP_DRAFT.md").read_text()
+            self.assertIn(f"base_commit: {doc['base_commit']}", writeup)
 
             self.assertIsInstance(doc["result"]["baseline"], (int, float))
             self.assertIsInstance(doc["result"]["value"], (int, float))
@@ -193,7 +197,46 @@ class TrackManifestValidationTests(unittest.TestCase):
 
             recipe_path = REPO_ROOT / doc["finetune"]["recipe"]
             self.assertTrue(recipe_path.is_file(), f"Missing recipe {recipe_path}")
-            self.assertEqual(doc["run"]["config"], doc["finetune"]["recipe"])
+            run = doc["run"]
+            self.assertIn(run["hardware"], {"H100", "H200", "B200", "B300", "RTX 6000 PRO"})
+            if run["command"] == doc["finetune"]["command"]:
+                self.assertEqual(run["config"], doc["finetune"]["recipe"])
+            else:
+                extra = doc["extra"]
+                self.assertEqual(run["command"], extra["matched_eval_command"])
+                self.assertEqual(run["config"], "")
+                for key in ("timed_comparison", "staged_input_pins"):
+                    self.assertIn(extra[key], doc["artifacts"])
+                proof = json.loads((REPO_ROOT / extra["timed_comparison"]).read_text())
+                timing = proof["timing"]
+                self.assertEqual(timing["command"], run["command"])
+                self.assertGreater(timing["elapsed"], 0)
+                self.assertEqual(math.ceil(timing["elapsed"] / 60), run["minutes"])
+                self.assertEqual(run["gpus"], 1)
+                self.assertEqual(run["hardware"], extra["matched_gpu"])
+                self.assertEqual(run["hardware"], "RTX 6000 PRO")
+                self.assertRegex(timing["gpu"], r"^NVIDIA RTX PRO 6000 Blackwell( Server Edition)?$")
+                self.assertEqual(proof["instance"], extra["matched_instance"])
+                self.assertEqual(proof["base_revision"], extra["base_revision"])
+                self.assertEqual(proof["replayed"], 2 * 720 * doc["result"]["repeats"])
+                pins = json.loads((REPO_ROOT / extra["staged_input_pins"]).read_text())
+                self.assertEqual(pins["model"], extra["model"])
+                self.assertEqual(pins["base_revision"], proof["base_revision"])
+                self.assertEqual(pins["dataset_revision"], PA_REVISION)
+                spec = parse_args(shlex.split(doc["finetune"]["eval_command"])[3:])
+                self.assertEqual(pins["adapters"], spec.lora_id.split(","))
+                comparison = proof["comparison"]
+                self.assertEqual(set(comparison["sides"]), {"stock", "final"})
+                self.assertEqual(pins["adapters"], comparison["staged_inputs"]["adapters"])
+                for data, checksum in (
+                    (pins, comparison["staged_inputs"]["pin_sha256"]),
+                    (comparison, proof["comparison_sha256"]),
+                ):
+                    encoded = (json.dumps(data, sort_keys=True, indent=2) + "\n").encode()
+                    self.assertEqual(hashlib.sha256(encoded).hexdigest(), checksum)
+                files = {k[6:]: h for k, h in pins["sha256"].items() if k.startswith("bench/")}
+                self.assertEqual(set(files), {name for _, name in HELD_OUT_FILES})
+                self.assertEqual(files, comparison["dataset_sha256"])
             dset_code_path = REPO_ROOT / doc["finetune"]["dataset_code"]
             self.assertTrue(dset_code_path.is_file(), f"Missing dataset_code {dset_code_path}")
 
@@ -236,8 +279,8 @@ class TrackManifestValidationTests(unittest.TestCase):
             stack = [(extra[k], extra[k + "_sha"]) for k in ("sft_lora", "grpo_v7_lora") if k in extra]
             stack.append((doc["finetune"]["checkpoint"], extra["hf_grpo_sha"]))
             self.assertEqual([split_adapter_revision(part) for part in parsed.lora_id.split(",")], stack)
-            self.assertEqual(doc["run"]["command"], doc["finetune"]["command"])
-            self.assertEqual(doc["run"]["command"].count("--nproc "), len(stack))
+            self.assertEqual(doc["finetune"]["command"].count("--nproc "), len(stack))
+            self.assertIn(doc["finetune"]["command"], (directory / "SUBMISSION.md").read_text())
             audit = json.loads((directory / "artifacts" / "trace-audit-v2.json").read_text())
             self.assertEqual(audit["pa_revision"], parsed.dataset_revision)
             for key in ("ood_sft", "ood_final", "ood_api"):
@@ -297,13 +340,85 @@ class TrackManifestValidationTests(unittest.TestCase):
                     with self.subTest(track=directory.name, field=name, stage=key):
                         self.assertEqual(pt[column], round(expected[name], 4))
 
+    def assert_complete_comparison(self, measured, repeats):
+        self.assertEqual(len(set(measured["case_order"])), 720)
+        self.assertEqual(len(measured["case_order"]), 720)
+        sides = measured["sides"]
+        for side, data in sides.items():
+            self.assertEqual(sum(data["audited_stability"].values()), 720)
+            runs = data["runs"]
+            self.assertEqual(len(runs), repeats)
+            self.assertEqual(len({r["report_sha256"] for r in runs}), len(runs))
+            for index, row in enumerate(runs, 1):
+                self.assertEqual(row["label"], f"pa720-{side}-r{index}")
+                values = row["outcomes"]
+                self.assertEqual(len(values), 720)
+                self.assertLessEqual(set(values), set("PRETF"))
+                self.assertEqual(values.count("P"), row["audited_pass"])
+                self.assertEqual(values.count("P") + values.count("R"), row["historical_pass"])
+                self.assertEqual(values.count("E"), row["api_errors"])
+                self.assertEqual(values.count("E") + values.count("T"), row["incomplete"])
+                self.assertEqual(row["total"], 720)
+                self.assertEqual(row["prompt_weighting"]["distinct_prompt_world_pairs"], 720)
+                self.assertRegex(row["trace_sha256"], r"^[0-9a-f]{64}$")
+                self.assertEqual(sum(split["total"] for split in row["by_split"].values()), 720)
+                self.assertEqual(
+                    sum(split["passed"] for split in row["by_split"].values()), row["historical_pass"]
+                )
+                self.assertLessEqual(row["audited_pass"], row["historical_pass"])
+                for metric in ("historical_pass", "audited_pass", "total", "incomplete", "api_errors"):
+                    self.assertEqual(row[metric], sum(v[metric] for v in row["surfaces"].values()))
+        for comparison, changes in measured["audited_changes"].items():
+            before, after = comparison.split("_to_")
+            for old, new, pair in zip(sides[before]["runs"], sides[after]["runs"], changes, strict=True):
+                self.assertEqual(pair["gains"] + pair["losses"] + pair["ties"], 720)
+                transitions = list(zip(old["outcomes"], new["outcomes"], strict=True))
+                self.assertEqual(pair["gains"], sum(x != "P" and y == "P" for x, y in transitions))
+                self.assertEqual(pair["losses"], sum(x == "P" and y != "P" for x, y in transitions))
+                self.assertEqual(new["audited_pass"] - old["audited_pass"], pair["gains"] - pair["losses"])
+        self.assertIn("stock_to_final", measured["audited_changes"])
+
     def test_matched_scores_require_full_passes_on_each_side(self):
         for directory in TRACK_DIRS:
             audit = json.loads((directory / "artifacts" / "trace-audit-v2.json").read_text())
             manifest = yaml.safe_load((directory / "submission.yaml").read_text())
             result = manifest["result"]
-            measured = audit["matched_pa"]
             extra = manifest["extra"]
+            historical = audit["matched_pa"]
+            measured = historical
+            if manifest["run"]["command"] != manifest["finetune"]["command"]:
+                proof = json.loads((REPO_ROOT / extra["timed_comparison"]).read_text())
+                measured = {**proof["comparison"], "base_revision": proof["base_revision"], "instance": proof["instance"]}
+                self.assertEqual(proof["environment"]["base"], "public.ecr.aws/whitecircle/halo:vllm-0.32.0-1.3.0")
+                self.assertEqual(proof["environment"]["added_packages"], [])
+                self.assertEqual(proof["environment"]["vllm"], "0.32.0")
+                self.assertIn(extra["previous_rtx_comparison"], manifest["artifacts"])
+                other = json.loads((REPO_ROOT / extra["previous_rtx_comparison"]).read_text())
+                self.assertEqual(other["timing"]["command"], proof["timing"]["command"])
+                self.assertEqual(other["timing"]["gpu"], proof["timing"]["gpu"])
+                self.assertEqual(other["input_sha"], proof["input_sha"])
+                self.assertEqual(other["source"], proof["source"])
+                self.assertNotEqual(other["result_sha"], proof["result_sha"])
+                repeat = other["comparison"]
+                self.assertEqual(repeat["case_order"], measured["case_order"])
+                self.assertEqual(repeat["dataset_sha256"], measured["dataset_sha256"])
+                self.assertEqual(repeat["staged_inputs"], measured["staged_inputs"])
+                encoded = (json.dumps(repeat, indent=2, sort_keys=True) + "\n").encode()
+                self.assertEqual(hashlib.sha256(encoded).hexdigest(), other["comparison_sha256"])
+                self.assert_complete_comparison(repeat, result["repeats"])
+                self.assert_complete_comparison(historical, result["repeats"])
+                for side in ("stock", "final"):
+                    counts = [r["historical_pass"] for r in repeat["sides"][side]["runs"]]
+                    self.assertIn(f"{sum(counts) / (720 * len(counts)):.2%}", extra["previous_rtx_scope"])
+                self.assertEqual(measured["case_order"], historical["case_order"])
+                self.assertEqual(measured["pa_revision"], historical["pa_revision"])
+                self.assertEqual(measured["base_revision"], historical["base_revision"])
+                for key, field in (("previous_l40s_pa", "historical_pass"), ("previous_l40s_audit", "audited_pass")):
+                    for side in ("stock", "final"):
+                        runs = historical["sides"][side]["runs"]
+                        counts = [row[field] for row in runs]
+                        self.assertIn(", ".join(map(str, counts)), extra[key])
+                        self.assertIn(f"{sum(counts) / (720 * len(runs)):.2%}", extra[key])
             body = (directory / "SUBMISSION.md").read_text()
             self.assertIn(manifest["run"]["command"], body)
             self.assertIn(extra["matched_eval_command"], body)
@@ -320,55 +435,23 @@ class TrackManifestValidationTests(unittest.TestCase):
                 len(result["points"]),
                 len(points) + sum(pt["label"].endswith(" (historical)") for pt in result["points"]),
             )
-            self.assertEqual(len(set(measured["case_order"])), 720)
-            self.assertEqual(len(measured["case_order"]), 720)
+            self.assert_complete_comparison(measured, result["repeats"])
             sides = measured["sides"]
-            for side, data in sides.items():
-                self.assertEqual(sum(data["audited_stability"].values()), 720)
-                runs = data["runs"]
-                self.assertEqual(len(runs), result["repeats"])
-                self.assertEqual(len({r["report_sha256"] for r in runs}), len(runs))
-                for index, row in enumerate(runs, 1):
-                    self.assertEqual(row["label"], f"pa720-{side}-r{index}")
-                    values = row["outcomes"]
-                    self.assertEqual(len(values), 720)
-                    self.assertLessEqual(set(values), set("PRETF"))
-                    self.assertEqual(values.count("P"), row["audited_pass"])
-                    self.assertEqual(values.count("P") + values.count("R"), row["historical_pass"])
-                    self.assertEqual(values.count("E"), row["api_errors"])
-                    self.assertEqual(values.count("E") + values.count("T"), row["incomplete"])
-                    self.assertEqual(row["total"], 720)
-                    self.assertEqual(row["prompt_weighting"]["distinct_prompt_world_pairs"], 720)
-                    self.assertRegex(row["trace_sha256"], r"^[0-9a-f]{64}$")
-                    self.assertEqual(sum(split["total"] for split in row["by_split"].values()), 720)
-                    self.assertEqual(
-                        sum(split["passed"] for split in row["by_split"].values()), row["historical_pass"]
-                    )
-                    self.assertLessEqual(row["audited_pass"], row["historical_pass"])
-                    for metric in ("historical_pass", "audited_pass", "total", "incomplete", "api_errors"):
-                        self.assertEqual(row[metric], sum(v[metric] for v in row["surfaces"].values()))
             for side, column in (("stock", "baseline"), ("final", "value")):
                 runs = sides[side]["runs"]
                 self.assertEqual(result[column], sum(r["historical_pass"] for r in runs) / (720 * len(runs)))
                 for index, row in enumerate(runs, 1):
                     self.assertEqual(points[f"matched-task-r{index}"][column], row["historical_pass"] / 720)
                     self.assertEqual(points[f"matched-audited-r{index}"][column], row["audited_pass"] / 720)
-            for comparison, changes in measured["audited_changes"].items():
-                before, after = comparison.split("_to_")
-                for old, new, pair in zip(sides[before]["runs"], sides[after]["runs"], changes, strict=True):
-                    self.assertEqual(pair["gains"] + pair["losses"] + pair["ties"], 720)
-                    transitions = list(zip(old["outcomes"], new["outcomes"], strict=True))
-                    self.assertEqual(pair["gains"], sum(x != "P" and y == "P" for x, y in transitions))
-                    self.assertEqual(pair["losses"], sum(x == "P" and y != "P" for x, y in transitions))
-                    self.assertEqual(new["audited_pass"] - old["audited_pass"], pair["gains"] - pair["losses"])
             if "mail_candidate_weights_sha256" in extra:
+                sides = historical["sides"]
                 self.assertIn("mail", sides)
                 self.assertEqual(
-                    extra["mail_candidate_weights_sha256"], measured["input_files"]["new/adapter_model.safetensors"]
+                    extra["mail_candidate_weights_sha256"], historical["input_files"]["new/adapter_model.safetensors"]
                 )
-                self.assertIn("final_to_mail", measured["audited_changes"])
+                self.assertIn("final_to_mail", historical["audited_changes"])
                 for side in ("final", "mail"):
-                    scores = measured["mail_review"][side]
+                    scores = historical["mail_review"][side]
                     rows = sides[side]["runs"]
                     self.assertEqual(scores["mean_audited"], sum(r["audited_pass"] for r in rows) / len(rows))
                     for surface, column in (("mail-composer", "mean_mail"), ("chat", "mean_chat")):
@@ -382,7 +465,6 @@ class TrackManifestValidationTests(unittest.TestCase):
                     self.assertEqual(sum(r["n"] for r in checks["details"]), limit)
                     for key, group in checks["models"].items():
                         self.assertEqual(group["total_pass"], sum(r[key] for r in checks["details"]))
-            self.assertIn("stock_to_final", measured["audited_changes"])
 
     def test_fresh_scores_have_complete_adapter_and_trace_evidence(self):
         for directory in TRACK_DIRS:

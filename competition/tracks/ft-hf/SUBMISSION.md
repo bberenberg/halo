@@ -13,9 +13,9 @@ We trained Qwen to use calendar, mail, contacts, notes and task tools in a simul
 
 ## Result
 
-The original grader scored **50.93% stock and 96.57% tuned**. Counts out of 720 were 367, 367, 366 stock and 695, 695, 696 tuned. Reviewing tool arguments, action targets and drafts retained 50.28% and 92.92% respectively.
+The original grader scored **50.69% stock and 96.44% tuned**. Counts out of 720 were 366, 367, 362 stock and 695, 694, 694 tuned. Reviewing tool arguments, action targets and drafts retained 50.05% and 92.92% respectively.
 
-We ran three passes per side in one job on one L40S GPU, with the same four splits per pass, temperature 0, thinking off, context 16384 and concurrency 24. These measure repeatability on fixed tasks. Training used seed 42 and up to 4 L40S GPUs for 206 minutes.
+We timed three passes per side on one RTX 6000 PRO using the unmodified competition image. The same 720 tasks ran at temperature 0, thinking off, context 16384 and concurrency 24. The comparison took 16.0 minutes with pinned adapter and dataset files staged locally. Training used seed 42 and up to 4 L40S GPUs for 206 minutes.
 
 ### Supplemental tests
 
@@ -29,7 +29,7 @@ At 4 bits on the Mac, Original, Mail, Paired and Clean passed 70, 76, 78, 71 of 
 bash -lc 'set -euo pipefail; halo launch sft competition/configs/qwen3.5-4b-pa-sft-v7-lora.yaml --nproc 4 --gradient_accumulation_steps=2 --push_to_hub=false --report_to=none; PYTHONPATH=. python3 -m competition.personal_assistant.lora_merge --base-id Qwen/Qwen3.5-4B --lora-id /tmp/out/qwen35-4b-pa-sft-v7-lora --out-dir /tmp/sft-merged; halo launch grpo/offline competition/configs/qwen3.5-4b-pa-offline-grpo-v7-lora.yaml --nproc 4 --gradient_accumulation_steps=2 --model_name_or_path=/tmp/sft-merged --push_to_hub=false --report_to=none'
 ```
 
-Score the pinned checkpoints with the command below. Both commands require access to the model and data repositories.
+Run this comparison from the submission checkout. It downloads the pinned files. The timing and per-task outcomes are in artifacts/rtx-comparison.json.
 
 ```bash
 PYTHONPATH=. python3 -m competition.personal_assistant.matched_runs --manifest competition/tracks/ft-hf/submission.yaml --out /tmp/halo-matched-ft-hf --repeats 3 --fresh-run
