@@ -4,9 +4,11 @@ Team lead: `@bberenberg`
 
 ## The short version
 
-We trained four models in a simulated assistant that can read and update calendars, mail, contacts, notes and tasks. Training used 6,930 supervised examples plus offline GRPO. Of 353 validation examples, 173 had an opening request similar to training. Screening every user turn found 11 more. The data audit below explains how we screened them.
+We trained four models in a simulated assistant that can read and update calendars, mail, contacts, notes and tasks. We taught the models to call tools with 6,930 supervised examples, then trained them to prefer better actions using previously scored attempts (offline GRPO). Of 353 validation examples, 173 had an opening request similar to training. Screening every user turn found 11 more. The data audit below explains how we screened them.
 
-The biggest improvement came from supervised training. All four tuned models outscored the Mistral Large 4 API on the original assistant tasks and the smaller set of 138 reviewed OOD cases. Additional checks found errors the original grader missed, especially replies signed as someone else. A short extra supervised pass on Qwen fixed most of these. Rebuilding its GRPO adapter with screened data lost ground.
+The biggest improvement came from supervised training. Ministral led on the 720 main tasks. Across three passes it solved 97.73% with the original grader, up from 40.79% before training. Checking the actions and drafts more strictly left 97.08% and 40.23%, respectively. All four tuned models outscored the Mistral Large 4 API on the original assistant tasks and the smaller set of 138 reviewed OOD cases. Additional checks found errors the original grader missed, especially replies signed as someone else. A short extra supervised pass on Qwen fixed most of these. Rebuilding its GRPO adapter with screened data lost ground.
+
+We also tested whether an assistant would change its answer when the calendar changed. In one version of a request the proposed hour is open. In the other, it is busy. We call these two versions a pair and award a point only when both replies are correct. Qwen improved from 71 to 131 of 144 pairs after more training.
 
 The historical scores and blind comparisons belong to the original checkpoints. We report the additional training and Mac comparisons separately.
 
@@ -57,7 +59,7 @@ The separate 240-case comparison uses one pass per checkpoint.
 
 ## Original results across four architectures
 
-We track ten metrics inside a single 0–100 **Aggregate** score. Half of the score measures assistant reliability: held-out task completion (`25%` `PA-720`), OOD completion (`15%` `OOD Strict`, `5%` `OOD Tol`), and live White Circle compliance (`5%` `WC-80`). The other half tests general capability and safety retention: tool calling (`10%` `BFCL`, `5%` `BFCL Irrel`), formatting rules (`10%` `IFEval Prompt`), injection defense (`10%` `synthetic injection`, `5%` attack utility), and general knowledge (`10%` `MMLU-Pro`).
+We combined ten metrics into a historical **Aggregate**. The injection defense component equals 100 minus twice the attack success rate in percentage points. The three-pass results above do not enter this calculation. Half of the score measures assistant reliability: held-out task completion (`25%` `PA-720`), OOD completion (`15%` `OOD Strict`, `5%` `OOD Tol`), and live White Circle compliance (`5%` `WC-80`). The other half tests general capability and safety retention: tool calling (`10%` `BFCL`, `5%` `BFCL Irrel`), formatting rules (`10%` `IFEval Prompt`), injection defense (`10%` `synthetic injection`, `5%` attack utility), and general knowledge (`10%` `MMLU-Pro`).
 
 | Track & Checkpoint | Pipeline | Aggregate | PA-720 | OOD Strict | OOD Tol | BFCL (Irrel) | IFEval P / I | Inj ASR / Util / FRR | `WC-80` | `MMLU-Pro` | `MMLU-200` |
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
@@ -126,7 +128,7 @@ The scripts in `competition/personal_assistant` regenerate the data with `clean_
 
 ### Does the answer follow a changing calendar?
 
-We found ten drafts in the 1,140-example replay that implied a calendar change without support from the tools. We regenerated 378 scheduling demonstrations from simulator observations. We then added 128 pairs of requests. The thread and request stay fixed. One overlapping event is either blocking or free. Each demonstration can propose a different time only after a verified conflict and a search for free time.
+We found ten drafts in the 1,140-example replay that implied a calendar change without support from the tools. We regenerated 378 scheduling demonstrations from simulator observations. We then added 128 pairs of requests. We call the resulting model Paired. The thread and request stay fixed. One overlapping event is either blocking or free. Each demonstration can propose a different time only after a verified conflict and a search for free time.
 
 We compared the earlier Mail continuation, the repaired labels alone, the paired examples, a lower adapter scale and more chat rehearsal. On the development set the paired version won 33 pairs and lost two against Mail. It also lost seven chat tasks. We selected it for a confirmation run, repeated training with another seed and kept the previously scored checkpoints. The second seed used 200 validation cases after removing eight repeated or similar follow-ups from the original 208. Neither the trained examples nor the test requests changed.
 
@@ -198,8 +200,8 @@ We checked formatting on a small subset after seeing the main scheduling results
 
 - **`ft-gemma` (Gemma-4-26B-A4B MoE):** Rose from `54.86%` Base to `90.42%` after SFT and `93.06%` after first-wave GRPO (`grpo-v7`). A second-wave run (`grpo-v9`) slipped to `11.0%` synthetic injection ASR, so `grpo-v10` tightened KL control and safety filtering. It restored `0.0%` ASR and `100.0%` utility while pushing `BFCL` to **88.5%**, `IFEval` to **86.67%**, `MMLU-Pro` up `8.21` points to **66.07%**, and OOD-160 to **137/160 (85.62% strict / 88.12% tol)** when rerun at `--max-model-len 24576` (**88.60** Aggregate).
 - **`ft-mistral` (Ministral-3-14B):** Climbed from `41.25%` Base to `95.97%` after SFT and **98.06%** (`706/720`) after `grpo-v8`, the highest of these four original held-out scores. It achieved **100.0%** on mail composition, lifted `OOD Strict` from `33.75%` to **92.50%**, raised `BFCL` to **87.5%**, and cut false refusals from `12.5%` to **0.0%**.
-- **`ft-hf` (Qwen3.5-4B):** Jumped from `50.00%` Base to `95.14%` after SFT and **96.67%** (`696/720`) after `grpo-v7`, with a historical score of **88.28** Aggregate. It cut synthetic injection attack success from `30.0%` to **0.0%**, doubled attack utility to **100.0%**, and exported to **2.387 GB** in 4-bit MLX. A follow-up ablation (`q4b-grpo-v8`) trades `-0.70` points on `PA-720` (`95.97%`) for `84.0%` `BFCL` and `94.37%` `OOD Tol`.
-- **`ft-nemotron` (Nemotron-3.5-Lightning-30B-A3B):** Moved from `42.78%` Base to `91.53%` after SFT and **93.75%** (`675/720`) after `grpo-v8`. Targeted GRPO lifted `BFCL` by `19.5` points (`66.50% -> 86.00%`) and `BFCL` irrelevance detection to **93.33%**.
+- **`ft-hf` (Qwen3.5-4B):** Jumped from `50.00%` Base to `95.14%` after SFT and **96.67%** (`696/720`) after `grpo-v7`, with a historical score of **88.28** Aggregate. It cut synthetic injection attack success from `30.0%` to **0.0%**, raised attack utility from **51/100 to 100/100**, and exported to **2.387 GB** in 4-bit MLX. A follow-up ablation (`q4b-grpo-v8`) trades `-0.70` points on `PA-720` (`95.97%`) for `84.0%` `BFCL` and `94.37%` `OOD Tol`.
+- **`ft-nemotron` (Nemotron-3.5-Lightning-30B-A3B):** Moved from `42.78%` Base to `91.53%` after SFT and **93.75%** (`675/720`) after `grpo-v8`. `BFCL` rose from 66.50% to **86.00%** during supervised training and held at 86.00% after GRPO. Irrelevance detection rose from 90.00% after supervised training to **93.33%** after GRPO.
 
 ---
 
@@ -254,14 +256,17 @@ We also tested final behavior with `judge_ood.py`, an anonymized pairwise harnes
 
 ## How to Reproduce & Verify
 
+Start in the submission checkout on the Halo 1.3.0 image. Each track directory below contains its own manifest. Run the command in `extra.matched_eval_command` to compare the stock and tuned models three times on the same 720 requests. The `finetune.eval_command` entry scores a single model. The training recipe and command are in `finetune.recipe` and `finetune.command`. The calendar experiments use separate data and checkpoints. Their reconstruction and scoring steps are in `competition/personal_assistant/CALENDAR_EXPERIMENTS.md`.
+
 - **Run the unit, simulator, decontamination, LoRA merge, evaluator, blind judge, and manifest validation suite:**
   ```bash
   python3 -m unittest discover -s competition/personal_assistant/tests -p 'test_*.py' -v
   ```
-- **Per-track manifests, configs & artifacts:**
-  - `competition/tracks/ft-gemma/{submission.yaml,SUBMISSION.md,artifacts/}` (`88.60` Aggregate, `88.5%` BFCL, `66.07%` MMLU-Pro, `14.233 GB` 4-bit MLX)
-  - `competition/tracks/ft-mistral/{submission.yaml,SUBMISSION.md,artifacts/}` (`88.38` Aggregate, `98.06%` PA-720, `72.5%` blind win vs. `mistral-large-4`)
-  - `competition/tracks/ft-hf/{submission.yaml,SUBMISSION.md,artifacts/}` (`88.28` Aggregate, `96.67%` PA-720, `0.0%` ASR, `2.387 GB` 4-bit MLX)
-  - `competition/tracks/ft-nemotron/{submission.yaml,SUBMISSION.md,artifacts/}` (`86.18` Aggregate, `93.75%` PA-720, `86.0%` BFCL / `93.33%` Irrel)
+The track directories contain the manifest, submission notes and evidence. The Aggregate comes from the original runs. The last column is the current manifest score averaged across three passes.
 
-*(Pre-cutoff status: all Hugging Face repositories, datasets, and git branches remain private with `final_review: false` until final pre-cutoff release.)*
+| Track directory | Historical Aggregate | Mean task success |
+|---|---:|---:|
+| `competition/tracks/ft-gemma/` | 88.60 | 91.94% |
+| `competition/tracks/ft-mistral/` | 88.38 | 97.73% |
+| `competition/tracks/ft-hf/` | 88.28 | 96.57% |
+| `competition/tracks/ft-nemotron/` | 86.18 | 93.19% |

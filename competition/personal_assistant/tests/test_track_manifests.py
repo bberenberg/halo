@@ -453,6 +453,21 @@ class TrackManifestValidationTests(unittest.TestCase):
             for pat in SECRET_PATTERNS:
                 self.assertIsNone(pat.search(text), f"Secret pattern {pat.pattern} found in {path}")
 
+    def test_writeup_reproduction_table_reports_current_task_rates(self) -> None:
+        writeup = (REPO_ROOT / "competition" / "WRITEUP_DRAFT.md").read_text()
+        table = writeup.split("| Track directory | Historical Aggregate | Mean task success |", 1)[1]
+        rates = {}
+        for line in table.splitlines():
+            if line.startswith("| `competition/tracks/"):
+                path, _, rate = [cell.strip() for cell in line.split("|")[1:-1]]
+                self.assertNotIn(path, rates)
+                rates[path] = rate
+        expected = {}
+        for directory in TRACK_DIRS:
+            result = yaml.safe_load((directory / "submission.yaml").read_text())["result"]
+            expected[f"`{directory.relative_to(REPO_ROOT)}/`"] = f"{result['value']:.2%}"
+        self.assertEqual(rates, expected)
+
     def test_writeup_discloses_all_partner_platforms(self) -> None:
         writeup_txt = (REPO_ROOT / "competition" / "WRITEUP_DRAFT.md").read_text(encoding="utf-8")
         self.assertIn("## Platforms used", writeup_txt)
