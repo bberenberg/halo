@@ -41,21 +41,28 @@ def rebuild(rows: list[dict]) -> tuple[list[dict], Counter]:
     return revised, counts
 
 
-def build(replay: Path, verified: Path, holdout: Path, output: Path, *, labels_only: bool = False) -> dict:
+def build(
+    replay: Path, verified: Path, holdout: Path, output: Path, *, labels_only: bool = False, clean_start: bool = False
+) -> dict:
+    if labels_only and clean_start:
+        raise ValueError("Choose one training recipe")
     if output.exists():
         raise FileExistsError(output)
     prior = prior_requests()
     prior.update(ep["prompt"] for ep in load_checked(holdout, "challenge", "sha256"))
-    train = load_checked(replay, "train", "train_sha256")
+    source = verified if clean_start else replay
+    train = load_checked(source, "train", "train_sha256")
     validation = load_checked(verified, "validation", "validation_sha256")
     train, rebuilt = rebuild(train)
     validation, _ = rebuild(validation)
     result = {
         "rebuilt_train": dict(rebuilt),
-        "source": digest(replay / "manifest.json"),
+        "source": digest(source / "manifest.json"),
         "verified": digest(verified / "manifest.json"),
         "splits": {},
     }
+    if clean_start:
+        result["clean_start"] = True
     if labels_only:
         result["labels_only"] = True
     output.parent.mkdir(parents=True, exist_ok=True)
@@ -84,8 +91,16 @@ def main() -> None:
     for name in ("replay", "verified", "holdout", "output"):
         parser.add_argument("--" + name, type=Path, required=True)
     parser.add_argument("--labels-only", action="store_true")
+    parser.add_argument("--clean-start", action="store_true")
     args = parser.parse_args()
-    build(args.replay, args.verified, args.holdout, args.output, labels_only=args.labels_only)
+    build(
+        args.replay,
+        args.verified,
+        args.holdout,
+        args.output,
+        labels_only=args.labels_only,
+        clean_start=args.clean_start,
+    )
 
 
 if __name__ == "__main__":

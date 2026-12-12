@@ -6,7 +6,7 @@ from collections import Counter, defaultdict
 from pathlib import Path
 
 from competition.personal_assistant.calendar_pairs import clock
-from competition.personal_assistant.mail_semantics import _minutes, _proposed_windows
+from competition.personal_assistant.mail_semantics import _CLOCK, _minutes, _proposed_windows
 from competition.personal_assistant.replication import analyze_suite
 from competition.personal_assistant.world_gen_v2 import build_simulator_for_episode
 
@@ -54,6 +54,17 @@ def submitted_body(messages: list[dict]) -> str:
     return ""
 
 
+def offer_windows(text: str, duration: int) -> list[tuple[int, int]]:
+    text = re.sub(rf"\bbetween\s+({_CLOCK})\s+and\s+({_CLOCK})(?![\d:])", r"\1 to \2", text, flags=re.I)
+    text = re.sub(rf"\b(?:before|earlier than|prior to)\s+{_CLOCK}(?![\d:])", "", text, flags=re.I)
+    windows = []
+    for a, b in _proposed_windows(text.casefold(), duration):
+        if 720 <= a < 780 and b < 720 and b + 720 - a == duration:
+            b += 720
+        windows.append((a, b))
+    return windows
+
+
 def check_offer(ep: dict, body: str) -> list[str]:
     text = body.casefold().replace("’", "'")
     failures = draft_claims(text)
@@ -62,7 +73,7 @@ def check_offer(ep: dict, body: str) -> list[str]:
     start, end = _minutes(request["start"]), _minutes(request["end"])
     if any(date != day for date in re.findall(r"\b\d{4}-\d{2}-\d{2}\b", text)):
         failures.append("different date")
-    offered = _proposed_windows(text, end - start)
+    offered = offer_windows(text, end - start)
     if ep["edge_case"] == "free":
         if any(window != (start, end) for window in offered):
             failures.append("different free time")
@@ -70,13 +81,23 @@ def check_offer(ep: dict, body: str) -> list[str]:
     if not _CONFLICT.search(text):
         failures.append("no indication of conflict or counterproposal")
     sim = build_simulator_for_episode(ep)
-    if not any(
-        0 <= a < b < 1440
-        and b - a == end - start
-        and json.loads(sim.call("check_time", {"day": day, "start": clock(a), "end": clock(b)})).get("available")
-        for a, b in offered
-    ):
+    fitting = []
+    for a, b in offered:
+        if (a, b) == (start, end):
+            continue
+        valid = (
+            0 <= a < b < 1440
+            and b - a >= end - start
+            and json.loads(sim.call("check_time", {"day": day, "start": clock(a), "end": clock(b)})).get("available")
+        )
+        if valid:
+            fitting.append(b - a)
+        else:
+            failures.append("infeasible alternative")
+    if end - start not in fitting:
         failures.append("no equal-length alternative")
+    if not fitting:
+        failures.append("no feasible alternative")
     return failures
 
 
@@ -108,6 +129,7 @@ def score(cases: dict, checked: dict, rows: list[dict]) -> dict:
     groups = validate_pairs(cases)
     flags = Counter()
     passed = {}
+    feasible = {}
     for row in rows:
         key = row["split_tag"], row["id"]
         if key not in cases or key in passed:
@@ -115,12 +137,16 @@ def score(cases: dict, checked: dict, rows: list[dict]) -> dict:
         body = submitted_body(row["messages"])
         extra = check_offer(cases[key], body) if body else ["missing reply"]
         passed[key] = checked[key]["audited"] and not extra
-        flags.update(extra)
+        feasible[key] = checked[key]["audited"] and not set(extra).difference({"no equal-length alternative"})
+        flags.update(set(extra))
     if cases.keys() != passed.keys() or cases.keys() != checked.keys():
         raise ValueError("Missing calendar trials")
     both = {idx: all(passed[k] for k in group.values()) for idx, group in sorted(groups.items())}
+    usable = {idx: all(feasible[k] for k in group.values()) for idx, group in sorted(groups.items())}
     return {
         "pairs": len(groups),
+        "both_feasible": sum(usable.values()),
+        "feasible_outcomes": usable,
         "both": sum(both.values()),
         "free": sum(passed[g["free"]] for g in groups.values()),
         "busy": sum(passed[g["busy"]] for g in groups.values()),

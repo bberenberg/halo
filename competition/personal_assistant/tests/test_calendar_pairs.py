@@ -2,11 +2,14 @@ import copy
 import json
 import unittest
 from collections import Counter
+from pathlib import Path
 
 from competition.personal_assistant.calendar_pairs import generate_pairs, reply, supervised_row
+from competition.personal_assistant.calendar_replay import build
 from competition.personal_assistant.calendar_review import (
     check_offer,
     draft_claims,
+    offer_windows,
     score,
     submitted_body,
     validate_pairs,
@@ -95,3 +98,20 @@ class CalendarPairTests(unittest.TestCase):
         bad = f"I'm busy. How about {args['start']} to {args['end']} instead?"
         self.assertIn("no equal-length alternative", check_offer(busy, bad))
         self.assertIn("no equal-length alternative", check_offer(busy, "I'm busy. How about 09:00 to 17:00 instead?"))
+
+    def test_combined_time_ranges_are_a_single_window(self):
+        for value in ("between 14:30 and 15:30", "between 2:30 PM and 3:30 PM", "14:30-15:30"):
+            self.assertEqual(offer_windows(value, 60), [(870, 930)])
+        self.assertEqual(offer_windows("12:45–1:30", 45), [(765, 810)])
+        self.assertEqual(offer_windows("free before 11:45 or from 12:30 to 13:15", 45), [(750, 795)])
+        self.assertEqual(offer_windows("09:00 or 14:00", 30), [(540, 570), (840, 870)])
+
+    def test_infeasible_extra_offer_fails_even_with_one_valid_offer(self):
+        busy = next(ep for ep in self.episodes if ep["edge_case"] == "busy")
+        body = submitted_body(supervised_row(busy, 0)["messages"])
+        self.assertIn("infeasible alternative", check_offer(busy, body + " Or 09:00–17:00?"))
+        self.assertIn("no feasible alternative", check_offer(busy, "I'm busy. How about 09:00 to 17:00 instead?"))
+
+    def test_rejects_incompatible_training_arms(self):
+        with self.assertRaisesRegex(ValueError, "one training recipe"):
+            build(Path(), Path(), Path(), Path(), labels_only=True, clean_start=True)
