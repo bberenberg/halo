@@ -4,13 +4,15 @@ Team lead: `@bberenberg`
 
 ## The short version
 
-We trained four models in a simulated assistant that can read and update calendars, mail, contacts, notes and tasks. We taught the models to call tools with 6,930 supervised examples, then trained them to prefer better actions using previously scored attempts (offline GRPO). Of 353 validation examples, 173 had an opening request similar to training. Screening every user turn found 11 more. The data audit below explains how we screened them.
+“Can we meet at ten?” A useful assistant has to check the calendar. If ten is free, it can say yes. If ten is booked, it should find another time and keep the conflicting appointment private.
 
-The biggest improvement came from supervised training. Ministral led on the 720 main tasks. Across three passes it solved 97.73% with the original grader, up from 40.79% before training. Checking the actions and drafts more strictly left 97.08% and 40.23%, respectively. All four tuned models outscored the Mistral Large 4 API on the original assistant tasks and the smaller set of 138 reviewed OOD cases. Additional checks found errors the original grader missed, especially replies signed as someone else. A short extra supervised pass on Qwen fixed most of these. Rebuilding its GRPO adapter with screened data lost ground.
+We trained four open-weight models to use calendar, mail, contacts, notes and task tools in a simulator. **Ministral led on our 720 assistant tasks.** Across three passes, its success rate rose from 40.79% to 97.73%. A stricter review of the actions and drafts put those rates at 40.23% and 97.08%.
 
-We also tested whether an assistant would change its answer when the calendar changed. In one version of a request the proposed hour is open. In the other, it is busy. We call these two versions a pair and award a point only when both replies are correct. Qwen improved from 71 to 131 of 144 pairs after more training.
+We tested the question about ten in a separate Qwen study. We gave the assistant the same request twice and changed only whether the calendar was free. Each pair earned a point only if both replies passed. The original Qwen model got **73 of 144 pairs** right. After additional training on examples checked against the simulator, it got **142 of 144**. It also slipped from 118 to 112 on 150 general instruction-following tasks. We kept the original model for scoring.
 
-The historical scores and blind comparisons belong to the original checkpoints. We report the additional training and Mac comparisons separately.
+The retrained model still struggled to name the day of the week. We changed what the calendar tool returned, adding the weekday it could calculate from each event timestamp. On 64 new requests that explicitly asked for a weekday, complete answers rose **from 11 to 62**. On 475 general chat tasks, they fell from 460 to 458. We report this tool change separately from every model score.
+
+The data needed scrutiny too. We started with 6,930 supervised examples, then trained the models to prefer better actions using previously scored attempts (offline GRPO). Of 353 validation examples, 173 had an opening request similar to training. Checking later turns flagged 11 more. Below we show what changed when we screened the data, checked the graders and repeated the experiments.
 
 ---
 
