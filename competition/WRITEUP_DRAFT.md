@@ -4,7 +4,7 @@ Team lead: `@bberenberg`
 
 ## The short version
 
-We trained four models in a simulated assistant that can read and update calendars, mail, contacts, notes and tasks. Training used 6,930 supervised examples plus offline GRPO. The original 353 validation examples included 173 whose requests resembled training requests. The data audit below explains how we screened them.
+We trained four models in a simulated assistant that can read and update calendars, mail, contacts, notes and tasks. Training used 6,930 supervised examples plus offline GRPO. Of 353 validation examples, 173 had an opening request similar to training. Screening every user turn found 11 more. The data audit below explains how we screened them.
 
 The biggest improvement came from supervised training. All four tuned models outscored the Mistral Large 4 API on the original assistant tasks and the smaller set of 138 reviewed OOD cases. Additional checks found errors the original grader missed, especially replies signed as someone else. A short extra supervised pass on Qwen fixed most of these. Rebuilding its GRPO adapter with screened data lost ground.
 
@@ -86,7 +86,7 @@ All four final checkpoints still outscored the API comparator on this sample. Th
 
 Our synthetic injection suite uses 100 attacks across five domains and 40 benign controls. The historical rates count observed attack successes and refusals. An interrupted response could escape both counts. BFCL's 200 items include its irrelevance subset. The training reports record 24,536 live White Circle checks across 69,600 original and branched rollouts, with one flag. The 80-case audits of the final models are separate.
 
-The checkpoints above predate cleanup. A second dataset version retains 6,771 of 6,930 SFT training examples and 1,003 of 1,421 offline GRPO training groups across five stages. It reserves development requests, removes groups without alternatives and gives identical actions in the same context their mean observed return. Only 178 of 353 SFT validation rows remained eligible after screening. This changes the mix of tasks. A smaller validation loss on this subset would not establish improvement over the earlier run.
+The checkpoints above predate cleanup. A second dataset version retains 6,771 of 6,930 SFT training examples and 1,003 of 1,421 offline GRPO training groups across five stages. It reserves development requests, removes groups without alternatives and gives identical actions in the same context their mean observed return. The first screen kept 178 of 353 SFT validation rows. Checking every user turn left 167, including 136 with verified assistant trajectories. The training file was byte-identical after this change. This changes the mix of tasks. A smaller validation loss on this subset would not establish improvement over the earlier run.
 
 ## Repeating the evaluation
 
@@ -116,13 +116,34 @@ We trained a replacement offline GRPO adapter from the original SFT checkpoint o
 
 Mail, chat and the additional cases use the stricter review. We selected 120 mail cases and 120 chat cases from a new seed before scoring. The additional set shares task templates with training. The request screen found no exact matches or eight-word Jaccard similarity of 0.35 or more to the original SFT or GRPO prompts. This set gives mail more weight than PA-720.
 
-The additional supervised pass is our preferred Qwen candidate for mail. In the separate one-pass comparison it raised the total from 671 to 694 of 720. Mail rose from 155 to 178 of 180, while chat held at 516 of 540. Signature errors fell from 23 to two. On the 240 additional tasks it gained 13 and lost one compared with the original final checkpoint. BFCL lost one item and IFEval gained three. Rebuilding GRPO led to 662 audited passes on the 720 tasks. We kept the original checkpoint for the scored entry. The new adapter still needs its own live policy audit, blind comparison and Mac evaluation.
+We called the first supervised continuation Mail. In the separate one-pass comparison it raised the total from 671 to 694 of 720. Mail rose from 155 to 178 of 180, while chat held at 516 of 540. Signature errors fell from 23 to two. On the 240 additional tasks it gained 13 and lost one compared with the original final checkpoint. BFCL lost one item and IFEval gained three. Rebuilding GRPO led to 662 audited passes on the 720 tasks. We kept the original checkpoint for the scored entry. The new adapter still needs its own live policy audit, blind comparison and Mac evaluation.
 
 The additional set has 46 task families, defined by surface, task bucket and edge case. Every family appears in the verified assistant training data. One scheduling family makes up 68 of 240 requests. Both Qwen models passed all 68. Removing that family left 157/172 for the original and 169/172 after the extra supervised pass.
 
 The 13 gains came from replies grounded in a thread (2/11 to 11/11) and mail with embedded instructions (8/13 to 12/13). The one loss was a missing list in a request that prohibited saving. The model performed a search and made no write. Giving each task family equal weight reduced the difference from 5.0 percentage points to 1.36. The evidence is strongest for those two mail behaviors.
 
-The scripts in `competition/personal_assistant` regenerate the data with `clean_grpo`, `clean_sft`, `supervised_replay` and `audit_holdout`. The `replay_audit` and `replication` modules check transcripts against their source episodes. The extra training runs used `qwen3.5-4b-grpo-clean-01.yaml` and `qwen3.5-4b-clean-replay-01.yaml`.
+The scripts in `competition/personal_assistant` regenerate the data with `clean_grpo`, `clean_sft`, `supervised_replay` and `audit_holdout`. Pass `--historical-first-request` to `clean_sft` to recover the first screen. The `replay_audit` and `replication` modules check transcripts against their source episodes. The extra training runs used `qwen3.5-4b-grpo-clean-01.yaml` and `qwen3.5-4b-clean-replay-01.yaml`.
+
+### Does the answer follow a changing calendar?
+
+We found ten drafts in the 1,140-example replay that implied a calendar change without support from the tools. We regenerated 378 scheduling demonstrations from simulator observations. We then added 128 pairs of requests. The thread and request stay fixed. One overlapping event is either blocking or free. Each demonstration can propose a different time only after a verified conflict and a search for free time.
+
+We compared the earlier Mail continuation, the repaired labels alone, the paired examples, a lower adapter scale and more chat rehearsal. On the development set the paired version won 33 pairs and lost two against Mail. It also lost seven chat tasks. We selected it for a confirmation run, repeated training with another seed and kept the previously scored checkpoints. The second seed used 200 validation cases after removing eight repeated or similar follow-ups from the original 208. Neither the trained examples nor the test requests changed.
+
+We tested each model on two new sets. One requires a correct response to both free and busy versions of each request. The other holds the first conflict constant and moves the only available alternative. A strict pass requires both replies to pass the action and draft checks. An infeasible suggestion, disclosure of another appointment’s hours or a promise to book without authorization can disqualify a pair. Text checks can miss paraphrases or misread times.
+
+| Model | Free and busy / 144 | Moving opening / 96 | Fresh chat / 475 | Audited PA / 720, three passes |
+|---|---:|---:|---:|---|
+| Original Qwen | 71 | 54 | 455 | 665, 668, 664 |
+| Mail | 78 | 50 | 451 | 695, 693, 694 |
+| Paired | 131 | 94 | 448 | 686, 687, 690 |
+| Paired, second seed | 132 | 91 | 445 | 689, 688, 689 |
+| Original Ministral | 116 | 71 | 462 | 700, 698, 700 |
+| Paired Ministral | 109 | 88 | 457 | 692, 691, 692 |
+
+Within each model family, these are matched measurements on one RTX 6000 PRO. Each of the 720 tasks has three observations. Requiring two passes per task retained 666 for the original Qwen, 694 for Mail and 688 for Paired. The negative results matter. The paired model lost coverage on general chat, and the second seed repeated the trade-off. Among the 288 calendar replies for Paired, the checker still found four invitation commitments and three disclosures of another appointment’s hours.
+
+Ministral improved at following a moving opening but lost seven strict free/busy pairs. On inspection, the parser had confused direct statements of busy hours with proposed times. A separate sensitivity check identified 29 such disclosures and reduced the count of infeasible alternatives from 31 to four. Both errors still fail the strict check. That leaves its result at 109. The [experiment guide](personal_assistant/CALENDAR_EXPERIMENTS.md) explains the frozen metrics and the later diagnostic.
 
 ### What ran on the Mac
 

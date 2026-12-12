@@ -378,8 +378,9 @@ export function PaperApp() {
             <p>
               We screened training prompts against 720 PA and 160 OOD requests. The simulator,
               schemas and task templates are shared. The original dataset contained 6,930 training
-              examples and 353 validation examples. We later found 173 validation requests similar
-              to retained training prompts across the two training stages.
+              examples and 353 validation examples. We found 173 validation conversations
+              with similar opening requests and 11 more when we checked every user turn.
+              After all quality checks, 167 validation examples remained.
             </p>
             <p>
               A separate replay reproduced all original decisions on 4,960 recorded OOD outputs.
@@ -407,7 +408,7 @@ export function PaperApp() {
               On the original PA cases the additional supervised pass raised audited mail
               results from 155 to 178 of 180 and held chat at 516 of 540. All three models
               share the original supervised training history. The new adapters have no
-              blind jury, live policy or on-device results.
+              blind jury or live policy results.
             </p>
             <h3>2.4 Repeatability on the same tasks</h3>
             <p>
@@ -417,6 +418,20 @@ export function PaperApp() {
               Across 540 mail outputs per model, signature errors fell from 76 to 5.
               Unsupported promises to send an invitation rose from 3 to 7. These were
               repeated measurements on the same 180 mail tasks.
+            </p>
+            <h3>2.5 Testing replies against changes in availability</h3>
+            <p>
+              We rebuilt 378 scheduling demonstrations from tool observations and added
+              128 matched pairs. Each request has two versions with identical wording.
+              An overlapping event blocks the meeting in one calendar and leaves the
+              same time free in the other. Both replies must pass.
+            </p>
+            <p>
+              On 144 new pairs, Qwen rose from 71 to 131 successes. A second training
+              seed reached 132. On a separate test where the only opening moved,
+              the original model passed 54 of 96 pairs, and the two new runs passed
+              94 and 91. Fresh chat performance fell from 455 of 475 to 448 and 445.
+              These supplemental runs use the same simulator as training.
             </p>
           </section>
 
