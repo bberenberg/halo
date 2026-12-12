@@ -8,6 +8,7 @@ from pathlib import Path
 
 from competition.personal_assistant.calendar_pairs import clock
 from competition.personal_assistant.mail_semantics import _CLOCK, _minutes, _proposed_windows
+from competition.personal_assistant.replay_audit import summarize
 from competition.personal_assistant.replication import analyze_suite
 from competition.personal_assistant.world_gen_v2 import build_simulator_for_episode
 
@@ -187,20 +188,43 @@ def score(cases: dict, checked: dict, rows: list[dict]) -> dict:
     }
 
 
+def review(directory: Path, label: str, episodes: Path, companions: list[tuple[str, Path]]) -> dict:
+    def read(path: Path) -> list[dict]:
+        return [json.loads(line) for line in path.read_text().splitlines()]
+
+    pairs = read(episodes)
+    cases = {(ep["split"], ep["id"]): ep for ep in pairs}
+    if len(cases) != len(pairs):
+        raise ValueError("Duplicate episode")
+    all_cases = cases.copy()
+    for tag, file in companions:
+        if not tag or any(key[0] == tag for key in all_cases):
+            raise ValueError("Repeated or empty split")
+        rows = read(file)
+        cohort = {(tag, ep["id"]): ep for ep in rows}
+        if not rows or len(cohort) != len(rows):
+            raise ValueError("Duplicate or missing companion episode")
+        all_cases.update(cohort)
+    result, checked, _ = analyze_suite(directory, label, all_cases, {})
+    traces = read(directory / "trajectories" / f"{label}.jsonl")
+    paired_rows = [row for row in traces if (row["split_tag"], row["id"]) in cases]
+    result["paired_calendar"] = score(cases, {key: checked[key] for key in cases}, paired_rows)
+    result["by_split"] = {
+        split: summarize({key: row for key, row in checked.items() if key[0] == split}, {})
+        for split in sorted({tag for tag, _ in all_cases})
+    }
+    return result
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--episodes", required=True, type=Path)
     parser.add_argument("--directory", required=True, type=Path)
     parser.add_argument("--label", required=True)
+    parser.add_argument("--companion", action="append", nargs=2, metavar=("SPLIT", "PATH"), default=[])
     args = parser.parse_args()
-    episodes = [json.loads(line) for line in args.episodes.read_text().splitlines()]
-    cases = {(ep["split"], ep["id"]): ep for ep in episodes}
-    if len(cases) != len(episodes):
-        raise ValueError("Duplicate episode")
-    result, checked, _ = analyze_suite(args.directory, args.label, cases, {})
-    traces = args.directory / "trajectories" / (args.label + ".jsonl")
-    rows = [json.loads(line) for line in traces.read_text().splitlines()]
-    result["paired_calendar"] = score(cases, checked, rows)
+    companions = [(tag, Path(file)) for tag, file in args.companion]
+    result = review(args.directory, args.label, args.episodes, companions)
     sys.stdout.write(json.dumps(result, sort_keys=True) + "\n")
 
 

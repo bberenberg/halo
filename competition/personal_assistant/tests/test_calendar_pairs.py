@@ -1,8 +1,10 @@
 import copy
 import json
+import tempfile
 import unittest
 from collections import Counter
 from pathlib import Path
+from unittest.mock import patch
 
 from competition.personal_assistant.calendar_pairs import generate_pairs, reply, supervised_row
 from competition.personal_assistant.calendar_replay import add_chat_examples, build
@@ -10,6 +12,7 @@ from competition.personal_assistant.calendar_review import (
     check_offer,
     draft_claims,
     offer_windows,
+    review,
     score,
     submitted_body,
     validate_pairs,
@@ -64,6 +67,37 @@ class CalendarPairTests(unittest.TestCase):
         for rows in (self.rows[:-1], self.rows + self.rows[:1]):
             with self.assertRaises(ValueError):
                 score(self.cases, checked, rows)
+
+    def test_reconciles_complete_report_before_separating_calendar_pairs(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            episodes = folder / "calendar.jsonl"
+            other = folder / "other.jsonl"
+            traces = folder / "trajectories"
+            traces.mkdir()
+            episodes.write_text("".join(json.dumps(ep) + "\n" for ep in self.episodes))
+            other.write_text(json.dumps({"id": self.rows[0]["id"]}))
+            companion = dict(self.rows[0], split_tag="other")
+            (traces / "run.jsonl").write_text("".join(json.dumps(row) + "\n" for row in self.rows + [companion]))
+            passed = {"audited": True, "original": True, "api_error": False, "incomplete": False, "flags": []}
+            checked = dict.fromkeys(self.cases, passed)
+            checked["other", companion["id"]] = dict(passed, audited=False)
+            with patch(
+                "competition.personal_assistant.calendar_review.analyze_suite", return_value=({}, checked, {})
+            ) as run:
+                result = review(folder, "run", episodes, [("other", other)])
+                self.assertEqual(set(run.call_args.args[2]), set(checked))
+                self.assertEqual(result["paired_calendar"]["both"], 12)
+                self.assertEqual(result["by_split"]["development"]["audited_pass"], 24)
+                self.assertEqual(result["by_split"]["other"]["audited_pass"], 0)
+                self.assertEqual(result["by_split"]["other"]["total"], 1)
+                for tag in ("", "development"):
+                    with self.assertRaises(ValueError):
+                        review(folder, "run", episodes, [(tag, other)])
+                other.write_text(other.read_text() + "\n" + other.read_text())
+                with self.assertRaises(ValueError):
+                    review(folder, "run", episodes, [("other", other)])
+                run.assert_called_once()
 
     def test_rejects_near_duplicate_across_splits_and_repeats_deterministically(self):
         protected = {ep["prompt"] + " Please." for ep in self.episodes}
