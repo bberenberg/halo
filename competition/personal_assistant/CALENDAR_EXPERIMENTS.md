@@ -6,6 +6,8 @@ These are supplemental measurements. The manifests identify the scored checkpoin
 
 Run from the Halo root in a Bash shell with the data dependencies and read access to the pinned repositories. Keep the resulting files private. Each destination must be new.
 
+The default split checks every user turn. The first training jobs screened only the opening request for validation eligibility. To reproduce those input files, pass `--historical-first-request` to `clean_sft` below. The full-turn screen removed 11 of the 178 validation records in the screened source. Eight belonged to the 144 verified examples. Across all training arms, seven had an exact normalized follow-up match and one was near. No entire conversation matched. With the 64 new paired validation examples, the current split has 200 records. All training files and all evaluation cases reproduced byte for byte. Use task scores to compare models. The original training logs retain the losses on the earlier validation set.
+
 ```bash
 set -euo pipefail
 export PYTHONPATH=.
@@ -39,7 +41,7 @@ python3 -m competition.personal_assistant.alternative_transfer --calendar "$RUN/
 | Mix | 2,478 | Add 1,082 verified chat examples to Paired across task families |
 | Clean | 5,543 | Start at the base model with the verified assistant set, repaired labels and paired examples |
 
-Every continuation starts with the same two historical stages. The experiments are separate branches. The 208 validation examples include 32 pairs. Absolute losses across recipes have different interpretations. Clean also changes the prior stages, row counts, rank, learning rate and training time. Differences cannot be attributed to cleaning alone.
+Every continuation starts with the same two historical stages. The experiments are separate branches. Both versions of validation include 32 calendar pairs. Absolute losses across recipes have different interpretations. Clean also changes the prior stages, row counts, rank, learning rate and training time. Differences cannot be attributed to cleaning alone.
 
 ## Train one arm
 

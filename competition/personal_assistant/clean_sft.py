@@ -16,7 +16,7 @@ from competition.personal_assistant.build_env_rl_dataset import (
     build_clean_formatting_no_tool_episodes,
     build_near_miss_abstention_episodes,
 )
-from competition.personal_assistant.clean_grpo import load_holdout_prompts, normalize_prompt, prompt_family
+from competition.personal_assistant.clean_grpo import load_holdout_prompts, normalize_prompt
 from competition.personal_assistant.replay_audit import RL_DATASET_REPO, digest, suites
 from competition.personal_assistant.trace_audit import review_turn
 from competition.personal_assistant.world_gen import generate_episodes
@@ -160,7 +160,14 @@ def save_rows(path: Path, rows: list[dict]) -> str:
     return digest(path)
 
 
-def run(grpo: Path, destination: Path) -> dict:
+def split_keys(prompts: list[str], historical_first_request: bool) -> tuple[str, ...]:
+    if not prompts or not all(isinstance(text, str) and text.strip() for text in prompts):
+        raise ValueError("Expected nonempty user turns")
+    turns = prompts[:1] if historical_first_request else prompts
+    return tuple(normalize_prompt(text) for text in turns)
+
+
+def run(grpo: Path, destination: Path, *, historical_first_request: bool = False) -> dict:
     if destination.exists():
         raise FileExistsError(destination)
     inputs = {}
@@ -185,9 +192,12 @@ def run(grpo: Path, destination: Path) -> dict:
             path = grpo / stage / f"{split}.parquet"
             if digest(path) != group[split]["sha256"]:
                 raise ValueError(f"Unexpected GRPO digest for {stage}/{split}")
-            prompts = [prompt_family(row) for row in pq.read_table(path, columns=["prompt"]).to_pylist()]
+            prompts = [
+                split_keys(requests({"messages": row["prompt"]}), historical_first_request)
+                for row in pq.read_table(path, columns=["prompt"]).to_pylist()
+            ]
             if split == "train":
-                training_prompts.extend(prompts)
+                training_prompts.extend(text for group in prompts for text in group)
             else:
                 grpo_test[stage] = prompts
     audit = {
@@ -197,6 +207,8 @@ def run(grpo: Path, destination: Path) -> dict:
         "overlap_rule": "normalized first request, 8-word Jaccard >= 0.35 for validation eligibility",
         "reserved_grpo_families": len(grpo_reserved),
     }
+    if not historical_first_request:
+        audit["overlap_rule"] = "all normalized user turns, 8-word Jaccard >= 0.35 for validation eligibility"
     outcomes = []
     seen = set()
     validation_index = index_of(validation_reserved)
@@ -222,7 +234,7 @@ def run(grpo: Path, destination: Path) -> dict:
                         flags.add("reserved_sft_request")
                     diagnostics["near_or_exact_validation"] += validation_index.overlaps(key, 0.35)
                     diagnostics["near_or_exact_grpo_test"] += reserved_index.overlaps(key, 0.35)
-                elif training_index.overlaps(key, 0.35):
+                elif any(training_index.overlaps(p, 0.35) for p in split_keys(prompts, historical_first_request)):
                     flags.add("similar_training_request")
                 fingerprint = hashlib.sha256(json.dumps(row["messages"], sort_keys=True).encode()).hexdigest()
                 if fingerprint in seen:
@@ -231,7 +243,8 @@ def run(grpo: Path, destination: Path) -> dict:
                     seen.add(fingerprint)
                     selected.append(row)
                     if split == "train":
-                        training_index.add(key)
+                        for prompt in split_keys(prompts, historical_first_request):
+                            training_index.add(prompt)
                 reasons.update(sorted(flags))
                 notes.update(sorted(warnings))
                 outcomes.append(
@@ -258,7 +271,7 @@ def run(grpo: Path, destination: Path) -> dict:
                 "sha256": save_rows(folder / f"{split}.jsonl", selected),
             }
         audit["eligible_grpo_test_indices"] = {
-            name: [i for i, prompt in enumerate(prompts) if not training_index.overlaps(prompt, 0.35)]
+            name: [i for i, group in enumerate(prompts) if not any(training_index.overlaps(p, 0.35) for p in group)]
             for name, prompts in grpo_test.items()
         }
         audit["decisions_sha256"] = save_rows(folder / "decisions.jsonl", outcomes)
@@ -271,8 +284,12 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--grpo", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--historical-first-request", action="store_true")
     args = parser.parse_args()
-    sys.stdout.write(json.dumps(run(args.grpo, args.output), indent=2) + "\n")
+    sys.stdout.write(
+        json.dumps(run(args.grpo, args.output, historical_first_request=args.historical_first_request), indent=2)
+        + "\n"
+    )
 
 
 if __name__ == "__main__":
