@@ -5,7 +5,7 @@ from collections import Counter
 from pathlib import Path
 
 from competition.personal_assistant.calendar_pairs import generate_pairs, reply, supervised_row
-from competition.personal_assistant.calendar_replay import build
+from competition.personal_assistant.calendar_replay import add_chat_examples, build
 from competition.personal_assistant.calendar_review import (
     check_offer,
     draft_claims,
@@ -130,3 +130,16 @@ class CalendarPairTests(unittest.TestCase):
             "infeasible alternative",
             check_offer(busy, f"I have a hold from {window}. Could we meet from {window} instead?"),
         )
+
+    def test_balanced_replay_preserves_rows_and_draws_from_distinct_families(self):
+        base = [{"id": "one", "surface": "mail-composer"}, {"id": "two", "surface": "mail-composer"}]
+        pool = [
+            {"id": str(i), "surface": "chat", "edge_case": i % 4, "source_kind": "pa_trajectory"} for i in range(20)
+        ]
+        rows = add_chat_examples(base, pool + pool, 42)
+        self.assertEqual(rows[:2], base)
+        self.assertEqual(len(rows), 6)
+        self.assertEqual({r["edge_case"] for r in rows[2:]}, set(range(4)))
+        self.assertEqual(rows, add_chat_examples(base, pool, 42))
+        with self.assertRaises(ValueError):
+            add_chat_examples(base, pool[:2], 42)

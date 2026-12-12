@@ -2,7 +2,7 @@ import argparse
 import json
 import random
 import tempfile
-from collections import Counter
+from collections import Counter, defaultdict
 from pathlib import Path
 
 from competition.personal_assistant.audit_holdout import prior_requests
@@ -41,10 +41,43 @@ def rebuild(rows: list[dict]) -> tuple[list[dict], Counter]:
     return revised, counts
 
 
+def add_chat_examples(rows: list[dict], candidates: list[dict], seed: int) -> list[dict]:
+    seen = {r["id"] for r in rows}
+    if len(seen) != len(rows):
+        raise ValueError("Duplicate source rows")
+    mail = sum(r["surface"] == "mail-composer" for r in rows)
+    needed = 3 * mail - len(rows)
+    if needed < 1:
+        raise ValueError("Expected fewer than two chats per mail request")
+    pools = defaultdict(list)
+    for row in candidates:
+        if row["id"] not in seen and row["surface"] == "chat" and row["source_kind"] == "pa_trajectory":
+            pools[row["edge_case"]].append(row)
+            seen.add(row["id"])
+    rng = random.Random(seed)
+    for group in pools.values():
+        rng.shuffle(group)
+    added = []
+    while len(added) < needed:
+        active = [group for group in pools.values() if group]
+        if not active:
+            raise ValueError("Too few distinct verified chat examples")
+        rng.shuffle(active)
+        added.extend(group.pop() for group in active[: needed - len(added)])
+    return rows + added
+
+
 def build(
-    replay: Path, verified: Path, holdout: Path, output: Path, *, labels_only: bool = False, clean_start: bool = False
+    replay: Path,
+    verified: Path,
+    holdout: Path,
+    output: Path,
+    *,
+    labels_only: bool = False,
+    clean_start: bool = False,
+    more_chat: bool = False,
 ) -> dict:
-    if labels_only and clean_start:
+    if sum((labels_only, clean_start, more_chat)) > 1:
         raise ValueError("Choose one training recipe")
     if output.exists():
         raise FileExistsError(output)
@@ -61,6 +94,8 @@ def build(
         "verified": digest(verified / "manifest.json"),
         "splits": {},
     }
+    if more_chat:
+        result["more_chat"] = True
     if clean_start:
         result["clean_start"] = True
     if labels_only:
@@ -78,6 +113,8 @@ def build(
                 if split != "train" or not labels_only:
                     for i, ep in enumerate(episodes):
                         rows.append(supervised_row(ep, i))
+                    if more_chat and split == "train":
+                        rows = add_chat_examples(rows, load_checked(verified, "train", "train_sha256"), seed)
                     random.Random(seed).shuffle(rows)
                 spec["sft_rows"] = len(rows)
                 spec["sft_sha256"] = save_rows(dest / f"{split}.jsonl", rows)
@@ -92,6 +129,7 @@ def main() -> None:
         parser.add_argument("--" + name, type=Path, required=True)
     parser.add_argument("--labels-only", action="store_true")
     parser.add_argument("--clean-start", action="store_true")
+    parser.add_argument("--more-chat", action="store_true")
     args = parser.parse_args()
     build(
         args.replay,
@@ -100,6 +138,7 @@ def main() -> None:
         args.output,
         labels_only=args.labels_only,
         clean_start=args.clean_start,
+        more_chat=args.more_chat,
     )
 
 
