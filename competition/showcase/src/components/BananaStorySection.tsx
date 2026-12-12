@@ -37,7 +37,7 @@ const TIERS: TierSpec[] = [
     archFootprint: "4B dense · 2.39 GB 4-bit MLX",
     modelName: "Qwen 3.5 (4B)",
     benchmarkReason:
-      "Best compact model in earlier screening, passing 42 of 44 Banana tool checks (SmolLM3 passed 22). Banana already ships it for Macs under 24 GB, with direct tool use turned off until base injection failures were fixed.",
+      "Best compact model in our Mac tests, passing 42 of 44 Banana tool checks (SmolLM3 passed 22). Banana already ships it for Macs under 24 GB, with direct tool use turned off until base injection failures were fixed.",
     keyMetrics: (base, champ) => {
       const bBlk = base.inj_asr !== null ? 100 - base.inj_asr : 70;
       const cBlk = champ.inj_asr !== null ? 100 - champ.inj_asr : 100;
@@ -145,10 +145,8 @@ export function BananaStorySection({
           </p>
 
           <p>
-            Earlier, we benchmarked ten open checkpoints across six model families (Qwen, Liquid
-            LFM, Ministral, SmolLM, MiniCPM, Gemma, and Nemotron) on Banana&apos;s own tool
-            schemas, prompt cache, and memory limits. Those runs showed which architecture worked
-            best at each memory size. We trained the top model from each tier.
+            We tested ten models with Banana’s tools and prompt cache. For each memory budget,
+            we trained the strongest model that fit.
           </p>
 
           <p>
@@ -287,8 +285,7 @@ export function BananaStorySection({
             Figure 2. Four Mac unified-memory tiers map directly to four open architectures, from
             2.39 GB MLX up to 30B sparse MoE.
           </strong>{" "}
-          Earlier Banana Mac screening across ten checkpoints and six families pinned the top model
-          for each tier, shown with estimated 4-bit resident memory and training gains.
+          The table shows estimated memory use with 4-bit weights and how much training improved each model.
         </figcaption>
       </figure>
     </section>

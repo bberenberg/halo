@@ -26,25 +26,29 @@ export function ModelDecision() {
   const { before, after, both, gained, lost, neither } = outcomes(unanimous);
   const groups = [
     { name: "Both solved", count: both, style: "shared" },
-    { name: "Newly solved", count: gained, style: "gained" },
-    { name: "Lost after training", count: lost, style: "lost" },
+    { name: "Facts only", count: gained, style: "gained" },
+    { name: "v7 only", count: lost, style: "lost" },
     { name: "Neither solved", count: neither, style: "missed" },
   ];
   return (
     <section id="decision" className="scroll-mt-20 mt-14">
       <div className="prose-col banana-prose">
-        <h2 className="text-2xl sm:text-[1.85rem] font-bold tracking-tight">Why keep the original Qwen?</h2>
+        <h2 className="text-2xl sm:text-[1.85rem] font-bold tracking-tight">Why we chose Qwen v7 for the competition</h2>
         <p className="mt-4">
-          We ran the same {tasks} tasks three times on each version of Qwen, without the weekday
-          helper. The original grader gave our first model {sum(original.pa720.historical_grader).toLocaleString("en-US")} passes
-          in {attempts.toLocaleString("en-US")} attempts. After extra training it gave us {sum(facts.pa720.historical_grader).toLocaleString("en-US")}.
-          That difference of one pass hid dozens of changes.
+          We compared our general assistant, <strong>Qwen v7</strong>, with <strong>Facts</strong>,
+          the version we trained further on scheduling. Both ran the same {tasks} tasks three
+          times without the calendar supplying weekdays.
+        </p>
+        <p className="mt-4">
+          Qwen v7 earned {sum(original.pa720.historical_grader).toLocaleString("en-US")} passes in {attempts.toLocaleString("en-US")} attempts.
+          Facts earned {sum(facts.pa720.historical_grader).toLocaleString("en-US")}. The totals were almost identical,
+          but the two versions succeeded on different tasks.
         </p>
       </div>
       <figure className="decision-figure">
         <figcaption>
           <h3 className="font-bold">How often did each model succeed?</h3>
-          <p>We checked the actions and drafts more strictly. Each square represents one task, grouped by outcome.</p>
+          <p>Each square represents one task. A pass requires the right action, the right details and an accurate reply.</p>
         </figcaption>
         <fieldset className="cal-picker">
           <legend className="sr-only">Number of successful runs needed to count as solved</legend>
@@ -67,17 +71,16 @@ export function ModelDecision() {
             ))}
           </ul>
           <p>
-            Under this rule the retrained model solved <strong>{after} of {tasks}</strong>, up from {before}.
+            Facts solved <strong>{after} of {tasks}</strong> tasks under this rule, compared with {before} for v7.
             It gained {gained} tasks and lost {lost}.
           </p>
         </div>
       </figure>
       <div className="prose-col post-bridge">
         <p>
-          The tradeoff showed up outside scheduling, too. On a separate instruction-following
-          test, Qwen slipped from {original.external.ifeval_150} to {facts.external.ifeval_150} correct
-          answers out of 150. We kept the original model for scoring and reported the scheduling
-          experiment separately.
+          Facts handled scheduling better. On a separate test of general instruction following,
+          v7 answered {original.external.ifeval_150} of 150 questions correctly and Facts answered {facts.external.ifeval_150}.
+          We wanted an assistant that could handle all five apps, so we kept v7 for the competition.
         </p>
         <a href="./paper/#when-should-the-assistant-name-the-weekday">Read the training study</a>
       </div>

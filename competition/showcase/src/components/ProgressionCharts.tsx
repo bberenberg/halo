@@ -196,8 +196,9 @@ export function ProgressionCharts({
           <p>
             Supervised fine-tuning (SFT) produced most of the gains. We then scored groups of
             attempts for privacy and correct tool use and trained the models to favor better
-            actions with offline GRPO. On 138 rechecked requests, Qwen gained three passes,
-            Gemma four and Nemotron one. Ministral lost one. The benefit of this second step is uncertain.
+            actions with offline GRPO. On 138 requests phrased differently from the main test,
+            that second step helped Qwen solve three more tasks, Gemma four and Nemotron one.
+            Ministral solved one fewer.
           </p>
         </div>
       </div>
@@ -207,7 +208,7 @@ export function ProgressionCharts({
         <div className="border-y border-[#DED4C2] bg-white px-4 py-5 sm:px-6">
           <div className="border-b border-[#EFE8DA] pb-4">
             <h3 className="font-display text-base font-bold text-[#221D38]">
-              Original single-pass results by training round
+              One run per training round
             </h3>
 
             {/* Fixed top-left editorial underline tabs: coordinates stay identical across clicks */}
@@ -265,7 +266,7 @@ export function ProgressionCharts({
                       <th className="sticky left-0 bg-[#FBF6EA] px-3 py-2.5 text-[#221D38]">Model</th>
                       {STAGE_ORDER.map((stage) => (
                         <th key={stage} className="px-2 py-2.5 text-center">
-                          {stage === "Base" ? "Original" : stage}
+                          {stage === "Base" ? "Base" : stage}
                         </th>
                       ))}
                     </tr>
@@ -449,7 +450,7 @@ export function ProgressionCharts({
             <div className="flex flex-wrap items-center gap-4 text-xs text-[#625A78] shrink-0">
               <span className="inline-flex items-center gap-1.5">
                 <span className="inline-block h-2 w-4 rounded-r-sm bg-[#D2C8B6]" aria-hidden="true" />
-                <span>Original weights</span>
+                <span>Before training</span>
               </span>
               <span className="inline-flex items-center gap-1.5">
                 <span className="inline-block h-2.5 w-4 rounded-r-sm bg-[#221D38]" aria-hidden="true" />

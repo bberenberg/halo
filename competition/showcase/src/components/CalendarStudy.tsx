@@ -65,7 +65,7 @@ function ScheduleExperiment() {
         <Comparison before={before.both} after={after.both} total={after.pairs} />
         <p>
           We gave Qwen each request twice, once with the hour free and once with it busy.
-          After extra training on verified examples, it got both replies right almost every time.
+          Qwen v7 got both replies right on {before.both} requests. Facts did so on {after.both}.
         </p>
       </figcaption>
       <SwitchPair
@@ -135,7 +135,7 @@ function WeekdayExperiment() {
         <h3>Complete agendas</h3>
         <Comparison before={raw.weekday.strict_pass} after={context.weekday.strict_pass} total={context.weekday.total} />
         <p>
-          The retrained model could find an event and still get the weekday wrong. On new
+          Facts could find an event and still get the weekday wrong. On new
           requests, we let the calendar calculate the day from each event’s local time.
         </p>
       </figcaption>
@@ -175,8 +175,13 @@ export function CalendarStudy() {
           What happens when the calendar changes?
         </h2>
         <p className="mt-4">
-          We tested what Qwen 3.5 (4B) could learn from examples and what the calendar
-          could tell it directly.
+          We started with Qwen 3.5 (4B), the smallest model in the chart. We trained it to use
+          Banana’s tools for mail, calendars, contacts, notes and tasks. That’s the version
+          we chose for the competition, <strong>Qwen v7</strong>.
+        </p>
+        <p className="mt-4">
+          Could we make it better at scheduling? We took v7 and trained it further on 1,996
+          examples checked against the simulator. We call that experiment <strong>Facts</strong>.
         </p>
       </div>
       <div className="cal-study mt-7">

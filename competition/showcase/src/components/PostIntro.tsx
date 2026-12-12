@@ -52,9 +52,9 @@ export function PostIntro() {
         </p>
         <p>
           We trained four open models for <a href="https://bananatheapp.com/">Banana</a>,
-          a planner that runs its assistant on your Mac. On 720 simulated tasks, Ministral
-          went from <strong>40.79% to 97.73%</strong>. Then we changed the calendar
-          and asked the same question again.
+          a planner that runs its assistant on your Mac. We gave each model 720 tasks,
+          from drafting replies to moving meetings. Our best performer, Ministral,
+          solved <strong>97.73% after training</strong>, up from 40.79%.
         </p>
         <div className="post-actions">
           <a className="banana-btn" href="#calendar">Try the calendar <ArrowDown size={16} /></a>

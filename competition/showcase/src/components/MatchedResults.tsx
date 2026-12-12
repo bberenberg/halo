@@ -5,8 +5,8 @@ import { matchedResults, meanSuccess, tasksPerPass, type Grading } from "../lib/
 import "./matched-results.css";
 
 const graders = [
-  { key: "original", label: "Original grader" },
-  { key: "audited", label: "Stricter review" },
+  { key: "original", label: "Task grader" },
+  { key: "audited", label: "Extra action checks" },
 ] as const;
 
 function ModelResult({
@@ -107,7 +107,7 @@ export function MatchedResults() {
       <p className="mr-note" aria-live="polite">
         Each score averages three passes over the same {tasksPerPass} tasks.{" "}
         {grading === "audited"
-          ? "We also checked tool arguments, action targets and the content of drafts."
+          ? "A reply must also pass checks on tool arguments, recipients and draft content."
           : "Open a model to see how many tasks it solved on each pass."}
       </p>
     </section>

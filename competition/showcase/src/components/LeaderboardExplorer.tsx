@@ -57,7 +57,7 @@ const COLUMNS: Array<{
     key: "ood_strict",
     labelTop: "OOD",
     labelBottom: "tasks",
-    tooltip: "OOD-160: 140 rewrites and 20 unchanged requests scored with the original grader",
+    tooltip: "OOD-160: 140 rewrites and 20 unchanged requests scored by the task grader",
   },
   {
     key: "ood_tol",
@@ -259,7 +259,7 @@ export function LeaderboardExplorer({
     <section id="leaderboard" className="mt-20 scroll-mt-20 border-t border-[#CFC2AC] pt-14">
       <div className="prose-col">
         <h2 className="font-display text-[1.5rem] sm:text-[1.85rem] font-bold tracking-[-0.01em] text-[#221D38]">
-          Original scores across ten benchmarks
+          How well do the models handle other tasks?
         </h2>
 
         <div className="banana-prose mt-5 space-y-4">
@@ -539,7 +539,7 @@ export function LeaderboardExplorer({
                               Trained
                             </span>
                           ) : isBase ? (
-                            <span>Original</span>
+                            <span>Base</span>
                           ) : run.run_id === "q4b-grpo-v8" ? (
                             <span>Ablation</span>
                           ) : (

@@ -6,7 +6,7 @@ import yaml
 
 COMPETITION = Path(__file__).resolve().parents[2]
 TRACK = COMPETITION / "tracks/ft-hf"
-ARMS = {"stock": "Stock", "original": "Original", "intentfix": "Intent", "facts": "Facts"}
+ARMS = {"stock": "Stock", "original": "Qwen v7", "intentfix": "Intent", "facts": "Facts"}
 
 
 class CalendarEvidenceTests(unittest.TestCase):

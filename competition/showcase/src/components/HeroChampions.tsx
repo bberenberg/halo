@@ -156,14 +156,14 @@ export function HeroChampions({
           How much model fits on a Mac?
         </h2>
         <p className="mt-4">
-          We chose four models from 4B to 30B parameters to cover different memory budgets.
-          In the original evaluation, all four trained models beat Mistral Large 4 on a second
-          set of 160 tasks. That held up on 138 cases after we checked the prompts and actions.
+          How much accuracy do you give up by choosing a model that fits on a smaller Mac?
+          On a second set of 160 assistant tasks, our smallest model, Qwen v7, tied
+          Ministral at 148 correct answers. Mistral Large 4, the cloud model we used
+          for comparison, got 118.
         </p>
         <p className="mt-4">
-          The charts and transcripts below show those original runs. The{" "}
-          <a href="#results">three-pass comparison</a> at the top measures how consistently
-          the same checkpoints performed when we repeated the main test.
+          Select “Memory use” to compare estimated RAM requirements. These scores
+          come from one run per model. The <a href="#results">720-task comparison</a> averages three runs.
         </p>
       </div>
 
@@ -173,7 +173,7 @@ export function HeroChampions({
             <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
               <div>
                 <h2 className="font-display text-base font-bold text-[#221D38]">
-                  Original runs by model size
+                  Task scores by model size
                 </h2>
                 <div className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-[#625A78]">
                   <span className="inline-flex items-center gap-1.5">
@@ -181,7 +181,7 @@ export function HeroChampions({
                       className="h-2.5 w-2.5 rounded-full border-2 border-[#756E8A] bg-white"
                       aria-hidden="true"
                     />
-                    <span>Original weights</span>
+                    <span>Before training</span>
                   </span>
                   <span className="inline-flex items-center gap-1.5">
                     <span className="h-2.5 w-2.5 rounded-full bg-[#221D38]" aria-hidden="true" />
@@ -203,7 +203,7 @@ export function HeroChampions({
                 {(
                   [
                     { id: "range", label: "Before vs. after" },
-                    { id: "frontier", label: "Memory frontier" },
+                    { id: "frontier", label: "Memory use" },
                   ] as const
                 ).map((mode) => (
                   <button

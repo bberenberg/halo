@@ -12,7 +12,7 @@ const PIPELINE_STEPS = [
     index: "02",
     step: "Supervised training",
     stat: "7,283 examples",
-    summary: "We trained on 6,930 tool-use examples and reserved 353 for validation. Later checks found some requests were too similar.",
+    summary: "We trained on 6,930 tool-use examples and reserved 353 for validation. Some validation requests closely resembled training examples.",
   },
   {
     index: "03",
@@ -109,7 +109,7 @@ const ENGINEERING_ITEMS = [
     topic: "Validation overlap",
     stat: "167 of 353 retained",
     detail:
-      "Our first filter removed 20 training candidates. A later review flagged 173 validation requests similar to training on the first turn and 11 more on later turns. After all checks we retained 167 validation examples, 136 with verified actions. The scored models predate this cleanup.",
+      "Of 353 validation requests, 173 resembled training examples in the first turn and 11 more in later turns. This overlap can inflate validation scores. Our follow-up experiments used 167 validation examples, including 136 with verified actions. The competition models used the initial data.",
   },
   {
     index: "02",
@@ -152,7 +152,7 @@ const LIMITATION_ITEMS = [
     index: "02",
     topic: "External skill tradeoffs",
     detail:
-      "On the original instruction-following test, Qwen fell from 85.3% to 77.3% and Nemotron fell from 74.0% to 69.3%. Ministral lost five points on the 200-question MMLU sample, falling from 74.5% to 69.5%.",
+      "On the instruction-following test, Qwen fell from 85.3% to 77.3% and Nemotron fell from 74.0% to 69.3%. Ministral lost five points on the 200-question MMLU sample, falling from 74.5% to 69.5%.",
   },
   {
     index: "03",
@@ -176,7 +176,7 @@ const LIMITATION_ITEMS = [
     index: "06",
     topic: "What repeats tell us",
     detail:
-      "The headline comparison repeated each of the 720 tasks three times per model. This measures consistency on the same requests. The earlier charts use single passes. Their 95% Wilson intervals cannot capture the effect of shared templates or many comparisons.",
+      "The headline comparison repeated each of the 720 tasks three times per model. This measures consistency on the same requests. The benchmark scoreboard shows one run per model. Their 95% Wilson intervals cannot capture the effect of shared templates or many comparisons.",
   },
 ];
 
@@ -293,12 +293,12 @@ export function MethodAndPlatforms() {
       <section id="engineering" className="mt-14 scroll-mt-20 border-t border-[#DED4C2] pt-12">
         <div className="prose-col">
           <h2 className="font-display text-[1.5rem] sm:text-[1.85rem] font-bold tracking-[-0.01em] text-[#221D38]">
-            What broke, what didn&apos;t help, and how we fixed it
+            What gets in the way of a reliable assistant?
           </h2>
           <div className="banana-prose mt-4">
             <p>
-              We caught some issues during training. Others surfaced only when we checked
-              the saved examples and replayed the tools.
+              A model can choose the right tool and still invite the wrong person.
+              We checked the arguments it sent and the changes it made in the simulator.
             </p>
           </div>
         </div>
@@ -333,7 +333,7 @@ export function MethodAndPlatforms() {
           <div className="banana-prose mt-4">
             <p>
               An assistant can call the right tool and still send a misleading reply.
-              We checked the saved replies again after seeing what the original grader missed.
+              A passing score can still hide a wrong date, an incorrect signature or a promise to send an invitation.
             </p>
           </div>
         </div>

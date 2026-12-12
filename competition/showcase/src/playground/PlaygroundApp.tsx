@@ -416,13 +416,13 @@ export function PlaygroundApp() {
 
         <div className="mt-6 grid grid-cols-1 gap-5 lg:grid-cols-2">
           <ResultColumn
-            title="Original Qwen 3.5 4B (Base)"
-            subtitle="Off-the-shelf weights before SFT and DAPO GRPO"
+            title="Off-the-shelf Qwen 3.5 4B"
+            subtitle="Before we trained it to use Banana’s tools"
             result={activeResult?.base ?? null}
             accentClass="bg-[#756E8A]"
           />
           <ResultColumn
-            title="Our Qwen 3.5 4B (GRPO v7)"
+            title="Qwen v7 (our competition model)"
             subtitle="SFT v7 + DAPO GRPO v7 with White Circle safety rewards"
             result={activeResult?.trained ?? null}
             accentClass="bg-[#16653E]"
