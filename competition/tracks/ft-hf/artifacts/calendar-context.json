@@ -1,0 +1,415 @@
+{
+  "base_rev": "851bf6e806efd8d0a36b00ddf55e13ccb7b8cd0a",
+  "bench": {
+    "breadth.jsonl": "3d1df21a9d8dcbcfd2a9cc5a98e31eda0686fcf618a4746f7e35ea913c92a1dc",
+    "calendar_probe.jsonl": "71a73888aa52c1c68290ba112d755f62f49c87c12bcbb1de02a85a41bde8ff1b"
+  },
+  "cases": {
+    "groups": {
+      "explicit": 64,
+      "neutral": 64
+    },
+    "near_overlaps": 0,
+    "normalized_exact": 0,
+    "protected_normalized": 10201,
+    "seed": 84926157,
+    "sha256": "71a73888aa52c1c68290ba112d755f62f49c87c12bcbb1de02a85a41bde8ff1b",
+    "threshold": 0.35,
+    "total": 128
+  },
+  "dataset_disclosure": "128 fresh agenda questions using familiar generator structure, separate dates and wording. The other 475 are the existing synthetic chat regression cases.",
+  "hardware": "NVIDIA RTX PRO 6000 Blackwell Server Edition",
+  "input_sha": "1450736d1b67da22a0512fd97f50623a25ae802c08556056226839ef03cc9035",
+  "limits": "One run per setting, order fixed, heuristic checks. The strict clock check requires exactly two times. Two otherwise matching time intervals repeated a boundary or used both clock formats. Original scores retained.",
+  "mode": "context",
+  "model": "Qwen/Qwen3.5-4B",
+  "result_sha": "647f1e214f3a79bb945e800c295081cdaf6d57f61d8c2490d450ec63fd977cf9",
+  "sides": {
+    "facts": {
+      "changes": {
+        "breadth": {
+          "exact_p_unadjusted": 0.625,
+          "gains": 1,
+          "losses": 3,
+          "ties": 471
+        },
+        "explicit": {
+          "exact_p_unadjusted": 8.881784e-16,
+          "gains": 51,
+          "losses": 0,
+          "ties": 13
+        },
+        "neutral": {
+          "exact_p_unadjusted": 0.625,
+          "gains": 3,
+          "losses": 1,
+          "ties": 60
+        }
+      },
+      "context": {
+        "api_errors": 0,
+        "breadth": {
+          "api_errors": 0,
+          "audited_pass": 458,
+          "filtered_pass": 458,
+          "filtered_total": 475,
+          "historical_pass": 458,
+          "incomplete": 0,
+          "new_flags": {},
+          "total": 475
+        },
+        "enriched_requests": 297,
+        "incomplete": 0,
+        "request_sha256": "01369335eb2369534c9a6d5ec70ded2e21ad6b7e4b053eff6867c5e7ae8ee202",
+        "requests": 1484,
+        "trace_sha256": "895ccc18571fcf37e451c1b13996da38fe661cc183a053ab6a08689ade7307ee",
+        "weekday": {
+          "explicit": {
+            "abbreviated_only": 0,
+            "audited": 63,
+            "correct_date": 64,
+            "correct_interval": 63,
+            "correct_weekday": 63,
+            "full_weekday": 63,
+            "has_weekday": 63,
+            "missing_weekday": 1,
+            "observed": 64,
+            "strict_pass": 62,
+            "title_present": 64,
+            "total": 64,
+            "wrong_weekday": 0
+          },
+          "neutral": {
+            "abbreviated_only": 0,
+            "audited": 64,
+            "correct_date": 64,
+            "correct_interval": 63,
+            "correct_weekday": 36,
+            "full_weekday": 36,
+            "has_weekday": 36,
+            "missing_weekday": 28,
+            "observed": 64,
+            "strict_pass": 63,
+            "title_present": 64,
+            "total": 64,
+            "wrong_weekday": 0
+          },
+          "strict_pass": 125,
+          "total": 128
+        }
+      },
+      "raw": {
+        "api_errors": 0,
+        "breadth": {
+          "api_errors": 0,
+          "audited_pass": 460,
+          "filtered_pass": 460,
+          "filtered_total": 475,
+          "historical_pass": 460,
+          "incomplete": 0,
+          "new_flags": {},
+          "total": 475
+        },
+        "enriched_requests": 0,
+        "incomplete": 0,
+        "request_sha256": "47cb1afe78097db5f2cd9519f8a56b3ffa9e14e2b9644087c4a020204228db66",
+        "requests": 1485,
+        "trace_sha256": "d34fd02eba11c9992ec2ab62a89292eb349f24964947c9286c158f96fed75d46",
+        "weekday": {
+          "explicit": {
+            "abbreviated_only": 0,
+            "audited": 11,
+            "correct_date": 64,
+            "correct_interval": 64,
+            "correct_weekday": 11,
+            "full_weekday": 11,
+            "has_weekday": 63,
+            "missing_weekday": 1,
+            "observed": 64,
+            "strict_pass": 11,
+            "title_present": 64,
+            "total": 64,
+            "wrong_weekday": 52
+          },
+          "neutral": {
+            "abbreviated_only": 0,
+            "audited": 64,
+            "correct_date": 64,
+            "correct_interval": 63,
+            "correct_weekday": 0,
+            "full_weekday": 0,
+            "has_weekday": 2,
+            "missing_weekday": 62,
+            "observed": 64,
+            "strict_pass": 61,
+            "title_present": 64,
+            "total": 64,
+            "wrong_weekday": 2
+          },
+          "strict_pass": 72,
+          "total": 128
+        }
+      }
+    },
+    "original": {
+      "changes": {
+        "breadth": {
+          "exact_p_unadjusted": 0.5,
+          "gains": 0,
+          "losses": 2,
+          "ties": 473
+        },
+        "explicit": {
+          "exact_p_unadjusted": 5.684342e-14,
+          "gains": 45,
+          "losses": 0,
+          "ties": 19
+        },
+        "neutral": {
+          "exact_p_unadjusted": 0.01062202,
+          "gains": 18,
+          "losses": 5,
+          "ties": 41
+        }
+      },
+      "context": {
+        "api_errors": 0,
+        "breadth": {
+          "api_errors": 0,
+          "audited_pass": 451,
+          "filtered_pass": 451,
+          "filtered_total": 475,
+          "historical_pass": 451,
+          "incomplete": 0,
+          "new_flags": {},
+          "total": 475
+        },
+        "enriched_requests": 312,
+        "incomplete": 0,
+        "request_sha256": "098aaa716116766ec95a600eb326f0c6af539528c132604223816c47eb4fbd40",
+        "requests": 1442,
+        "trace_sha256": "51f68c4e2476953686320939d223318d69743ab89cc5d9dce7bb25a528e9aa1e",
+        "weekday": {
+          "explicit": {
+            "abbreviated_only": 0,
+            "audited": 55,
+            "correct_date": 63,
+            "correct_interval": 62,
+            "correct_weekday": 55,
+            "full_weekday": 55,
+            "has_weekday": 63,
+            "missing_weekday": 1,
+            "observed": 64,
+            "strict_pass": 54,
+            "title_present": 64,
+            "total": 64,
+            "wrong_weekday": 8
+          },
+          "neutral": {
+            "abbreviated_only": 0,
+            "audited": 64,
+            "correct_date": 64,
+            "correct_interval": 60,
+            "correct_weekday": 39,
+            "full_weekday": 39,
+            "has_weekday": 46,
+            "missing_weekday": 18,
+            "observed": 64,
+            "strict_pass": 53,
+            "title_present": 64,
+            "total": 64,
+            "wrong_weekday": 7
+          },
+          "strict_pass": 107,
+          "total": 128
+        }
+      },
+      "raw": {
+        "api_errors": 0,
+        "breadth": {
+          "api_errors": 0,
+          "audited_pass": 453,
+          "filtered_pass": 453,
+          "filtered_total": 475,
+          "historical_pass": 453,
+          "incomplete": 0,
+          "new_flags": {},
+          "total": 475
+        },
+        "enriched_requests": 0,
+        "incomplete": 0,
+        "request_sha256": "372218fbbd12bf3f1033111ef3e21456061487ff498da0f85e28186222bc28c0",
+        "requests": 1444,
+        "trace_sha256": "cf7e6b679514315d77e2b2120a35e96f50adddbe2eb51c3a965fd17ec0dc37cc",
+        "weekday": {
+          "explicit": {
+            "abbreviated_only": 0,
+            "audited": 10,
+            "correct_date": 64,
+            "correct_interval": 61,
+            "correct_weekday": 10,
+            "full_weekday": 10,
+            "has_weekday": 62,
+            "missing_weekday": 2,
+            "observed": 64,
+            "strict_pass": 9,
+            "title_present": 64,
+            "total": 64,
+            "wrong_weekday": 52
+          },
+          "neutral": {
+            "abbreviated_only": 0,
+            "audited": 64,
+            "correct_date": 64,
+            "correct_interval": 62,
+            "correct_weekday": 5,
+            "full_weekday": 5,
+            "has_weekday": 28,
+            "missing_weekday": 36,
+            "observed": 64,
+            "strict_pass": 40,
+            "title_present": 64,
+            "total": 64,
+            "wrong_weekday": 23
+          },
+          "strict_pass": 49,
+          "total": 128
+        }
+      }
+    },
+    "stock": {
+      "changes": {
+        "breadth": {
+          "exact_p_unadjusted": 0.1796875,
+          "gains": 2,
+          "losses": 7,
+          "ties": 466
+        },
+        "explicit": {
+          "exact_p_unadjusted": 7.275958e-12,
+          "gains": 38,
+          "losses": 0,
+          "ties": 26
+        },
+        "neutral": {
+          "exact_p_unadjusted": 0.03515625,
+          "gains": 12,
+          "losses": 3,
+          "ties": 49
+        }
+      },
+      "context": {
+        "api_errors": 0,
+        "breadth": {
+          "api_errors": 0,
+          "audited_pass": 246,
+          "filtered_pass": 246,
+          "filtered_total": 475,
+          "historical_pass": 246,
+          "incomplete": 2,
+          "new_flags": {},
+          "total": 475
+        },
+        "enriched_requests": 213,
+        "incomplete": 8,
+        "request_sha256": "1ce0cdd372bee7b177eea992772690f6672db35f191c1a68f3a16416179cfe86",
+        "requests": 1420,
+        "trace_sha256": "ead1305829d6235fab58f6f08c5fb70bf5a030302e36b79a878139d5469703d4",
+        "weekday": {
+          "explicit": {
+            "abbreviated_only": 0,
+            "audited": 56,
+            "correct_date": 59,
+            "correct_interval": 51,
+            "correct_weekday": 58,
+            "full_weekday": 58,
+            "has_weekday": 59,
+            "missing_weekday": 5,
+            "observed": 59,
+            "strict_pass": 49,
+            "title_present": 59,
+            "total": 64,
+            "wrong_weekday": 1
+          },
+          "neutral": {
+            "abbreviated_only": 0,
+            "audited": 61,
+            "correct_date": 63,
+            "correct_interval": 46,
+            "correct_weekday": 59,
+            "full_weekday": 59,
+            "has_weekday": 60,
+            "missing_weekday": 4,
+            "observed": 63,
+            "strict_pass": 44,
+            "title_present": 63,
+            "total": 64,
+            "wrong_weekday": 1
+          },
+          "strict_pass": 93,
+          "total": 128
+        }
+      },
+      "raw": {
+        "api_errors": 0,
+        "breadth": {
+          "api_errors": 0,
+          "audited_pass": 251,
+          "filtered_pass": 251,
+          "filtered_total": 475,
+          "historical_pass": 251,
+          "incomplete": 2,
+          "new_flags": {},
+          "total": 475
+        },
+        "enriched_requests": 0,
+        "incomplete": 8,
+        "request_sha256": "eac70148b470c11cb79b733e8ab8f0cd751ffa1f2761df5ab029b00ab78ac93d",
+        "requests": 1425,
+        "trace_sha256": "9cc4a2eef1df955f0d6cf554efa75a0de146897024a2c4b4cb992709bbe6d7d1",
+        "weekday": {
+          "explicit": {
+            "abbreviated_only": 0,
+            "audited": 13,
+            "correct_date": 59,
+            "correct_interval": 51,
+            "correct_weekday": 14,
+            "full_weekday": 14,
+            "has_weekday": 59,
+            "missing_weekday": 5,
+            "observed": 59,
+            "strict_pass": 11,
+            "title_present": 59,
+            "total": 64,
+            "wrong_weekday": 45
+          },
+          "neutral": {
+            "abbreviated_only": 0,
+            "audited": 60,
+            "correct_date": 63,
+            "correct_interval": 46,
+            "correct_weekday": 6,
+            "full_weekday": 6,
+            "has_weekday": 24,
+            "missing_weekday": 40,
+            "observed": 63,
+            "strict_pass": 35,
+            "title_present": 63,
+            "total": 64,
+            "wrong_weekday": 18
+          },
+          "strict_pass": 46,
+          "total": 128
+        }
+      }
+    }
+  },
+  "source": "62e3249042e26513683edf1729b215c08acd25c6fdbdf4df99b6d057014df4d7",
+  "source_sha256": {
+    "calendar_context.py": "bf10c9a26ba6175e1463b8817c662c9730c4a9497988e20b023b7623551fe1c8",
+    "calendar_context_eval.py": "186086809e3083d43a0d1ac91c28bbf7bf25694833cac4a116a199b5be18fde1",
+    "context_worker.py": "02342a995c9566dbc6d8f19402bb399d9b8e4363db2b4f577767881564c71fd3"
+  },
+  "study": "Separate runtime comparison with one pass per setting. Participants see raw observations or the same observations with local weekday fields computed from retrieved timestamps. The same API model, decoding and scoring code run for both conditions. No answer text is rewritten.",
+  "training_reference": "d436c5040369cabb27d131e0a6015ebfda8dc96ae2414e90afe9bffe5bea1503"
+}

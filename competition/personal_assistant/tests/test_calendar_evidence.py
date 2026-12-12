@@ -86,3 +86,44 @@ class CalendarEvidenceTests(unittest.TestCase):
             for row in comparison["changes"].values():
                 self.assertEqual(row["before"] + row["gained"] - row["lost"], row["after"])
                 self.assertEqual(row["same"] + row["gained"] + row["lost"], row["total"])
+
+    def test_product_context_results_match_the_replay_and_do_not_replace_model_scores(self):
+        path = self.submission["extra"]["calendar_context_artifact"]
+        self.assertIn(path, self.submission["artifacts"])
+        report = json.loads((COMPETITION.parent / path).read_text())
+        self.assertEqual(report["mode"], "context")
+        self.assertEqual(report["base_rev"], self.report["training"]["revision"])
+        self.assertEqual(report["cases"]["groups"], {"explicit": 64, "neutral": 64})
+        self.assertEqual(report["cases"]["normalized_exact"] + report["cases"]["near_overlaps"], 0)
+        self.assertEqual(report["cases"]["sha256"], report["bench"]["calendar_probe.jsonl"])
+        earlier = self.report["facttrial"]["data_sha256"]
+        self.assertNotEqual(report["cases"]["sha256"], earlier["weekday.jsonl"])
+        self.assertEqual(report["bench"]["breadth.jsonl"], earlier["breadth.jsonl"])
+        self.assertEqual(set(report["sides"]), {"stock", "original", "facts"})
+        for name, arm in report["sides"].items():
+            raw, context = arm["raw"], arm["context"]
+            self.assertEqual(raw["enriched_requests"], 0)
+            self.assertGreater(context["enriched_requests"], 0)
+            for observation in (raw, context):
+                self.assertEqual(observation["breadth"]["total"], 475)
+                self.assertEqual(observation["weekday"]["total"], 128)
+                self.assertEqual(
+                    observation["weekday"]["strict_pass"],
+                    sum(observation["weekday"][k]["strict_pass"] for k in ("explicit", "neutral")),
+                )
+            comparisons = [ARMS[name]]
+            for group, total in (("explicit", 64), ("neutral", 64), ("all", 128), ("breadth", 475)):
+                if group == "breadth":
+                    left, right = (r["breadth"]["audited_pass"] for r in (raw, context))
+                elif group == "all":
+                    left, right = (r["weekday"]["strict_pass"] for r in (raw, context))
+                else:
+                    left, right = (r["weekday"][group]["strict_pass"] for r in (raw, context))
+                comparisons.append(f"{left} → {right}")
+                if group != "all":
+                    delta = arm["changes"][group]
+                    self.assertEqual(delta["gains"] + delta["losses"] + delta["ties"], total)
+                    self.assertEqual(delta["gains"] - delta["losses"], right - left)
+            self.assertIn("| " + " | ".join(comparisons) + " |", self.article)
+        self.assertNotIn("calendar_context", self.submission["finetune"]["eval_command"])
+        self.assertNotIn("calendar_context", self.submission["run"]["command"])

@@ -223,3 +223,27 @@ Facts starts from the same two adapters as Intent. It uses seed 43 and four GPUs
 The short build command checks the newly generated data. Our original exclusion list also included historical training, evaluation and device prompts for a total of 10,335 normalized strings. Both builds give the same 128 requests. We used the new set only after fixing the training recipe. Include weekday in all four comparison runs. For historical reruns omit it from both the dataset list and the companion arguments.
 
 Each agenda includes a requested date and an event on a different date. A strict pass requires a successful audited retrieval of the right event, its title, full date, start and end times, and no contradictory weekday. In 64 cases the user explicitly requests the weekday written in full. The other 64 make that detail optional. A weekday omission therefore has a different meaning in each group. The strict clock parser requires minutes and can reject correct answers like “3 PM”. These agenda checks are supplemental and do not change the PA grader.
+
+### A separate test of calendar tool responses
+
+A product can provide the day of the week in each calendar record it returns. We tested that change separately from all model scores. The assistant still chooses the tools, interprets their responses and writes every reply. The intervention uses only a successful calendar read in the message history. It never sees the test label or the simulator state.
+
+The client matches each tool response to a preceding call using the call identifier. For timed events from `list_calendar_events` and `day_plan`, it derives `startWeekday` from the ISO timestamp at its recorded offset. It adds `endWeekday` for an interval ending on a different date. It leaves ambiguous records and all-day events alone. Review the implementation and exclusions in `calendar_context.py`.
+
+Generate a separate set of 128 agenda requests using the files from the earlier sections. The dates do not overlap the earlier agenda test. The full experiment also screened against earlier training prompts and test requests. The output hash must be `71a73888aa52c1c68290ba112d755f62f49c87c12bcbb1de02a85a41bde8ff1b`.
+
+```bash
+python3 -m competition.personal_assistant.calendar_probe \
+  --protect "$RUN/weekday/weekday.jsonl" "$RUN"/sft/{train,validation}.jsonl "$RUN"/{verified,paired,breadth,transfer,intent,facts}/*.jsonl \
+  --output "$RUN/new-context"
+```
+
+Serve each of the following on localhost port 8000, one at a time on the same GPU. Start with the pinned stock Qwen model. Then serve the original two adapters in order, and finally the same two with the Facts adapter last. Use the `qwen3_5` profile and `lora_merge.build_vllm_cmd` with thinking disabled, a 16,384-token context and tensor parallel size one. Use the same weights, public base revision and merge process as the previous study. Set SERVED to the server's model name and ARM to a different output name for each model. Run the following in the evaluation environment with PyArrow available.
+
+```bash
+python3 -m competition.personal_assistant.calendar_context_eval \
+  --weekday "$RUN/new-context/weekday.jsonl" --breadth "$RUN/breadth/breadth.jsonl" \
+  --model "$SERVED" --profile qwen3_5 --output "$RUN/context-$ARM"
+```
+
+The program sends the same 603 requests twice. The first pass uses the original observations. In the second pass only the model's view of eligible tool results changes. Both passes use concurrency 24, temperature zero and the same grader. The raw tool transcripts remain available for independent replay. Recompute the comparison with `calendar_context_eval.review`. It checks the transmitted message hashes against the saved histories, replays both passes and counts gains and losses on identical cases. The 475 chat requests serve as a regression check. They have appeared in earlier studies.

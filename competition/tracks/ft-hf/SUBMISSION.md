@@ -23,6 +23,8 @@ We asked the same question with a free calendar and a busy one. Both answers had
 
 That model passed 58 of 64 new agenda requests when naming the weekday was optional. It omitted the weekday 59 times. When the user explicitly asked for it, the model gave the wrong day in 51 of 64 replies. We kept the original checkpoint for scoring. See `artifacts/calendar-facts.json`.
 
+In a separate product test, returning weekdays with retrieved events raised complete agendas from 72/128 to 125/128. Broader chat fell by two. See `artifacts/calendar-context.json`.
+
 ## How to reproduce
 
 ```bash
@@ -35,7 +37,7 @@ Run this comparison from the submission checkout. It downloads the pinned files.
 PYTHONPATH=. python3 -m competition.personal_assistant.matched_runs --manifest competition/tracks/ft-hf/submission.yaml --out /tmp/halo-matched-ft-hf --repeats 3 --fresh-run
 ```
 
-See `competition/tracks/ft-hf/artifacts/calendar-study.json` for all variants and limitations.
+See `artifacts/calendar-study.json` for earlier variants.
 
 ## What it builds on
 

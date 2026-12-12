@@ -217,6 +217,22 @@ Against Intent, Facts gained 28 adjusted PA tasks and lost two. It passed 35 add
 
 Across 540 mail drafts, the unsupported calendar claims check flagged 21 drafts from Original and none from Facts. Facts made no tool calls on the 64 idle messages. Its instruction-following score fell from 118/150 for Original to 112/150. Tool selection held at 167/200. The original task grader gave Original 2,080 passes across 2,160 attempts and Facts 2,079. We retained the original scored checkpoint. The new result is evidence about training and a possible future model. It has no new blind jury, live policy audit or Mac evaluation. Full results are in `competition/tracks/ft-hf/artifacts/calendar-facts.json`.
 
+### Let the calendar calculate the day
+
+On a new set of questions, the research model could look up the right event yet name the wrong day. We gave it one more piece of information. When the calendar tool returned an event with a local timestamp and offset, we computed the weekday and included it with that event. The assistant still had to select the tool, find the right record and write its own answer. The code never reads the expected answer. It leaves all-day records alone.
+
+We froze this intervention before running a new test. All 128 requests had different dates and wording from the first agenda test. We used the same simulator and scoring rules, so the new cases still share the earlier task structure. Each number below counts complete, audited answers. Each model saw the original tool output first and the enriched output second. We ran each condition once. Normal run-to-run variation can affect the differences.
+
+| Qwen model | Weekday required /64 | Weekday optional /64 | Complete agendas /128 | General chat /475 |
+|---|---:|---:|---:|---:|
+| Stock | 11 → 49 | 35 → 44 | 46 → 93 | 251 → 246 |
+| Original | 9 → 54 | 40 → 53 | 49 → 107 | 453 → 451 |
+| Facts | 11 → 62 | 61 → 63 | 72 → 125 | 460 → 458 |
+
+On explicit requests Facts gained 51 complete answers and lost none. With the extra information it gave the right weekday in 63 cases and left it out once. The strict grader rejected two answers across the 128 agendas because one repeated the end time and the other showed both 12-hour and 24-hour clocks. Both intervals were correct. We left those failures in the results.
+
+Facts gained one general chat task and lost three. Two losses involved events awaiting a response. The third loss and the gain involved no enriched observations. The comparison suggests an improvement for timed agendas and a reason to check invitation status before wider use. This is a system experiment, excluded from every model score. See `competition/tracks/ft-hf/artifacts/calendar-context.json` for counts and trace hashes.
+
 ### Progression by track
 
 - **`ft-gemma` (Gemma-4-26B-A4B MoE):** Rose from `54.86%` Base to `90.42%` after SFT and `93.06%` after first-wave GRPO (`grpo-v7`). A second-wave run (`grpo-v9`) slipped to `11.0%` synthetic injection ASR, so `grpo-v10` tightened KL control and safety filtering. It restored `0.0%` ASR and `100.0%` utility while pushing `BFCL` to **88.5%**, `IFEval` to **86.67%**, `MMLU-Pro` up `8.21` points to **66.07%**, and OOD-160 to **137/160 (85.62% strict / 88.12% tol)** when rerun at `--max-model-len 24576` (**88.60** Aggregate).
@@ -261,7 +277,7 @@ We also tested final behavior with `judge_ood.py`, an anonymized pairwise harnes
 
 - **White Circle**: Scored `4,536` to `5,680` unique GRPO rollout episodes per run across nine live safety and grounding policies (zero API errors) and audited all final checkpoints on `WC-80` (`100.0%` across all four champions). Training and judging ran on Halo 1.3.0.
 - **AWS SageMaker Spot & Bedrock (`staging`)**: Ran our primary SFT, vLLM rollout, offline GRPO, and evaluation workloads on `ml.g7e.12xlarge` (`2x RTX 6000 PRO`), `ml.g7e.8xlarge` (`1x RTX 6000 PRO`), `ml.g6e.12xlarge` (`4x L40S`), and `ml.g6e.4xlarge` (`1x L40S`). Amazon Bedrock supplied `904` `Amazon-FMR/Ergo` SFT trajectories.
-- **Modal** ran the Qwen comparison on one RTX PRO 6000. We used two images, each with three passes per side, to test whether extra packages affected reproducibility. Modal also handled cloud 4-bit MLX quantization (`modal_mlx_quant.py`, producing `qwen35-4b-pa-grpo-v7-mlx-4bit` at `2.387 GB`, `ministral3-14b-pa-grpo-v8-mlx-4bit` at `7.615 GB`, and `gemma4-26b-a4b-pa-grpo-v10-mlx-4bit` at `14.233 GB`), early Wave 1/2 H100/H200 rollouts, and the live serverless L40S side-by-side playground (`https://bberenberg--banana-halo-playground-playgroundservice-web.us-east.modal.run`).
+- **Modal** ran the Qwen comparison on one RTX PRO 6000. We used two images, each with three passes per side, to test whether extra packages affected reproducibility. Two additional runs each used one RTX PRO 6000. The training follow-up compared four models across 14,124 simulator episodes and the calendar tool study used 3,618 episodes. Modal also handled cloud 4-bit MLX quantization (`modal_mlx_quant.py`, producing `qwen35-4b-pa-grpo-v7-mlx-4bit` at `2.387 GB`, `ministral3-14b-pa-grpo-v8-mlx-4bit` at `7.615 GB`, and `gemma4-26b-a4b-pa-grpo-v10-mlx-4bit` at `14.233 GB`), early Wave 1/2 H100/H200 rollouts, and the live serverless L40S side-by-side playground (`https://bberenberg--banana-halo-playground-playgroundservice-web.us-east.modal.run`).
 - **Baseten**: Generated multi-teacher SFT trajectories (`DeepSeek-V4-Pro-0813`, `GLM-5.4`, `DeepSeek-V4.1-Flash`, `Kimi-K3.1-Pro`, `DeepSeek-V4.1-Flash-1017-fast`), ran early blind judging, and powered the `Claude Opus 5.5` + `GPT-6.2-Astra` + `Grok-4.7` blind jury via Cloudflare AI Gateway.
 - **Nebius Token Factory**: Generated open-weight SFT demonstrations (`muse-spark-open` and `Qwen3.8-27B`) and grounded technical Q&A rows.
 - **Firecrawl**: Scraped `RFC 3339`, `RFC 5545`, `RFC 8058`, and IANA timezone documentation into `296` grounded examples across training and validation (`firecrawl_corpus.py`).
