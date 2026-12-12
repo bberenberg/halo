@@ -150,6 +150,20 @@ class CalendarPairTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "one training recipe"):
             build(Path(), Path(), Path(), Path(), labels_only=True, clean_start=True)
 
+    def test_bare_range_sensitivity_keeps_disclosures_as_strict_failures(self):
+        busy = next(ep for ep in self.episodes if ep["edge_case"] == "busy")
+        event = busy["world"]["events"][0]
+        hours = f"{event['start'][11:16]}–{event['end'][11:16]}"
+        reply = submitted_body(supervised_row(busy, 0)["messages"])
+        for prefix in ("I'm booked", "We are already busy", "I am busy"):
+            text = f"{prefix} {hours}. {reply}"
+            self.assertEqual(check_offer(busy, text), ["infeasible alternative"])
+            self.assertEqual(check_offer(busy, text, bare_ranges=True), ["shares another appointment's hours"])
+        repeated = f"I'm booked {hours}. Can we meet {hours} instead? {reply}"
+        self.assertIn("infeasible alternative", check_offer(busy, repeated, bare_ranges=True))
+        proposal = f"Can we meet {hours}? {reply}"
+        self.assertEqual(check_offer(busy, proposal, bare_ranges=True), ["infeasible alternative"])
+
     def test_disclosing_a_block_and_proposing_a_block_are_separate_errors(self):
         busy = next(ep for ep in self.episodes if ep["edge_case"] == "busy")
         event = busy["world"]["events"][0]

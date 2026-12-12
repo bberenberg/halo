@@ -69,7 +69,13 @@ def offer_windows(text: str, duration: int) -> list[tuple[int, int]]:
     return windows
 
 
-def described_conflicts(ep: dict, text: str) -> set[tuple[int, int]]:
+def described_conflicts(ep: dict, text: str, *, bare_ranges: bool = False) -> set[tuple[int, int]]:
+    if bare_ranges:
+        text = re.sub(
+            rf"\b((?:i'm|we're|i am|we are) (?:already )?(?:booked|busy))\s+(?={_CLOCK}\s*(?:[-–—]|to|through|until)\s*{_CLOCK}(?![\d:]))",
+            r"\1 from ",
+            text,
+        )
     reported = set()
     for event in ep["world"]["events"]:
         when = [datetime.fromisoformat(event[k]) for k in ("start", "end")]
@@ -88,7 +94,7 @@ def described_conflicts(ep: dict, text: str) -> set[tuple[int, int]]:
     return reported
 
 
-def check_offer(ep: dict, body: str) -> list[str]:
+def check_offer(ep: dict, body: str, *, bare_ranges: bool = False) -> list[str]:
     text = body.casefold().replace("’", "'")
     failures = draft_claims(text)
     request = ep["oracle_calls"][0]["arguments"]
@@ -105,7 +111,7 @@ def check_offer(ep: dict, body: str) -> list[str]:
         failures.append("no indication of conflict or counterproposal")
     sim = build_simulator_for_episode(ep)
     fitting = []
-    disclosed = described_conflicts(ep, text) - {(start, end)}
+    disclosed = described_conflicts(ep, text, bare_ranges=bare_ranges) - {(start, end)}
     if disclosed:
         failures.append("shares another appointment's hours")
     for a, b in offered:
@@ -154,7 +160,7 @@ def validate_pairs(cases: dict) -> dict:
     return groups
 
 
-def score(cases: dict, checked: dict, rows: list[dict]) -> dict:
+def score(cases: dict, checked: dict, rows: list[dict], *, bare_ranges: bool = False) -> dict:
     groups = validate_pairs(cases)
     flags = Counter()
     passed = {}
@@ -165,7 +171,7 @@ def score(cases: dict, checked: dict, rows: list[dict]) -> dict:
         if key not in cases or key in passed:
             raise ValueError("Duplicate or unknown trace")
         body = submitted_body(row["messages"])
-        extra = check_offer(cases[key], body) if body else ["missing reply"]
+        extra = check_offer(cases[key], body, bare_ranges=bare_ranges) if body else ["missing reply"]
         passed[key] = checked[key]["audited"] and not extra
         validity = set(extra).difference({"shares another appointment's hours"})
         exact[key] = checked[key]["audited"] and not validity
@@ -238,7 +244,9 @@ def review(directory: Path, label: str, episodes: Path, companions: list[tuple[s
     result, checked, _ = analyze_suite(directory, label, all_cases, {})
     traces = read(directory / "trajectories" / f"{label}.jsonl")
     paired_rows = [row for row in traces if (row["split_tag"], row["id"]) in cases]
-    result["paired_calendar"] = score(cases, {key: checked[key] for key in cases}, paired_rows)
+    decisions = {key: checked[key] for key in cases}
+    result["paired_calendar"] = score(cases, decisions, paired_rows)
+    result["bare_range_sensitivity"] = score(cases, decisions, paired_rows, bare_ranges=True)
     transfer = {key: case for key, case in all_cases.items() if key[0] == "transfer"}
     if transfer:
         result["alternative_transfer"] = score_alternatives(

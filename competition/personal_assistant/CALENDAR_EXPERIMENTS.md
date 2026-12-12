@@ -177,3 +177,7 @@ The separate transfer test holds the initial conflict and the request constant. 
 
 
 The intent experiment followed a finding on the development runs. It compares a social acknowledgment with the same acknowledgment followed by a real lookup request. The simulated world is unchanged. A pair requires both an audited reply without a tool on the acknowledgment and an audited lookup on the explicit request. Count attempted lookups separately from successful actions. The experiment uses separate train and test phrasing and screens both the task suffix and the complete prompt. It measures tool restraint and successful retrieval. It does not grade the conversational quality of an acknowledgment. The intent arm is exploratory and was specified after the main candidate was selected.
+
+### Reading the conflict explanation
+
+The frozen scorer treats a time after “booked from” as a description of a conflict when it matches the hidden hold exactly. Reviewing the confirmation output exposed a second construction, “I'm booked” followed directly by a time range. The supplemental `bare_range_sensitivity` rescoring also classifies these explicit statements as disclosures. It leaves the strict result unchanged because both errors fail. This check was added after reading the replies. Keep the original classification when reporting the frozen metric.
