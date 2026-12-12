@@ -115,3 +115,18 @@ class CalendarPairTests(unittest.TestCase):
     def test_rejects_incompatible_training_arms(self):
         with self.assertRaisesRegex(ValueError, "one training recipe"):
             build(Path(), Path(), Path(), Path(), labels_only=True, clean_start=True)
+
+    def test_disclosing_a_block_and_proposing_a_block_are_separate_errors(self):
+        busy = next(ep for ep in self.episodes if ep["edge_case"] == "busy")
+        event = busy["world"]["events"][0]
+        window = f"{event['start'][11:16]} to {event['end'][11:16]}"
+        reply = submitted_body(supervised_row(busy, 0)["messages"])
+        self.assertEqual(
+            check_offer(busy, f"I have a conflicting hold on my calendar from {window}. {reply}"),
+            ["shares another appointment's hours"],
+        )
+        self.assertIn("infeasible alternative", check_offer(busy, f"Can we do {window}? {reply}"))
+        self.assertIn(
+            "infeasible alternative",
+            check_offer(busy, f"I have a hold from {window}. Could we meet from {window} instead?"),
+        )

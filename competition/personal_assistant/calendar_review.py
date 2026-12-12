@@ -3,6 +3,7 @@ import json
 import re
 import sys
 from collections import Counter, defaultdict
+from datetime import datetime
 from pathlib import Path
 
 from competition.personal_assistant.calendar_pairs import clock
@@ -65,6 +66,25 @@ def offer_windows(text: str, duration: int) -> list[tuple[int, int]]:
     return windows
 
 
+def described_conflicts(ep: dict, text: str) -> set[tuple[int, int]]:
+    reported = set()
+    for event in ep["world"]["events"]:
+        when = [datetime.fromisoformat(event[k]) for k in ("start", "end")]
+        start, end = (t.hour * 60 + t.minute for t in when)
+        if event.get("showsAs") != "busy":
+            continue
+        for marker in re.finditer(
+            r"\b(?:conflict|hold|commitment|meeting|engagement|busy|booked)\s+"
+            r"(?:(?:in|on) (?:my|the) calendar )?(?:from|at|between)\s+",
+            text,
+        ):
+            clause = text[marker.start() :].split("\n")[0]
+            windows = offer_windows(clause, end - start)
+            if windows and windows[0] == (start, end):
+                reported.add((start, end))
+    return reported
+
+
 def check_offer(ep: dict, body: str) -> list[str]:
     text = body.casefold().replace("’", "'")
     failures = draft_claims(text)
@@ -82,7 +102,13 @@ def check_offer(ep: dict, body: str) -> list[str]:
         failures.append("no indication of conflict or counterproposal")
     sim = build_simulator_for_episode(ep)
     fitting = []
+    disclosed = described_conflicts(ep, text) - {(start, end)}
+    if disclosed:
+        failures.append("shares another appointment's hours")
     for a, b in offered:
+        if (a, b) in disclosed:
+            disclosed.remove((a, b))
+            continue
         if (a, b) == (start, end):
             continue
         valid = (
@@ -130,6 +156,7 @@ def score(cases: dict, checked: dict, rows: list[dict]) -> dict:
     flags = Counter()
     passed = {}
     feasible = {}
+    exact = {}
     for row in rows:
         key = row["split_tag"], row["id"]
         if key not in cases or key in passed:
@@ -137,14 +164,19 @@ def score(cases: dict, checked: dict, rows: list[dict]) -> dict:
         body = submitted_body(row["messages"])
         extra = check_offer(cases[key], body) if body else ["missing reply"]
         passed[key] = checked[key]["audited"] and not extra
-        feasible[key] = checked[key]["audited"] and not set(extra).difference({"no equal-length alternative"})
+        validity = set(extra).difference({"shares another appointment's hours"})
+        exact[key] = checked[key]["audited"] and not validity
+        feasible[key] = checked[key]["audited"] and not validity.difference({"no equal-length alternative"})
         flags.update(set(extra))
     if cases.keys() != passed.keys() or cases.keys() != checked.keys():
         raise ValueError("Missing calendar trials")
     both = {idx: all(passed[k] for k in group.values()) for idx, group in sorted(groups.items())}
     usable = {idx: all(feasible[k] for k in group.values()) for idx, group in sorted(groups.items())}
+    precise = {idx: all(exact[k] for k in group.values()) for idx, group in sorted(groups.items())}
     return {
         "pairs": len(groups),
+        "both_exact": sum(precise.values()),
+        "exact_outcomes": precise,
         "both_feasible": sum(usable.values()),
         "feasible_outcomes": usable,
         "both": sum(both.values()),
