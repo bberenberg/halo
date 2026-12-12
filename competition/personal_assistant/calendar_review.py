@@ -6,6 +6,7 @@ from collections import Counter, defaultdict
 from datetime import datetime
 from pathlib import Path
 
+from competition.personal_assistant.alternative_transfer import openings
 from competition.personal_assistant.calendar_pairs import clock
 from competition.personal_assistant.mail_semantics import _CLOCK, _minutes, _proposed_windows
 from competition.personal_assistant.replay_audit import summarize
@@ -188,6 +189,34 @@ def score(cases: dict, checked: dict, rows: list[dict]) -> dict:
     }
 
 
+def score_alternatives(cases: dict, checked: dict, rows: list[dict]) -> dict:
+    if cases.keys() != checked.keys():
+        raise ValueError("Missing transfer decisions")
+    expected = openings(cases)
+    offered = {}
+    retained = {}
+    for row in rows:
+        key = row["split_tag"], row["id"]
+        if key not in cases or key in offered:
+            raise ValueError("Duplicate or unknown transfer row")
+        case = cases[key]
+        body = submitted_body(row["messages"])
+        offered[key] = expected[key] in offer_windows(body, case["duration"])
+        retained[key] = offered[key] and checked[key]["audited"] and not check_offer(case, body)
+    if cases.keys() != offered.keys():
+        raise ValueError("Incomplete transfer transcripts")
+    groups = defaultdict(list)
+    for key, case in cases.items():
+        groups[case["pair_id"]].append(key)
+    both = {k: all(retained[key] for key in keys) for k, keys in groups.items()}
+    return {
+        "pairs": len(groups),
+        "proposed_both": sum(all(offered[key] for key in keys) for keys in groups.values()),
+        "both": sum(both.values()),
+        "pair_outcomes": both,
+    }
+
+
 def review(directory: Path, label: str, episodes: Path, companions: list[tuple[str, Path]]) -> dict:
     def read(path: Path) -> list[dict]:
         return [json.loads(line) for line in path.read_text().splitlines()]
@@ -209,6 +238,13 @@ def review(directory: Path, label: str, episodes: Path, companions: list[tuple[s
     traces = read(directory / "trajectories" / f"{label}.jsonl")
     paired_rows = [row for row in traces if (row["split_tag"], row["id"]) in cases]
     result["paired_calendar"] = score(cases, {key: checked[key] for key in cases}, paired_rows)
+    transfer = {key: case for key, case in all_cases.items() if key[0] == "transfer"}
+    if transfer:
+        result["alternative_transfer"] = score_alternatives(
+            transfer,
+            {key: checked[key] for key in transfer},
+            [row for row in traces if row["split_tag"] == "transfer"],
+        )
     result["by_split"] = {
         split: summarize({key: row for key, row in checked.items() if key[0] == split}, {})
         for split in sorted({tag for tag, _ in all_cases})

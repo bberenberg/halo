@@ -46,6 +46,18 @@ TEXT = {
             "Draft a response after looking at my availability. If that window is taken, propose another one for that date.",
         ),
     ),
+    "transfer": (
+        (
+            "Would {start}–{end} on {day} work for our {topic} review?",
+            "I'm trying to pin down {topic}. Does {day}, {start} to {end}, suit you?",
+            "Thinking about {day} for {topic}. How does {start} through {end} look?",
+        ),
+        (
+            "Write back after checking my schedule. If that conflicts, find another time of the same length between 9am and 5pm that day.",
+            "Check availability and draft a reply. If needed, offer an equally long slot that date within working hours (09:00–17:00).",
+            "Base your reply on the calendar. If I'm booked, look for the same duration that day, 9am to 5pm, and suggest it.",
+        ),
+    ),
 }
 
 
