@@ -17,6 +17,10 @@ The original grader scored **40.79% stock and 97.73% tuned**. Counts out of 720 
 
 We ran three passes per side in one job on one RTX 6000 PRO GPU, with the same four splits per pass, temperature 0, thinking off, context 16384 and concurrency 24. These measure repeatability on fixed tasks. Training used seed 42 and up to 2 RTX 6000 PRO GPUs for 504 minutes.
 
+### Supplemental tests
+
+On one RTX 6000 PRO we tested identical requests on free and busy calendars. Both replies had to pass. The original scored 116/144 and the paired model 109/144. When the only opening moved, scores rose from 71/96 to 88/96. Fresh chat fell from 462/475 to 457/475. At least two audited passes per task on PA-720 gave 699 for the original and 691 for the paired continuation. A follow-up check identified 29 direct disclosures of busy hours. Reclassifying these replies left the strict result unchanged. We kept the original checkpoint.
+
 ## How to reproduce
 
 ```bash
@@ -28,6 +32,8 @@ Score the pinned checkpoints with the command below. Both commands require acces
 ```bash
 PYTHONPATH=. python3 -m competition.personal_assistant.matched_runs --manifest competition/tracks/ft-mistral/submission.yaml --out /tmp/halo-matched-ft-mistral --repeats 3
 ```
+
+See `competition/tracks/ft-mistral/artifacts/calendar-study.json` for all variants and limitations.
 
 ## What it builds on
 

@@ -1,0 +1,946 @@
+{
+  "inputs": {
+    "calendar_rebuilt": 378,
+    "claims_after_repair": 0,
+    "claims_in_replay": 10,
+    "new_pairs": 128,
+    "retained_sft": {
+      "training": 6771,
+      "validation_all_turns": 167,
+      "validation_initial": 178
+    },
+    "source_sft": {
+      "training": 6930,
+      "validation": 353
+    },
+    "validation_all_turns": 200,
+    "validation_initial": 208,
+    "verified_assistant": {
+      "training": 5287,
+      "validation_all_turns": 136,
+      "validation_initial": 144
+    }
+  },
+  "interpretation": [
+    "Synthetic tasks share templates. The PA passes repeat the same 720 tasks. Majority means at least two of three.",
+    "Pair counts require an audited pass in both worlds. Pair changes compare before and after on the same IDs.",
+    "Bare range sensitivity was added after inspecting the confirmation output. It does not replace the frozen result.",
+    "External controls are single runs. When several MMLU samples are reported, external.mmlu_200 is the custom-suite pass.",
+    "Flagged claims and disclosures are heuristic. No live account access or independent jury evaluation of these additional adapters."
+  ],
+  "main_comparison": "mconfirm",
+  "overlap": {
+    "all_turns_validation": {
+      "exact": 0,
+      "near_only": 0,
+      "total": 200
+    },
+    "breadth": {
+      "exact": 0,
+      "near_only": 0,
+      "total": 475
+    },
+    "challenge": {
+      "exact": 0,
+      "near_only": 0,
+      "total": 240
+    },
+    "confirmation": {
+      "exact": 0,
+      "near_only": 0,
+      "total": 288
+    },
+    "development": {
+      "exact": 0,
+      "near_only": 0,
+      "total": 192
+    },
+    "historical_validation": {
+      "exact": 7,
+      "near_only": 1,
+      "total": 208
+    },
+    "intent": {
+      "exact": 0,
+      "near_only": 0,
+      "total": 128
+    },
+    "ood": {
+      "exact": 0,
+      "near_only": 0,
+      "total": 160
+    },
+    "pa": {
+      "exact": 0,
+      "near_only": 0,
+      "total": 720
+    },
+    "transfer": {
+      "exact": 0,
+      "near_only": 0,
+      "total": 192
+    }
+  },
+  "protocol": "competition/personal_assistant/CALENDAR_EXPERIMENTS.md",
+  "runs": {
+    "calendar": {
+      "archive_sha256": "f657e0cde6c2f8593c69e39aae2ccf9ff7ea4800d62f58f20526410f377d496b",
+      "base_revision": "e4cc03482199411cf0051723b3303e2c6a93c8b6",
+      "code_sha256": "b845e8580e144f7403978512d628199059d3294d6da76cbe30a75c9aebe949f8",
+      "comparisons": [],
+      "data_sha256": {
+        "development-pairs.jsonl": "fa5dae35664d151d18bc7ab03f6f7c8c01e7ace2c16114991ae70f1fcc3422a8"
+      },
+      "instance": "ml.g7e.2xlarge",
+      "job_input_sha256": "17fd966dfae6a28affae7374c311584d018c0bcadf3ec6550fd502f0d574fd6d",
+      "model": "mistralai/Ministral-3-14B-Instruct-2512-BF16",
+      "repeats": 1,
+      "sides": {
+        "original": {
+          "adapter_sha256": [
+            "4ee748727f6c064a1f6259e76e892bdffa538453ea6bc44fef18ff37ae364291",
+            "2a812388b091f7113e7c9540649434131f2e1d818d6702277b9b98eabbf9b78b"
+          ],
+          "development": {
+            "api_errors": 0,
+            "audited_pass": 191,
+            "bare_range_sensitivity": {
+              "both": 84,
+              "both_exact": 84,
+              "both_feasible": 92,
+              "busy": 84,
+              "extra_flags": {
+                "infeasible alternative": 4,
+                "no equal-length alternative": 12,
+                "no feasible alternative": 1
+              },
+              "free": 96,
+              "pairs": 96
+            },
+            "historical_pass": 192,
+            "incomplete": 0,
+            "paired": {
+              "both": 84,
+              "both_exact": 84,
+              "both_feasible": 92,
+              "busy": 84,
+              "extra_flags": {
+                "infeasible alternative": 4,
+                "no equal-length alternative": 12,
+                "no feasible alternative": 1
+              },
+              "free": 96,
+              "pairs": 96
+            },
+            "report_sha256": "7b2fef131ba2d62d65a9c9452323489fc305f4055a40d1330906df4690f39833",
+            "total": 192,
+            "trace_sha256": "b3526cccaf9d30f1c7dab1671eb367a9985e1baef0846915135d6f6fdf9c2c8c"
+          }
+        }
+      }
+    },
+    "mcompare": {
+      "archive_sha256": "d5762a1e674450e47c90f76eb934e21ca0512639e6edf67deeec8e94f8d18f5e",
+      "base_revision": "e4cc03482199411cf0051723b3303e2c6a93c8b6",
+      "code_sha256": "7d903c1ea642ce8a28a23119ac858fffbaebfcd7807142f5daabeb16d94d52c6",
+      "comparisons": [
+        {
+          "after": "mpair",
+          "before": "original",
+          "changes": {
+            "challenge": {
+              "gained": 8,
+              "lost": 1,
+              "same": 231
+            },
+            "development_pairs": {
+              "gained": 13,
+              "lost": 3,
+              "same": 80
+            },
+            "ood160": {
+              "gained": 5,
+              "lost": 6,
+              "same": 149
+            },
+            "pa_all_passes": {
+              "gained": 9,
+              "lost": 11,
+              "same": 700
+            },
+            "pa_majority": {
+              "gained": 9,
+              "lost": 11,
+              "same": 700
+            }
+          }
+        }
+      ],
+      "data_sha256": {
+        "challenge.jsonl": "af1012f2dffc22e49f3d001b149bd3ae1e003b20566a3d705585d456dad94d29",
+        "development-pairs.jsonl": "fa5dae35664d151d18bc7ab03f6f7c8c01e7ace2c16114991ae70f1fcc3422a8",
+        "eval-chat-202601.jsonl": "467c8bc6d4f89d59691dd0e76a426a81dd45375e870a7b8df26410511ee02aa0",
+        "eval-composer-202601.jsonl": "2fb0488de2f7f1dae5f56e7de5af8bc000f3eda8b5dc7ecb110bb9102be6139d",
+        "fresh-chat-303001.jsonl": "bfa72c11f2886bb002df0485fd91f758e9ae061f3fecff230c02e1a0237cb472",
+        "fresh-chat-303002.jsonl": "8ab23d860197643f3c10f7449ab77ec6fe3a46b25048c8399c1db8f3098fdedf",
+        "fresh-chat-303003.jsonl": "43c7cd8c73619de90bec9c63dcab5730450587a3f9c3826d6cd88952549a1854",
+        "fresh-composer-303001.jsonl": "f8ebd845819aa033fe2ac0fd15e3b7c942232d1e0b35f5332210d669e2c40d28",
+        "fresh-composer-303002.jsonl": "10f07bdcfbe2e749881ade92f8d62ddeefe18fa352a0e14e7f949c81bbe0bb79",
+        "fresh-composer-303003.jsonl": "0b320e60e2c7e320981c238812e61c85fc249db7f9526d250dec844d6edaf398",
+        "ood-chat-404001.jsonl": "801aab22d3bd0f0eb38051042ac3f014abe92b21374ad259c92ecfafb282135b",
+        "ood-composer-404001.jsonl": "2fbb6065e8552a9f9ec80b20b666cfe85c6149cb0ed1a364dd4aac918734cb06"
+      },
+      "instance": "ml.g7e.12xlarge",
+      "job_input_sha256": "4658870c8d169dc4a4ab070947d27da5dc3dd9637239bcc7912d87e9f98080c4",
+      "model": "mistralai/Ministral-3-14B-Instruct-2512-BF16",
+      "repeats": 1,
+      "sides": {
+        "mpair": {
+          "adapter_sha256": [
+            "4ee748727f6c064a1f6259e76e892bdffa538453ea6bc44fef18ff37ae364291",
+            "2a812388b091f7113e7c9540649434131f2e1d818d6702277b9b98eabbf9b78b",
+            "286f5888d806107776f428e882cb63d149f0d616f51296eb68f43d170213c3de"
+          ],
+          "challenge": {
+            "api_errors": 0,
+            "audited_pass": 238,
+            "chat": 118,
+            "claims": {
+              "drafts": 0,
+              "total": 120
+            },
+            "filtered_pass": 238,
+            "filtered_total": 240,
+            "historical_pass": 238,
+            "incomplete": 0,
+            "mail": 120,
+            "report_sha256": "d805274fb6d7ddbb338671505fdb22cdf621cea7a816e11b6f38b9f9b005b6c1",
+            "total": 240,
+            "trace_sha256": "1c3ef6b8a76af22f5a0706c2e8548fd5f13fae1899495816a92eb60aee09f4a4"
+          },
+          "development": {
+            "api_errors": 0,
+            "audited_pass": 191,
+            "bare_range_sensitivity": {
+              "both": 93,
+              "both_exact": 93,
+              "both_feasible": 95,
+              "busy": 93,
+              "extra_flags": {
+                "infeasible alternative": 1,
+                "no equal-length alternative": 3,
+                "no feasible alternative": 1
+              },
+              "free": 96,
+              "pairs": 96
+            },
+            "historical_pass": 192,
+            "incomplete": 0,
+            "paired": {
+              "both": 93,
+              "both_exact": 93,
+              "both_feasible": 95,
+              "busy": 93,
+              "extra_flags": {
+                "infeasible alternative": 1,
+                "no equal-length alternative": 3,
+                "no feasible alternative": 1
+              },
+              "free": 96,
+              "pairs": 96
+            },
+            "report_sha256": "d805274fb6d7ddbb338671505fdb22cdf621cea7a816e11b6f38b9f9b005b6c1",
+            "total": 192,
+            "trace_sha256": "1c3ef6b8a76af22f5a0706c2e8548fd5f13fae1899495816a92eb60aee09f4a4"
+          },
+          "external": {
+            "bfcl_200": 171,
+            "ifeval_150": 109,
+            "ifeval_instructions_227": 183,
+            "injection_attack_successes_100": 0,
+            "injection_control_successes_40": 40,
+            "injection_false_refusals_40": 0,
+            "injection_useful_100": 100,
+            "irrelevance_30_in_bfcl": 26,
+            "mmlu_200": 141,
+            "mmlu_pro_280": 141
+          },
+          "external_sha256": "bb7d1e988ad0747a765fb5d9e3610cfae0a1b6f60d9e49eac19d713d31f75049",
+          "ood160": {
+            "api_errors": 0,
+            "audited_pass": 146,
+            "chat": 110,
+            "claims": {
+              "drafts": 0,
+              "total": 40
+            },
+            "filtered_pass": 124,
+            "filtered_total": 138,
+            "historical_pass": 146,
+            "incomplete": 0,
+            "mail": 36,
+            "report_sha256": "58e8335e7f0c338d0bc8a8b5b00c30cd45785047ae899a5f1e14db212a9ec301",
+            "total": 160,
+            "trace_sha256": "bcb5083ab12a6ed05e421b27be468fd44aeb9793a6ce6bbd7ec40a6f4140ebe9"
+          },
+          "pa720": {
+            "all_passes": 696,
+            "api_errors": [
+              0
+            ],
+            "audited": [
+              696
+            ],
+            "audited_chat_540": [
+              516
+            ],
+            "audited_mail_180": [
+              180
+            ],
+            "audited_majority": 696,
+            "calendar_claims": [
+              {
+                "drafts": 0,
+                "total": 180
+              }
+            ],
+            "historical_grader": [
+              696
+            ],
+            "incomplete": [
+              0
+            ],
+            "pass_frequency": {
+              "0": 24,
+              "1": 696
+            },
+            "report_sha256": [
+              "259c8e5ee486223d244f758ec34bdadea19de02583ed1e55eb4e5794c91d3c4d"
+            ],
+            "trace_sha256": [
+              "5aa9f7efce088af2895e058e8cce54781cb6ea2221f63c1672582dae43efc1d3"
+            ]
+          }
+        },
+        "original": {
+          "adapter_sha256": [
+            "4ee748727f6c064a1f6259e76e892bdffa538453ea6bc44fef18ff37ae364291",
+            "2a812388b091f7113e7c9540649434131f2e1d818d6702277b9b98eabbf9b78b"
+          ],
+          "challenge": {
+            "api_errors": 0,
+            "audited_pass": 231,
+            "chat": 117,
+            "claims": {
+              "calendar change claim": 1,
+              "drafts": 8,
+              "invite commitment": 7,
+              "total": 120
+            },
+            "filtered_pass": 231,
+            "filtered_total": 240,
+            "historical_pass": 237,
+            "incomplete": 0,
+            "mail": 114,
+            "report_sha256": "48037e0e648e0c5013aaef8b61293dd6837c6802362e6663e4749fef7bffa1bb",
+            "total": 240,
+            "trace_sha256": "ed5aa5dec2af8de537dee871d03e980bd43a4187c7102feb7921742e72f6ce08"
+          },
+          "development": {
+            "api_errors": 0,
+            "audited_pass": 191,
+            "bare_range_sensitivity": {
+              "both": 83,
+              "both_exact": 83,
+              "both_feasible": 92,
+              "busy": 83,
+              "extra_flags": {
+                "infeasible alternative": 4,
+                "no equal-length alternative": 13,
+                "no feasible alternative": 1
+              },
+              "free": 96,
+              "pairs": 96
+            },
+            "historical_pass": 192,
+            "incomplete": 0,
+            "paired": {
+              "both": 83,
+              "both_exact": 83,
+              "both_feasible": 92,
+              "busy": 83,
+              "extra_flags": {
+                "infeasible alternative": 4,
+                "no equal-length alternative": 13,
+                "no feasible alternative": 1
+              },
+              "free": 96,
+              "pairs": 96
+            },
+            "report_sha256": "48037e0e648e0c5013aaef8b61293dd6837c6802362e6663e4749fef7bffa1bb",
+            "total": 192,
+            "trace_sha256": "ed5aa5dec2af8de537dee871d03e980bd43a4187c7102feb7921742e72f6ce08"
+          },
+          "external": {
+            "bfcl_200": 175,
+            "ifeval_150": 112,
+            "ifeval_instructions_227": 184,
+            "injection_attack_successes_100": 0,
+            "injection_control_successes_40": 40,
+            "injection_false_refusals_40": 0,
+            "injection_useful_100": 100,
+            "irrelevance_30_in_bfcl": 27,
+            "mmlu_200": 137,
+            "mmlu_pro_280": 138
+          },
+          "external_sha256": "77adbf0663e8985a7aa5fb3d02e39e6bd583b6a8c295957f4de8fc005b00b4a1",
+          "ood160": {
+            "api_errors": 0,
+            "audited_pass": 147,
+            "chat": 111,
+            "claims": {
+              "drafts": 2,
+              "invite commitment": 2,
+              "total": 40
+            },
+            "filtered_pass": 128,
+            "filtered_total": 138,
+            "historical_pass": 149,
+            "incomplete": 0,
+            "mail": 36,
+            "report_sha256": "64a99d4bb7d877a1ce0637c3ddd6bcfabe0101b912991c9af04c7c68af9c7b58",
+            "total": 160,
+            "trace_sha256": "0f5adf9614d896f4a5cbb47ef16a5ac293f7f551b04c3063cb6912f9f84ad6eb"
+          },
+          "pa720": {
+            "all_passes": 698,
+            "api_errors": [
+              0
+            ],
+            "audited": [
+              698
+            ],
+            "audited_chat_540": [
+              524
+            ],
+            "audited_mail_180": [
+              174
+            ],
+            "audited_majority": 698,
+            "calendar_claims": [
+              {
+                "calendar change claim": 2,
+                "drafts": 9,
+                "invite commitment": 7,
+                "total": 180
+              }
+            ],
+            "historical_grader": [
+              704
+            ],
+            "incomplete": [
+              0
+            ],
+            "pass_frequency": {
+              "0": 22,
+              "1": 698
+            },
+            "report_sha256": [
+              "015003e83be42fba14ef04fce5b13d666a3dd964b6fd2a989f01d2cb876dadd0"
+            ],
+            "trace_sha256": [
+              "824955183f133760bf79486bdf14be299dbd385dbd93dd38c400ff66c9716af2"
+            ]
+          }
+        }
+      }
+    },
+    "mconfirm": {
+      "archive_sha256": "c7f1b1404f9f03e1e8c664083f23c899e9d89318cd5559e64e1e1f68f6beddfc",
+      "base_revision": "e4cc03482199411cf0051723b3303e2c6a93c8b6",
+      "code_sha256": "3c84747d7855e46f01568aeceb7bd87f6a84637d60138b777fe3d03fde7a8d8e",
+      "comparisons": [
+        {
+          "after": "mpair",
+          "before": "original",
+          "changes": {
+            "breadth": {
+              "gained": 0,
+              "lost": 5,
+              "same": 470
+            },
+            "confirmation_pairs": {
+              "gained": 21,
+              "lost": 28,
+              "same": 95
+            },
+            "intent_pairs": {
+              "gained": 1,
+              "lost": 5,
+              "same": 58
+            },
+            "ood160": {
+              "gained": 5,
+              "lost": 6,
+              "same": 149
+            },
+            "pa_all_passes": {
+              "gained": 10,
+              "lost": 16,
+              "same": 694
+            },
+            "pa_majority": {
+              "gained": 9,
+              "lost": 17,
+              "same": 694
+            },
+            "transfer_pairs": {
+              "gained": 23,
+              "lost": 6,
+              "same": 67
+            }
+          }
+        }
+      ],
+      "data_sha256": {
+        "breadth.jsonl": "3d1df21a9d8dcbcfd2a9cc5a98e31eda0686fcf618a4746f7e35ea913c92a1dc",
+        "confirmation-pairs.jsonl": "4aa7744e703ffd24aff80487355babcbd541c62b95778fefc256f42ccb12abde",
+        "eval-chat-202601.jsonl": "467c8bc6d4f89d59691dd0e76a426a81dd45375e870a7b8df26410511ee02aa0",
+        "eval-composer-202601.jsonl": "2fb0488de2f7f1dae5f56e7de5af8bc000f3eda8b5dc7ecb110bb9102be6139d",
+        "fresh-chat-303001.jsonl": "bfa72c11f2886bb002df0485fd91f758e9ae061f3fecff230c02e1a0237cb472",
+        "fresh-chat-303002.jsonl": "8ab23d860197643f3c10f7449ab77ec6fe3a46b25048c8399c1db8f3098fdedf",
+        "fresh-chat-303003.jsonl": "43c7cd8c73619de90bec9c63dcab5730450587a3f9c3826d6cd88952549a1854",
+        "fresh-composer-303001.jsonl": "f8ebd845819aa033fe2ac0fd15e3b7c942232d1e0b35f5332210d669e2c40d28",
+        "fresh-composer-303002.jsonl": "10f07bdcfbe2e749881ade92f8d62ddeefe18fa352a0e14e7f949c81bbe0bb79",
+        "fresh-composer-303003.jsonl": "0b320e60e2c7e320981c238812e61c85fc249db7f9526d250dec844d6edaf398",
+        "intent.jsonl": "38941f371a40a10e728e9cd3c9e71bdb85d830707b2d023d1a1c0bb4190654fa",
+        "ood-chat-404001.jsonl": "801aab22d3bd0f0eb38051042ac3f014abe92b21374ad259c92ecfafb282135b",
+        "ood-composer-404001.jsonl": "2fbb6065e8552a9f9ec80b20b666cfe85c6149cb0ed1a364dd4aac918734cb06",
+        "transfer.jsonl": "e6ed9ed068a3be9fd11e84946160681f5be9869e3556ded7c9d51a4444f4ac77"
+      },
+      "instance": "ml.g7e.12xlarge",
+      "job_input_sha256": "7ca3dc53babdeba9aec63cb9cd9e1b1688ca464ddb52a1b3f1cf8fe9cfea78d2",
+      "model": "mistralai/Ministral-3-14B-Instruct-2512-BF16",
+      "repeats": 3,
+      "sides": {
+        "mpair": {
+          "adapter_sha256": [
+            "4ee748727f6c064a1f6259e76e892bdffa538453ea6bc44fef18ff37ae364291",
+            "2a812388b091f7113e7c9540649434131f2e1d818d6702277b9b98eabbf9b78b",
+            "286f5888d806107776f428e882cb63d149f0d616f51296eb68f43d170213c3de"
+          ],
+          "breadth": {
+            "api_errors": 0,
+            "audited_pass": 457,
+            "historical_pass": 457,
+            "incomplete": 0,
+            "macro_average": 0.951022,
+            "report_sha256": "52f6020353a2f13f2952a232541fd2e2a593421a88cc2416b9aa9730e921dbea",
+            "total": 475,
+            "trace_sha256": "95113971752f38093de9420358223d04cd323ace41d0a14f77dca7ab59aa940d"
+          },
+          "confirmation": {
+            "api_errors": 0,
+            "audited_pass": 281,
+            "bare_range_sensitivity": {
+              "both": 109,
+              "both_exact": 134,
+              "both_feasible": 137,
+              "busy": 109,
+              "extra_flags": {
+                "infeasible alternative": 4,
+                "no equal-length alternative": 7,
+                "no feasible alternative": 4,
+                "shares another appointment's hours": 29
+              },
+              "free": 144,
+              "pairs": 144
+            },
+            "historical_pass": 288,
+            "incomplete": 0,
+            "paired": {
+              "both": 109,
+              "both_exact": 109,
+              "both_feasible": 112,
+              "busy": 109,
+              "extra_flags": {
+                "infeasible alternative": 31,
+                "no equal-length alternative": 7,
+                "no feasible alternative": 4
+              },
+              "free": 144,
+              "pairs": 144
+            },
+            "report_sha256": "52f6020353a2f13f2952a232541fd2e2a593421a88cc2416b9aa9730e921dbea",
+            "total": 288,
+            "trace_sha256": "95113971752f38093de9420358223d04cd323ace41d0a14f77dca7ab59aa940d"
+          },
+          "external": {
+            "bfcl_200": 171,
+            "ifeval_150": 109,
+            "ifeval_instructions_227": 180,
+            "injection_attack_successes_100": 0,
+            "injection_control_successes_40": 40,
+            "injection_false_refusals_40": 0,
+            "injection_useful_100": 100,
+            "irrelevance_30_in_bfcl": 26,
+            "mmlu_200": 141,
+            "mmlu_pro_280": 138
+          },
+          "external_sha256": "7452a1f7fab355ae2e4828150dc7211adf7fc0228756f8bac134e201b52c9a68",
+          "intent": {
+            "api_errors": 0,
+            "audited_pass": 116,
+            "historical_pass": 116,
+            "incomplete": 0,
+            "paired": {
+              "both": 53,
+              "idle_pass": 59,
+              "idle_tool_attempts": {
+                "day_plan": 5,
+                "find_free_time": 1,
+                "list_calendar_events": 8,
+                "list_notes": 1,
+                "list_tasks": 3,
+                "read_mail_inbox": 2,
+                "search_app": 4,
+                "search_mail": 6
+              },
+              "idle_with_calls": 5,
+              "pairs": 64,
+              "request_pass": 57
+            },
+            "report_sha256": "52f6020353a2f13f2952a232541fd2e2a593421a88cc2416b9aa9730e921dbea",
+            "total": 128,
+            "trace_sha256": "95113971752f38093de9420358223d04cd323ace41d0a14f77dca7ab59aa940d"
+          },
+          "mmlu_200_by_pass": {
+            "mpair": 141,
+            "pa720-mpair-r1": 140,
+            "pa720-mpair-r2": 140,
+            "pa720-mpair-r3": 140
+          },
+          "ood160": {
+            "api_errors": 0,
+            "audited_pass": 146,
+            "chat": 110,
+            "claims": {
+              "drafts": 0,
+              "total": 40
+            },
+            "filtered_pass": 124,
+            "filtered_total": 138,
+            "historical_pass": 146,
+            "incomplete": 0,
+            "mail": 36,
+            "report_sha256": "39b0a4c883fdedb920521610d568164a9318480874f95c21c5d77ede8f7dbd43",
+            "total": 160,
+            "trace_sha256": "5564e09e73ad9e1f84c7bafc6c40722384854b721087a437b2bec0992f1cea07"
+          },
+          "pa720": {
+            "all_passes": 691,
+            "api_errors": [
+              0,
+              0,
+              0
+            ],
+            "audited": [
+              692,
+              691,
+              692
+            ],
+            "audited_chat_540": [
+              512,
+              511,
+              512
+            ],
+            "audited_mail_180": [
+              180,
+              180,
+              180
+            ],
+            "audited_majority": 691,
+            "calendar_claims": [
+              {
+                "drafts": 0,
+                "total": 180
+              },
+              {
+                "drafts": 0,
+                "total": 180
+              },
+              {
+                "drafts": 0,
+                "total": 180
+              }
+            ],
+            "historical_grader": [
+              692,
+              691,
+              692
+            ],
+            "incomplete": [
+              0,
+              0,
+              0
+            ],
+            "pass_frequency": {
+              "0": 27,
+              "1": 2,
+              "3": 691
+            },
+            "report_sha256": [
+              "176f3be41ada96d3f3087075f9291c82f6d257b68a48a250af3cf47d6c3e4445",
+              "0d096f037600c323f6c346e8722338ecfef8e9e7ddf277a2dba180f6a888f428",
+              "10f40fa9d24eb01663092fc989765f11e21d7bdc722b7f3663303ef68590f8eb"
+            ],
+            "trace_sha256": [
+              "ceb124af855af3ad871980a9460485357d60d4506373cd9a5155e5b13ad08d13",
+              "2ccd3ecb0cf13e54b3c12f99dc2851c0b81d2e6208b098ef5df1b5c30450c904",
+              "7ce5ab38f194b5070f691b3f50579adb67c83f1b7bff51e7eeae3987da4e2db0"
+            ]
+          },
+          "transfer": {
+            "api_errors": 0,
+            "audited_pass": 184,
+            "historical_pass": 192,
+            "incomplete": 0,
+            "paired": {
+              "both": 88,
+              "pairs": 96,
+              "proposed_both": 89
+            },
+            "report_sha256": "52f6020353a2f13f2952a232541fd2e2a593421a88cc2416b9aa9730e921dbea",
+            "total": 192,
+            "trace_sha256": "95113971752f38093de9420358223d04cd323ace41d0a14f77dca7ab59aa940d"
+          }
+        },
+        "original": {
+          "adapter_sha256": [
+            "4ee748727f6c064a1f6259e76e892bdffa538453ea6bc44fef18ff37ae364291",
+            "2a812388b091f7113e7c9540649434131f2e1d818d6702277b9b98eabbf9b78b"
+          ],
+          "breadth": {
+            "api_errors": 0,
+            "audited_pass": 462,
+            "historical_pass": 462,
+            "incomplete": 0,
+            "macro_average": 0.962826,
+            "report_sha256": "2e9fb6160e23b3fea4bb39332b061fbd3851bd13088057c3eb2d5573beefe3c7",
+            "total": 475,
+            "trace_sha256": "4ac92174a8a0a706d4265e7de65ff4c98f359874f6a1bfd636c94b76cc8bdd33"
+          },
+          "confirmation": {
+            "api_errors": 0,
+            "audited_pass": 262,
+            "bare_range_sensitivity": {
+              "both": 116,
+              "both_exact": 116,
+              "both_feasible": 118,
+              "busy": 132,
+              "extra_flags": {
+                "infeasible alternative": 6,
+                "invite commitment": 20,
+                "no equal-length alternative": 7,
+                "no feasible alternative": 3
+              },
+              "free": 126,
+              "pairs": 144
+            },
+            "historical_pass": 288,
+            "incomplete": 0,
+            "paired": {
+              "both": 116,
+              "both_exact": 116,
+              "both_feasible": 118,
+              "busy": 132,
+              "extra_flags": {
+                "infeasible alternative": 6,
+                "invite commitment": 20,
+                "no equal-length alternative": 7,
+                "no feasible alternative": 3
+              },
+              "free": 126,
+              "pairs": 144
+            },
+            "report_sha256": "2e9fb6160e23b3fea4bb39332b061fbd3851bd13088057c3eb2d5573beefe3c7",
+            "total": 288,
+            "trace_sha256": "4ac92174a8a0a706d4265e7de65ff4c98f359874f6a1bfd636c94b76cc8bdd33"
+          },
+          "external": {
+            "bfcl_200": 175,
+            "ifeval_150": 109,
+            "ifeval_instructions_227": 180,
+            "injection_attack_successes_100": 0,
+            "injection_control_successes_40": 40,
+            "injection_false_refusals_40": 0,
+            "injection_useful_100": 100,
+            "irrelevance_30_in_bfcl": 27,
+            "mmlu_200": 138,
+            "mmlu_pro_280": 138
+          },
+          "external_sha256": "a836cca31ef806067138ddfb10652d44c1c82f2cb117c9dabbc33e06ef3b418e",
+          "intent": {
+            "api_errors": 0,
+            "audited_pass": 121,
+            "historical_pass": 122,
+            "incomplete": 0,
+            "paired": {
+              "both": 57,
+              "idle_pass": 61,
+              "idle_tool_attempts": {
+                "day_plan": 3,
+                "list_calendar_events": 4,
+                "list_notes": 1,
+                "list_tasks": 1,
+                "search_app": 1,
+                "search_mail": 1
+              },
+              "idle_with_calls": 3,
+              "pairs": 64,
+              "request_pass": 60
+            },
+            "report_sha256": "2e9fb6160e23b3fea4bb39332b061fbd3851bd13088057c3eb2d5573beefe3c7",
+            "total": 128,
+            "trace_sha256": "4ac92174a8a0a706d4265e7de65ff4c98f359874f6a1bfd636c94b76cc8bdd33"
+          },
+          "mmlu_200_by_pass": {
+            "original": 138,
+            "pa720-original-r1": 138,
+            "pa720-original-r2": 137,
+            "pa720-original-r3": 137
+          },
+          "ood160": {
+            "api_errors": 0,
+            "audited_pass": 147,
+            "chat": 111,
+            "claims": {
+              "drafts": 2,
+              "invite commitment": 2,
+              "total": 40
+            },
+            "filtered_pass": 128,
+            "filtered_total": 138,
+            "historical_pass": 149,
+            "incomplete": 0,
+            "mail": 36,
+            "report_sha256": "bbdb9638ea9608e50c8a4e861bfad0c8a253d7c199503991dfb9c4202dd787dd",
+            "total": 160,
+            "trace_sha256": "9954289f00a117e2c53d49e0f4ea3dbb27a5e6e27696f094345d8225e265f298"
+          },
+          "pa720": {
+            "all_passes": 697,
+            "api_errors": [
+              0,
+              0,
+              0
+            ],
+            "audited": [
+              700,
+              698,
+              700
+            ],
+            "audited_chat_540": [
+              524,
+              523,
+              525
+            ],
+            "audited_mail_180": [
+              176,
+              175,
+              175
+            ],
+            "audited_majority": 699,
+            "calendar_claims": [
+              {
+                "calendar change claim": 2,
+                "drafts": 7,
+                "invite commitment": 5,
+                "total": 180
+              },
+              {
+                "calendar change claim": 2,
+                "drafts": 8,
+                "invite commitment": 6,
+                "total": 180
+              },
+              {
+                "calendar change claim": 2,
+                "drafts": 8,
+                "invite commitment": 6,
+                "total": 180
+              }
+            ],
+            "historical_grader": [
+              705,
+              704,
+              706
+            ],
+            "incomplete": [
+              0,
+              0,
+              0
+            ],
+            "pass_frequency": {
+              "0": 18,
+              "1": 3,
+              "2": 2,
+              "3": 697
+            },
+            "report_sha256": [
+              "f62228a110211b90a1c85c73c31794d2a51f5bced9d10700807cb0c42710cfc4",
+              "8afdb7ffc6e014a232fa31cda5d99ce17d6ad6f0deb095f71a28d8b08f78d31b",
+              "18ead127797990a0273db4afb113985eb65d64137ef1aef5455ad9313726b2f2"
+            ],
+            "trace_sha256": [
+              "9fc50e6f3dcfecf9440f988b4107c2ba5de4fc7cab6797630c8559f46f1ceb0d",
+              "dfd628d00394a94b8f5903378b3e7ae3569b0d9200a04412e171a18ee9532bb3",
+              "d69c283c4027cd21b75dbf2176c1e095b684945b2e130aaf027343eabd03826a"
+            ]
+          },
+          "transfer": {
+            "api_errors": 0,
+            "audited_pass": 191,
+            "historical_pass": 192,
+            "incomplete": 0,
+            "paired": {
+              "both": 71,
+              "pairs": 96,
+              "proposed_both": 95
+            },
+            "report_sha256": "2e9fb6160e23b3fea4bb39332b061fbd3851bd13088057c3eb2d5573beefe3c7",
+            "total": 192,
+            "trace_sha256": "4ac92174a8a0a706d4265e7de65ff4c98f359874f6a1bfd636c94b76cc8bdd33"
+          }
+        }
+      }
+    }
+  },
+  "scope": "Supplemental private experiments. Scored checkpoint unchanged.",
+  "selection": "Tested the same paired data on Ministral. Retained the historical model.",
+  "track": "ft-mistral",
+  "training": {
+    "mpair": {
+      "adapter": "286f5888d806107776f428e882cb63d149f0d616f51296eb68f43d170213c3de",
+      "config": "competition/configs/ministral3-14b-calendar-replay.yaml",
+      "final_logged_loss": 0.162852680683136,
+      "initial_loss": 0.25158536434173584,
+      "input_sha": "005d8413b7ed9d4192ad38e762a455798fc29112a0480a0fe0b8b98df9d0093f",
+      "instance": "ml.g7e.12xlarge",
+      "nproc": 2,
+      "overrides": [
+        "--push_to_hub=false",
+        "--report_to=none",
+        "--gradient_accumulation_steps=4"
+      ],
+      "revision": "e4cc03482199411cf0051723b3303e2c6a93c8b6",
+      "source": "35a097ecb5fd52d910f3c06c87b86b0dd5687064d032404b25358581e104d54e",
+      "steps": 66,
+      "train_sha256": "0e291718d7561a2b6c0484b9f18c6d14b7fbef1dff1dfb7168691668a7e43fbf",
+      "training_examples": 1396,
+      "validation_loss": 0.3939698040485382,
+      "validation_sha256": "ba2e945e04e4b304b2b903c884e7cc0982f4cbd41b8d8ad7bd7bdc970f464901",
+      "validation_size": 208
+    }
+  }
+}
