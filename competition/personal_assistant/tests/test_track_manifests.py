@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 import shlex
@@ -35,6 +36,118 @@ SECRET_PATTERNS = (
 
 
 class TrackManifestValidationTests(unittest.TestCase):
+    def test_calendar_evidence_matches_weights_repeats_and_paired_changes(self):
+        for track in ("ft-hf", "ft-mistral"):
+            doc = yaml.safe_load((REPO_ROOT / "competition/tracks" / track / "submission.yaml").read_text())
+            extra = doc["extra"]
+            artifact = extra["calendar_study_artifact"]
+            self.assertIn(artifact, doc["artifacts"])
+            source = REPO_ROOT / artifact
+            self.assertEqual(hashlib.sha256(source.read_bytes()).hexdigest(), extra["calendar_study_sha256"])
+            study = json.loads(source.read_text())
+            self.assertEqual(study["track"], track)
+            comparison = study["runs"][study["main_comparison"]]
+            self.assertEqual(comparison["base_revision"], extra["base_revision"])
+            self.assertEqual(comparison["model"], extra["model"])
+            self.assertEqual(comparison["repeats"], 3)
+            self.assertEqual(study["overlap"]["all_turns_validation"], {"total": 200, "exact": 0, "near_only": 0})
+            for key, screen in study["overlap"].items():
+                if key != "historical_validation":
+                    self.assertEqual(screen["exact"] + screen["near_only"], 0)
+            sides = comparison["sides"]
+            expected = extra["calendar_study_weights_sha256"]
+            self.assertIn(expected, {arm["adapter"] for arm in study["training"].values()})
+            stack = sides["original"]["adapter_sha256"]
+            self.assertIn([*stack, expected], [arm.get("adapter_sha256") for arm in sides.values()])
+            for run in study["runs"].values():
+                scores = {}
+                for side, arm in run["sides"].items():
+                    scores[side] = {}
+                    if "pa720" in arm:
+                        pa = arm["pa720"]
+                        repeats = run["repeats"]
+                        self.assertEqual(len(set(pa["report_sha256"])), repeats)
+                        freq = {int(k): n for k, n in pa["pass_frequency"].items()}
+                        self.assertEqual(sum(freq.values()), 720)
+                        self.assertEqual(sum(k * n for k, n in freq.items()), sum(pa["audited"]))
+                        self.assertEqual(pa["all_passes"], freq.get(repeats, 0))
+                        self.assertEqual(pa["audited_majority"], sum(n for k, n in freq.items() if 2 * k > repeats))
+                        for i, audited in enumerate(pa["audited"]):
+                            self.assertLessEqual(audited, pa["historical_grader"][i])
+                            self.assertEqual(audited, pa["audited_mail_180"][i] + pa["audited_chat_540"][i])
+                        scores[side]["pa_majority"] = (pa["audited_majority"], 720)
+                        scores[side]["pa_all_passes"] = (pa["all_passes"], 720)
+                    for key in ("ood160", "challenge", "breadth", "confirmation", "development", "transfer", "intent"):
+                        if key not in arm:
+                            continue
+                        stats = arm[key]
+                        if "paired" in stats:
+                            pairs = stats["paired"]
+                            self.assertEqual(2 * pairs["pairs"], stats["total"])
+                            self.assertLessEqual(2 * pairs["both"], stats["audited_pass"])
+                            scores[side][key + "_pairs"] = (pairs["both"], pairs["pairs"])
+                        else:
+                            scores[side][key] = (stats["audited_pass"], stats["total"])
+                for record in run["comparisons"]:
+                    before, after = scores[record["before"]], scores[record["after"]]
+                    self.assertEqual(record["changes"].keys(), before.keys())
+                    for key, verdict in record["changes"].items():
+                        self.assertEqual(before[key][1], after[key][1])
+                        self.assertEqual(sum(verdict.values()), before[key][1])
+                        self.assertEqual(verdict["gained"] - verdict["lost"], after[key][0] - before[key][0])
+
+            for key, entries in study["weekday_diagnostic"].items():
+                for side, counts in entries.items():
+                    if key == "device":
+                        audited = study["local"]["device_64"][side]["audited_pass"]
+                    else:
+                        audited = study["runs"][key]["sides"][side]["pa720"]["audited_majority"]
+                    self.assertEqual(audited, counts["audited"]["majority"])
+                    kept = counts["retained_without_weekday_conflict"]
+                    self.assertLessEqual(kept["majority"], audited)
+                    extended = study["weekday_abbreviations"][key][side]
+                    self.assertEqual(extended["audited"], counts["audited"])
+                    self.assertLessEqual(extended["retained_without_weekday_conflict"]["majority"], kept["majority"])
+                    conflicts = counts["audited_with_weekday_conflict"]["each"]
+                    self.assertEqual(
+                        [a + b for a, b in zip(kept["each"], conflicts, strict=True)], counts["audited"]["each"]
+                    )
+            if track == "ft-hf":
+                screen = study["weekday_train_screen"]["all-turns-stockdata"]
+                self.assertEqual(screen["train"]["source_sha256"], study["training"]["verified"]["train_sha256"])
+                self.assertEqual(screen["train"]["remaining"], screen["train"]["total"] - 1)
+                local = study["local"]
+                self.assertEqual(local["scenarios"] + local["duplicated_scenarios"], local["runs"])
+                self.assertEqual(set(local["app"]), {"original", "mail", "paired", "verified"})
+                for side, by_suite in local["app"].items():
+                    totals = by_suite["totals"]
+                    self.assertEqual(totals["n"], local["runs"])
+                    self.assertLessEqual(totals["no_failed_call"], totals["retained"])
+                    self.assertLessEqual(totals["retained"], totals["legacy"])
+                    self.assertLessEqual(totals["pass_all_contexts_92"], local["scenarios"])
+                    for metric in ("n", "legacy", "retained", "no_failed_call", "incompatible", "errors"):
+                        self.assertEqual(
+                            totals[metric],
+                            sum(by_suite[key][metric] for key in local["suite_settings"] if key != "enabled"),
+                        )
+                    self.assertEqual(local["device_64"][side]["total"], 64)
+                check = study["independent_calendar_check"]
+                for suite, totals in check.items():
+                    paired = study["runs"]["cleancheck"]["sides"]["verified"][suite]["paired"]
+                    self.assertEqual(totals["samples"], 2 * paired["pairs"])
+                    self.assertEqual(totals["different_windows_with_same_prompt"], paired["pairs"])
+                    for field in ("correct_duration", "correct_explicit_date", "grounded_window", "no_overlap"):
+                        self.assertEqual(totals[field], totals["samples"])
+                probes = study["local_input_formats"]
+                self.assertEqual({item["cases"] for item in probes.values()}, {probes["paired"]["cases"]})
+                for side, item in probes.items():
+                    self.assertEqual(item["weights"], local["device_64"][side]["weights_sha256"])
+                    self.assertEqual(sum(group["total"] for group in item["groups"].values()), 48)
+                    for group in item["groups"].values():
+                        self.assertEqual(2 * group["pair_count"], group["total"])
+                        self.assertLessEqual(2 * group["strict"], group["total"])
+                        self.assertLessEqual(group["correct_first_check"], group["total"])
+
     def test_track_manifests_match_submission_schema(self) -> None:
         template = yaml.safe_load(TEMPLATE_PATH.read_text(encoding="utf-8"))
         expected_top = set(template.keys())

@@ -19,7 +19,7 @@ We ran three passes per side in one job on one RTX 6000 PRO GPU, with the same f
 
 ### Supplemental tests
 
-On one RTX 6000 PRO we tested identical requests on free and busy calendars. Both replies had to pass. The original scored 116/144 and the paired model 109/144. When the only opening moved, scores rose from 71/96 to 88/96. Fresh chat fell from 462/475 to 457/475. At least two audited passes per task on PA-720 gave 699 for the original and 691 for the paired continuation. A follow-up check identified 29 direct disclosures of busy hours. Reclassifying these replies left the strict result unchanged. We kept the original checkpoint.
+On one RTX 6000 PRO we tested identical requests on free and busy calendars. Both replies had to pass. The original scored 116/144 and the paired model 109/144. When the only opening moved, scores rose from 71/96 to 88/96. Fresh chat fell from 462/475 to 457/475. At least two audited passes per task on PA-720 gave 699 for the original and 691 for the paired continuation. A follow-up check identified 29 direct disclosures of busy hours. Reclassifying these replies left the strict result unchanged. We kept the original checkpoint. After a Mac failure we checked explicit weekdays against dates. Excluding conflicts left Original and Paired at 683, 680 of 720 by majority. The original scores stand.
 
 ## How to reproduce
 

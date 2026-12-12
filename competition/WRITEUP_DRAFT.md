@@ -8,7 +8,7 @@ We trained four models in a simulated assistant that can read and update calenda
 
 The biggest improvement came from supervised training. All four tuned models outscored the Mistral Large 4 API on the original assistant tasks and the smaller set of 138 reviewed OOD cases. Additional checks found errors the original grader missed, especially replies signed as someone else. A short extra supervised pass on Qwen fixed most of these. Rebuilding its GRPO adapter with screened data lost ground.
 
-The historical scores, automatic blind comparisons and Mac measurements belong to the original checkpoints. We report the new experiments separately.
+The historical scores and blind comparisons belong to the original checkpoints. We report the additional training and Mac comparisons separately.
 
 ---
 
@@ -116,7 +116,7 @@ We trained a replacement offline GRPO adapter from the original SFT checkpoint o
 
 Mail, chat and the additional cases use the stricter review. We selected 120 mail cases and 120 chat cases from a new seed before scoring. The additional set shares task templates with training. The request screen found no exact matches or eight-word Jaccard similarity of 0.35 or more to the original SFT or GRPO prompts. This set gives mail more weight than PA-720.
 
-We called the first supervised continuation Mail. In the separate one-pass comparison it raised the total from 671 to 694 of 720. Mail rose from 155 to 178 of 180, while chat held at 516 of 540. Signature errors fell from 23 to two. On the 240 additional tasks it gained 13 and lost one compared with the original final checkpoint. BFCL lost one item and IFEval gained three. Rebuilding GRPO led to 662 audited passes on the 720 tasks. We kept the original checkpoint for the scored entry. The new adapter still needs its own live policy audit, blind comparison and Mac evaluation.
+We called the first supervised continuation Mail. In the separate one-pass comparison it raised the total from 671 to 694 of 720. Mail rose from 155 to 178 of 180, while chat held at 516 of 540. Signature errors fell from 23 to two. On the 240 additional tasks it gained 13 and lost one compared with the original final checkpoint. BFCL lost one item and IFEval gained three. Rebuilding GRPO led to 662 audited passes on the 720 tasks. We kept the original checkpoint for the scored entry. We tested this adapter on the Mac separately. It still needs a live policy audit and blind comparison.
 
 The additional set has 46 task families, defined by surface, task bucket and edge case. Every family appears in the verified assistant training data. One scheduling family makes up 68 of 240 requests. Both Qwen models passed all 68. Removing that family left 157/172 for the original and 169/172 after the extra supervised pass.
 
@@ -145,11 +145,54 @@ Within each model family, these are matched measurements on one RTX 6000 PRO. Ea
 
 Ministral improved at following a moving opening but lost seven strict free/busy pairs. On inspection, the parser had confused direct statements of busy hours with proposed times. A separate sensitivity check identified 29 such disclosures and reduced the count of infeasible alternatives from 31 to four. Both errors still fail the strict check. That leaves its result at 109. The [experiment guide](personal_assistant/CALENDAR_EXPERIMENTS.md) explains the frozen metrics and the later diagnostic.
 
+### How well does training on verified data alone work?
+
+We also trained Qwen directly from stock for two epochs on 5,543 verified examples. This model, Clean, used no previous adapters. In a separate matched comparison, stock passed 359 of 720 tasks by majority and Clean passed 681. Clean passed all 180 mail tasks in each run. Its chat scores were 500, 503 and 502 of 540. The study changes the data, starting point and optimizer schedule together. We cannot isolate the effect of cleaning alone.
+
+Clean passed all 144 free/busy and 96 moving-opening pairs. A second calculation checked the explicit date, duration and times in all 480 replies against the calendar and tool observations. All passed. Replacing numbers with a placeholder left only five distinct reply patterns on the first set and two on the second. We should expect less certainty about other wording and calendars.
+
+Clean tried tools on seven of 64 social messages that needed no lookup. Stock made no such attempts. Each message also had a version requesting a lookup. Clean passed 61 of those 64 tasks and passed both versions in 55 pairs. This is a privacy concern even when every attempted call is read-only.
+
+In a separate Qwen experiment we trained on 64 pairs that distinguished a social message from a request to look something up. We compared the new adapter with its seed 43 control on one L40S. We tested 64 other pairs. Neither model used a tool on idle messages. The control passed both halves on 58 pairs and the new adapter on 60. PA majority held at 688. Free/busy rose from 132 to 139, moving openings from 91 to 93 and fresh chat from 448 to 451. Incomplete PA responses increased from five to ten across three runs. We kept this as a diagnostic.
+
 ### What ran on the Mac
 
-The original 116 local runs cover 92 scenarios. Twenty-four ran with two tool settings. Both tuned models had two runtime failures. The harness sometimes credited a requested tool without verifying its effect. We had no matched stock Gemma run. On the 32-case subset, Qwen mail fell from 8/8 to 6/8 despite strong simulator scores.
+On the earlier app revision, the original 116 local runs covered 92 scenarios. Twenty-four ran with two tool settings. Both tuned models had two runtime failures. The harness sometimes credited a requested tool without verifying its effect. We had no matched stock Gemma run. On the 32-case subset, Qwen mail fell from 8/8 to 6/8 despite strong simulator scores.
 
 We also ran the stock and final 4-bit Qwen models on the same Mac against 64 additional synthetic cases. The stricter replay retained 34 stock and 60 tuned passes, with 26 gains and zero losses. We corrected one ambiguous task-date check after inspection, adding one pass to each model. These requests use the simulator and share its task templates. We did not access a live mailbox.
+
+### Which failures do the checks miss?
+
+On the 64-case test, the grader rejected a correct 12-hour time because it required the literal 24-hour form. Four Qwen variants also gave the wrong weekday for that date. We left the failure in place. This finding led us to check explicit weekday and date combinations across saved responses. The check covers only a complete English weekday paired with a full date. It misses relative references and does not verify that the stated date itself is the right one.
+
+| Model | Existing PA majority / 720 | After removing weekday contradictions / 720 |
+|---|---:|---:|
+| Original Qwen | 666 | 649 |
+| Mail | 694 | 674 |
+| Paired | 688 | 676 |
+| Paired, second seed | 688 | 675 |
+| Clean, separate comparison | 681 | 668 |
+| Original Ministral | 699 | 683 |
+| Paired Ministral | 691 | 680 |
+
+We applied the check before recomputing each majority. Across the three passes, 61 of the 64 accepted Mail replies with an explicit weekday and date were inconsistent. For Paired, all 35 were inconsistent. Each error gave a weekday one day early. These totals include repeated tasks. The check penalizes models more often when they volunteer weekdays. The narrow lead reverses between Mail and Paired. That makes the ranking sensitive to what the grader checks. On the separate 64-case simulator test the additional check retained 60, 61, 59 and 62 for Original, Mail, Paired and Clean.
+
+Counting three-letter weekday and month names too left 642, 667 and 670 of 720 for Original Qwen, Mail and Paired. On the Mac simulator this wider check left all four tuned variants tied at 59/64. Small aggregate differences are a poor basis for choosing a model without specifying the failure costs.
+
+The full-name screen found one contradictory row among the 283 Clean training rows with explicit weekdays and dates. We verified a filtered input with 5,542 rows for future use. The Paired training set had no matches for this error. The study used the original training files throughout. Our strongest recommendation for deployment is to derive weekdays from the calendar and verify dates before presenting a reply.
+
+We then reran four Qwen variants on the same app revision. We held the agent, server, scenarios, grader and tools fixed for each comparison. Each setting ran once, with default sampling including temperature 0.4 for composing mail. We replayed the tool calls on fixtures, credited successful calls and allowed recovery. A sensitivity check discards any run with a failed call. We counted each distinct scenario once in the fourth column of scores and required it to pass in every tested setting. The final column uses the separate 64-case simulator suite.
+
+| 4-bit model | App grader / 116 | Replay / 116 | No failed calls / 116 | All settings / 92 | Simulator / 64 |
+|---|---:|---:|---:|---:|---:|
+| Original Qwen | 92 | 90 | 87 | 70 | 60 |
+| Mail | 100 | 97 | 95 | 76 | 62 |
+| Paired | 100 | 98 | 97 | 78 | 60 |
+| Clean | 94 | 91 | 90 | 71 | 63 |
+
+Three scenarios required tools that were disabled for four turns. They remain failures in the table. In a separate rerun with the tools enabled, all four models passed all three scenarios. We did not replace the original scores.
+
+We checked formatting on a small subset after seeing the main scheduling results. We reused eight free/busy and four moving-opening pairs. Only the date and time formatting in the incoming mail changed, to written month names and 12-hour times. Paired passed 10/12 with the original formatting and 9/12 after the change. Its first time check matched the request in 24/24 and 22/24 cases respectively. Clean passed 12/12 with the original formatting and 12/12 after the change. Its first time check matched the request in 24/24 and 24/24 cases respectively. Paired checked a two-hour interval for a half-hour request in both versions of one calendar. These are exploratory comparisons on reused tasks.
 
 ### Progression by track
 

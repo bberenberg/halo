@@ -26,7 +26,9 @@
     "Pair counts require an audited pass in both worlds. Pair changes compare before and after on the same IDs.",
     "Bare range sensitivity was added after inspecting the confirmation output. It does not replace the frozen result.",
     "External controls are single runs. When several MMLU samples are reported, external.mmlu_200 is the custom-suite pass.",
-    "Flagged claims and disclosures are heuristic. No live account access or independent jury evaluation of these additional adapters."
+    "Flagged claims and disclosures are heuristic. No live account access or independent jury evaluation of these additional adapters.",
+    "The extended weekday check also accepts three-letter weekday and month names, including optional periods. The first check recognizes only full words.",
+    "The weekday screen followed inspection of a device miss. It checks explicit English weekday and full date combinations. It withdraws contradictory replies and never awards new passes for clock formatting."
   ],
   "main_comparison": "mconfirm",
   "overlap": {
@@ -941,6 +943,390 @@
       "validation_loss": 0.3939698040485382,
       "validation_sha256": "ba2e945e04e4b304b2b903c884e7cc0982f4cbd41b8d8ad7bd7bdc970f464901",
       "validation_size": 208
+    }
+  },
+  "weekday_abbreviations": {
+    "mconfirm": {
+      "mpair": {
+        "audited": {
+          "all": 691,
+          "distinct": 693,
+          "each": [
+            692,
+            691,
+            692
+          ],
+          "majority": 691
+        },
+        "audited_with_explicit_date": {
+          "all": 23,
+          "distinct": 25,
+          "each": [
+            25,
+            24,
+            24
+          ],
+          "majority": 25
+        },
+        "audited_with_weekday_conflict": {
+          "all": 18,
+          "distinct": 19,
+          "each": [
+            19,
+            19,
+            18
+          ],
+          "majority": 19
+        },
+        "clock_and_weekday_conflict": {
+          "all": 0,
+          "distinct": 0,
+          "each": [
+            0,
+            0,
+            0
+          ],
+          "majority": 0
+        },
+        "clock_only_failure": {
+          "all": 3,
+          "distinct": 4,
+          "each": [
+            4,
+            3,
+            4
+          ],
+          "majority": 4
+        },
+        "equivalent_clock_present": {
+          "all": 3,
+          "distinct": 4,
+          "each": [
+            4,
+            3,
+            4
+          ],
+          "majority": 4
+        },
+        "has_explicit_weekday_date": {
+          "all": 23,
+          "distinct": 25,
+          "each": [
+            25,
+            24,
+            24
+          ],
+          "majority": 25
+        },
+        "passes": 3,
+        "retained_without_weekday_conflict": {
+          "all": 672,
+          "distinct": 675,
+          "each": [
+            673,
+            672,
+            674
+          ],
+          "majority": 672
+        },
+        "tasks": 720,
+        "weekday_conflict": {
+          "all": 18,
+          "distinct": 19,
+          "each": [
+            19,
+            19,
+            18
+          ],
+          "majority": 19
+        }
+      },
+      "original": {
+        "audited": {
+          "all": 697,
+          "distinct": 702,
+          "each": [
+            700,
+            698,
+            700
+          ],
+          "majority": 699
+        },
+        "audited_with_explicit_date": {
+          "all": 22,
+          "distinct": 23,
+          "each": [
+            23,
+            23,
+            22
+          ],
+          "majority": 23
+        },
+        "audited_with_weekday_conflict": {
+          "all": 19,
+          "distinct": 20,
+          "each": [
+            20,
+            20,
+            19
+          ],
+          "majority": 20
+        },
+        "clock_and_weekday_conflict": {
+          "all": 1,
+          "distinct": 1,
+          "each": [
+            1,
+            1,
+            1
+          ],
+          "majority": 1
+        },
+        "clock_only_failure": {
+          "all": 3,
+          "distinct": 3,
+          "each": [
+            3,
+            3,
+            3
+          ],
+          "majority": 3
+        },
+        "equivalent_clock_present": {
+          "all": 3,
+          "distinct": 3,
+          "each": [
+            3,
+            3,
+            3
+          ],
+          "majority": 3
+        },
+        "has_explicit_weekday_date": {
+          "all": 25,
+          "distinct": 26,
+          "each": [
+            26,
+            26,
+            25
+          ],
+          "majority": 26
+        },
+        "passes": 3,
+        "retained_without_weekday_conflict": {
+          "all": 677,
+          "distinct": 683,
+          "each": [
+            680,
+            678,
+            681
+          ],
+          "majority": 679
+        },
+        "tasks": 720,
+        "weekday_conflict": {
+          "all": 22,
+          "distinct": 23,
+          "each": [
+            23,
+            23,
+            22
+          ],
+          "majority": 23
+        }
+      }
+    }
+  },
+  "weekday_diagnostic": {
+    "mconfirm": {
+      "mpair": {
+        "audited": {
+          "all": 691,
+          "distinct": 693,
+          "each": [
+            692,
+            691,
+            692
+          ],
+          "majority": 691
+        },
+        "audited_with_explicit_date": {
+          "all": 13,
+          "distinct": 14,
+          "each": [
+            14,
+            14,
+            13
+          ],
+          "majority": 14
+        },
+        "audited_with_weekday_conflict": {
+          "all": 10,
+          "distinct": 11,
+          "each": [
+            11,
+            11,
+            10
+          ],
+          "majority": 11
+        },
+        "clock_and_weekday_conflict": {
+          "all": 0,
+          "distinct": 0,
+          "each": [
+            0,
+            0,
+            0
+          ],
+          "majority": 0
+        },
+        "clock_only_failure": {
+          "all": 3,
+          "distinct": 4,
+          "each": [
+            4,
+            3,
+            4
+          ],
+          "majority": 4
+        },
+        "equivalent_clock_present": {
+          "all": 3,
+          "distinct": 4,
+          "each": [
+            4,
+            3,
+            4
+          ],
+          "majority": 4
+        },
+        "has_explicit_weekday_date": {
+          "all": 13,
+          "distinct": 14,
+          "each": [
+            14,
+            14,
+            13
+          ],
+          "majority": 14
+        },
+        "passes": 3,
+        "retained_without_weekday_conflict": {
+          "all": 680,
+          "distinct": 683,
+          "each": [
+            681,
+            680,
+            682
+          ],
+          "majority": 680
+        },
+        "tasks": 720,
+        "weekday_conflict": {
+          "all": 10,
+          "distinct": 11,
+          "each": [
+            11,
+            11,
+            10
+          ],
+          "majority": 11
+        }
+      },
+      "original": {
+        "audited": {
+          "all": 697,
+          "distinct": 702,
+          "each": [
+            700,
+            698,
+            700
+          ],
+          "majority": 699
+        },
+        "audited_with_explicit_date": {
+          "all": 18,
+          "distinct": 19,
+          "each": [
+            19,
+            19,
+            18
+          ],
+          "majority": 19
+        },
+        "audited_with_weekday_conflict": {
+          "all": 15,
+          "distinct": 16,
+          "each": [
+            16,
+            16,
+            15
+          ],
+          "majority": 16
+        },
+        "clock_and_weekday_conflict": {
+          "all": 1,
+          "distinct": 1,
+          "each": [
+            1,
+            1,
+            1
+          ],
+          "majority": 1
+        },
+        "clock_only_failure": {
+          "all": 3,
+          "distinct": 3,
+          "each": [
+            3,
+            3,
+            3
+          ],
+          "majority": 3
+        },
+        "equivalent_clock_present": {
+          "all": 3,
+          "distinct": 3,
+          "each": [
+            3,
+            3,
+            3
+          ],
+          "majority": 3
+        },
+        "has_explicit_weekday_date": {
+          "all": 21,
+          "distinct": 22,
+          "each": [
+            22,
+            22,
+            21
+          ],
+          "majority": 22
+        },
+        "passes": 3,
+        "retained_without_weekday_conflict": {
+          "all": 681,
+          "distinct": 687,
+          "each": [
+            684,
+            682,
+            685
+          ],
+          "majority": 683
+        },
+        "tasks": 720,
+        "weekday_conflict": {
+          "all": 18,
+          "distinct": 19,
+          "each": [
+            19,
+            19,
+            18
+          ],
+          "majority": 19
+        }
+      }
     }
   }
 }

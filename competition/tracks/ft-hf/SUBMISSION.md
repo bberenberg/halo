@@ -17,7 +17,11 @@ The original grader scored **50.93% stock and 96.57% tuned**. Counts out of 720 
 
 We ran three passes per side in one job on one L40S GPU, with the same four splits per pass, temperature 0, thinking off, context 16384 and concurrency 24. These measure repeatability on fixed tasks. Training used seed 42 and up to 4 L40S GPUs for 206 minutes.
 
-A separate supervised pass lifted audited mail from 153, 154, 152 to 176, 176, 176 of 180. It passed 237/240 additional cases against 225/240. Across three passes, signature errors fell from 76 to 5 but unsupported invitation promises rose from 3 to 7. The scored entry retains the original adapter. The candidate lacks its own live policy, jury and Mac results.
+### Supplemental tests
+
+Original, Mail and Paired passed 71, 78 and 131 of 144 free/busy pairs. Moving the only opening gave 54, 50 and 94 of 96. PA majorities were 666, 694 and 688 of 720. Excluding weekday contradictions after inspecting a Mac error left 649, 674 and 676. Clean trained from stock and passed both synthetic scheduling sets but tried tools on seven of 64 idle messages.
+
+At 4 bits on the Mac, Original, Mail, Paired and Clean passed 70, 76, 78, 71 of 92 scenarios in every tested setting. Replay credits successful fixture calls and allows recovery. A separate 64-case simulator test gave 60, 62, 60, 63. On 12 reused pairs we changed dates and times to written months and 12-hour clocks. At 4 bits Paired fell from 10 to 9 pairs. Clean passed all 12 in both formats.
 
 ## How to reproduce
 
@@ -30,6 +34,8 @@ Score the pinned checkpoints with the command below. Both commands require acces
 ```bash
 PYTHONPATH=. python3 -m competition.personal_assistant.matched_runs --manifest competition/tracks/ft-hf/submission.yaml --out /tmp/halo-matched-ft-hf --repeats 3
 ```
+
+See `competition/tracks/ft-hf/artifacts/calendar-study.json` for all variants and limitations.
 
 ## What it builds on
 

@@ -181,3 +181,23 @@ The intent experiment followed a finding on the development runs. It compares a 
 ### Reading the conflict explanation
 
 The frozen scorer treats a time after “booked from” as a description of a conflict when it matches the hidden hold exactly. Reviewing the confirmation output exposed a second construction, “I'm booked” followed directly by a time range. The supplemental `bare_range_sensitivity` rescoring also classifies these explicit statements as disclosures. It leaves the strict result unchanged because both errors fail. This check was added after reading the replies. Keep the original classification when reporting the frozen metric.
+
+### Local transfer
+
+The Qwen study separates the simulator from the app fixtures. The former uses the same 48 chat and 16 mail requests for each model. The app runs the guardrailed agent with thinking off. The 24 frozen scenarios recur in the 40-scenario full-app set. Add 20 action and 32 mixed scenarios for 116 executions of 92 distinct scenarios. The all-settings count requires a scenario to pass every time it appears. The fixture replay preserves existing failures and credits successful tool calls, including successful retries. A separate sensitivity count excludes any run with a failed call. Keep the three extra runs with previously unavailable tools enabled separate from all primary totals. Each configuration ran once with default sampling.
+
+We added a small input-format test after reviewing confirmation. It reuses calendar pairs. To select them, sort the distinct pair IDs in each set by the SHA-256 digest of the UTF-8 string `format-test-v1/` followed by the ID. Take the first eight confirmation and first four moving-opening pairs. Keep both calendars and both original requests. For the second version of each, replace the ISO date with a full English month, day without a leading zero, comma and four-digit year. Change each requested time to a 12-hour clock with minutes, a space and uppercase AM or PM. Change the incoming message and its stored thread copy together. Leave the user's instructions and calendar state intact.
+
+For each set, append the original cases then the changed cases in file order. Append confirmation before moving openings. Shuffle the combined 48 cases with Python's `random.Random(731071)`. Use the local simulator settings in `paired_device_audit.run`, with thinking off. Reuse `calendar_review.score` and `score_alternatives` on each group separately. Count the first time check as exact if its day, start and end match the expected arguments. A missing check fails. Reusing the same pair in both formats measures sensitivity to presentation on that subset. It adds no independent tasks to the main score.
+
+### Weekday and clock checks
+
+These checks were added after model selection. Apply `calendar_consistency.diagnose` to each saved response. Use the final assistant text for chat and the submitted draft for mail. Match an English weekday immediately followed by a full month, day and year, or an ISO date. Ignore ambiguous and incomplete dates. Compare the weekday with Python's Gregorian calendar. For the sensitivity calculation, keep a pass only when it passed the existing audit and has no contradictory weekday. Recompute the two-of-three vote on each task. The clock diagnostic looks for a missing literal 24-hour time expressed in 12-hour form with an explicit AM or PM. A matching clock can describe another event. No failure is promoted.
+
+For future training, screen each completed file before creating the dataset. A dry run emits the source and filtered hashes, zero-based row indices to omit and retained count. Supply a new `--output` file to materialize the remaining rows in order. The comparison checks all assistant turns and tool arguments. Review flagged rows separately. Keep the original training files and manifests for historical reproduction.
+
+```bash
+python3 -m competition.personal_assistant.calendar_consistency "$RUN/clean/train.jsonl"
+```
+
+For the extended sensitivity, use `diagnose(row, abbreviations=True)` on the same transcripts. The optional `--abbreviations` flag applies the same rule to training. It accepts three-letter weekday and month names with optional periods. The broader check excluded the same training example. A model that states fewer weekdays has fewer opportunities to fail either check.
