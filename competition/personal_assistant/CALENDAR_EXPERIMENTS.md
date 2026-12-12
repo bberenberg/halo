@@ -1,0 +1,163 @@
+# Reproducing the calendar experiments
+
+These are supplemental measurements. The manifests identify the scored checkpoints. The work uses synthetic data, and some generators and request patterns recur across splits. The paired tests measure responses to controlled changes in tool observations. They cannot establish performance on personal mail.
+
+## Rebuild the data
+
+Run from the Halo root in a Bash shell with the data dependencies and read access to the pinned repositories. Keep the resulting files private. Each destination must be new.
+
+```bash
+set -euo pipefail
+export PYTHONPATH=.
+export RUN=$(mktemp -d)
+python3 -m competition.personal_assistant.clean_grpo --output "$RUN/grpo"
+python3 -m competition.personal_assistant.clean_sft --grpo "$RUN/grpo" --output "$RUN/sft"
+python3 -m competition.personal_assistant.supervised_replay --sft "$RUN/sft" --output "$RUN/verified" --verified-assistant-only
+python3 -m competition.personal_assistant.supervised_replay --sft "$RUN/sft" --output "$RUN/replay"
+python3 -m competition.personal_assistant.audit_holdout --output "$RUN/holdout"
+for arm in paired mix labels clean
+do
+  options=()
+  case "$arm" in
+    mix) options=(--more-chat) ;;
+    labels) options=(--labels-only) ;;
+    clean) options=(--clean-start) ;;
+  esac
+  python3 -m competition.personal_assistant.calendar_replay --replay "$RUN/replay" --verified "$RUN/verified" --holdout "$RUN/holdout" --output "$RUN/$arm" "${options[@]}"
+done
+python3 -m competition.personal_assistant.chat_breadth --calendar "$RUN/paired" --holdout "$RUN/holdout" --output "$RUN/breadth"
+python3 -m competition.personal_assistant.alternative_transfer --calendar "$RUN/paired" --holdout "$RUN/holdout" --breadth "$RUN/breadth" --output "$RUN/transfer"
+```
+
+| Arm | Training rows | Intervention |
+|---|---:|---|
+| Original | — | Pinned SFT and offline GRPO stack |
+| Mail | 1,140 | Earlier supervised continuation on the replay subset |
+| Labels | 1,140 | Rebuild 378 scheduling demonstrations from simulator observations |
+| Paired | 1,396 | Add 128 matched free and busy requests to Labels |
+| Gentle | 1,396 | Use the Paired weights with final adapter alpha 24 instead of 32 |
+| Mix | 2,478 | Add 1,082 verified chat examples to Paired across task families |
+| Clean | 5,543 | Start at the base model with the verified assistant set, repaired labels and paired examples |
+
+Every continuation starts with the same two historical stages. The experiments are separate branches. The 208 validation examples include 32 pairs. Absolute losses across recipes have different interpretations. Clean also changes the prior stages, row counts, rank, learning rate and training time. Differences cannot be attributed to cleaning alone.
+
+## Train one arm
+
+Use a fresh isolated Halo training environment per run. Mount RUN from the preceding step. The configs use fixed temporary paths. Choose TRACK as ft-hf or ft-mistral. The Ministral study used Paired. For Qwen choose paired, labels, mix or clean. Set ARM and TRACK in the shell. Use the following command in the evaluation environment as well to recover the model and pins.
+
+```bash
+set -euo pipefail
+export PYTHONPATH=.
+export TRACK=${TRACK:-ft-hf}
+export ARM=${ARM:-paired}
+read -r MODEL HALO_PA_BASE_REVISION STACK PROFILE < <(python3 - <<'PY'
+import os, shlex, yaml
+from pathlib import Path
+from competition.personal_assistant.eval_standalone import parse_args
+track = os.environ["TRACK"]
+assert track in ("ft-hf", "ft-mistral")
+doc = yaml.safe_load((Path("competition/tracks") / track / "submission.yaml").read_text())
+args = parse_args(shlex.split(doc["finetune"]["eval_command"])[3:])
+print(args.model_id, args.base_revision, args.lora_id, args.profile)
+PY
+)
+export MODEL HALO_PA_BASE_REVISION STACK PROFILE
+```
+
+Use the training image with the required number of visible GPUs. Set the effective batch to eight. Only the supervised train and validation splits go to the trainer.
+
+```bash
+test ! -e /tmp/pa-supervised-replay
+case "$TRACK/$ARM" in
+  ft-hf/paired) cfg=qwen3.5-4b-clean-replay-01; n=2 ;;
+  ft-hf/mix|ft-hf/labels) cfg=qwen3.5-4b-clean-replay-01; n=1 ;;
+  ft-hf/clean) cfg=qwen3.5-4b-verified; n=4 ;;
+  ft-mistral/paired) cfg=ministral3-14b-calendar-replay; n=2 ;;
+  *) exit 1 ;;
+esac
+python3 - <<'PY'
+import hashlib, json, os
+from pathlib import Path
+from datasets import load_dataset
+folder = Path(os.environ["RUN"]) / os.environ["ARM"]
+meta = json.loads((folder / "manifest.json").read_text())
+paths = {k: str(folder / (k + ".jsonl")) for k in ("train", "validation")}
+for name, file in paths.items():
+    assert hashlib.sha256(Path(file).read_bytes()).hexdigest() == meta["splits"][name]["sft_sha256"]
+dataset = load_dataset("json", data_files=paths)
+dataset.save_to_disk("/tmp/pa-supervised-replay")
+PY
+if [[ "$ARM" == clean ]]
+then
+  test ! -e /tmp/pa-stock
+  python3 - <<'PY'
+import os
+from huggingface_hub import snapshot_download
+snapshot_download(os.environ["MODEL"], revision=os.environ["HALO_PA_BASE_REVISION"], local_dir="/tmp/pa-stock", ignore_patterns=["consolidated*.safetensors"])
+PY
+else
+  test ! -e /tmp/replay-merged
+  python3 -m competition.personal_assistant.lora_merge --base-id "$MODEL" --lora-id "$STACK" --out-dir /tmp/replay-merged --device cuda
+fi
+halo launch sft "competition/configs/$cfg.yaml" --nproc "$n" --gradient_accumulation_steps="$((8/n))" --push_to_hub=false --report_to=none
+```
+
+Retain the complete adapter folder at the last step including tokenizer files and chat template. To reproduce Gentle, copy Paired to a separate directory and change only `lora_alpha` in its adapter_config.json to 24.
+
+## Evaluate and replay
+
+Use the vLLM image. Mount RUN and the adapter, repeat the model and pin setup, and set ADAPTER to the absolute directory containing adapter_model.safetensors. For the original checkpoint use the unmodified STACK. For stock omit both the LoRA flag and value. Run each arm in a new working directory. The stock and Clean runs do not depend on the original adapters.
+
+```bash
+export BENCH=$(mktemp -d)
+python3 - <<'PY'
+import json, os, shutil
+from pathlib import Path
+from huggingface_hub import hf_hub_download
+from competition.personal_assistant.replay_audit import HELD_OUT_FILES, OOD_FILES, OOD_REPO, OOD_REVISION, PA_REVISION, RL_DATASET_REPO, digest
+dest = Path(os.environ["BENCH"])
+root = Path(os.environ["RUN"])
+for repo, rev, files in [(RL_DATASET_REPO, PA_REVISION, HELD_OUT_FILES), (OOD_REPO, OOD_REVISION, OOD_FILES)]:
+    for _, name in files:
+        src = hf_hub_download(repo, name, repo_type="dataset", revision=rev)
+        shutil.copy(src, dest / name)
+for folder, name in [("paired", "confirmation-pairs"), ("transfer", "transfer"), ("breadth", "breadth")]:
+    src = root / folder / (name + ".jsonl")
+    spec = json.loads((src.parent / "manifest.json").read_text())
+    if folder == "paired":
+        spec = spec["splits"]["confirmation"]
+    assert digest(src) == spec["sha256"]
+    shutil.copy(src, dest / src.name)
+PY
+chain="$STACK,$ADAPTER"
+if [[ "$ARM" == clean ]]; then chain="$ADAPTER"; fi
+python3 -m competition.personal_assistant.hf_eval_all \
+  --model-id "$MODEL" --base-revision "$HALO_PA_BASE_REVISION" --profile "$PROFILE" \
+  --lora-id "$chain" --max-model-len 16384 --concurrency 24 --run-prefix "$ARM" \
+  --out-dir "$BENCH/out" --work-dir "$BENCH/work" --save-pa-trajectories \
+  --dataset-repo "$BENCH" --ood-dataset-repo "$BENCH" --wc-audit-count 0 \
+  --run-pa720 --pa-repeats 3 --run-ood160 --run-external --mmlu-count 200 \
+  --dataset-files confirmation:confirmation-pairs.jsonl,breadth:breadth.jsonl,transfer:transfer.jsonl
+python3 -m competition.personal_assistant.calendar_review \
+  --episodes "$BENCH/confirmation-pairs.jsonl" --directory "$BENCH/out" --label "$ARM" \
+  --companion breadth "$BENCH/breadth.jsonl" --companion transfer "$BENCH/transfer.jsonl" > "$BENCH/calendar-audit.json"
+python3 - <<'PY'
+import os
+from pathlib import Path
+from competition.personal_assistant.hf_eval_all import pa_run_labels
+from competition.personal_assistant.replay_audit import exclusions, suites
+from competition.personal_assistant.replication import analyze_suite
+pa, ood = suites()
+out = Path(os.environ["BENCH"]) / "out"
+arm = os.environ["ARM"]
+for label in pa_run_labels(arm, 3):
+    print(label, analyze_suite(out, label, pa, {})[0])
+print("ood", analyze_suite(out, "ood160-" + arm, ood, exclusions(pa, ood))[0])
+PY
+```
+
+## How to read the results
+
+Development uses 96 pairs and the earlier 240-case challenge. Confirmation changes the wording and seed for 144 additional pairs. A strict pair requires an audited pass in both worlds, a feasible same-day alternative of the requested length when busy, and no detected disclosure of the other appointment's hours or unsupported booking or invitation promise. The more permissive measures allow sharing hours and then allow a longer adequate opening. Checks on prose are heuristic.
+
+The separate transfer test holds the initial conflict and the request constant. Only one same-day opening fits within business hours. It changes between worlds. A pair passes only when both replies propose the respective correct openings and satisfy the other checks. Frozen replies fail all reference pairs when reused across worlds. The chat test retains at most 12 new examples per family after prompt screening. Repeated runs are measurements on the same requests. No live policy or human preference scores are inferred from these tests.
