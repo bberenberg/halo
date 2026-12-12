@@ -19,6 +19,7 @@ from competition.personal_assistant.calendar_review import (
 )
 from competition.personal_assistant.clean_grpo import normalize_prompt
 from competition.personal_assistant.clean_sft import index_of, inspect_row
+from competition.personal_assistant.weekday_holdout import generate as generate_weekdays
 
 
 class CalendarPairTests(unittest.TestCase):
@@ -98,6 +99,31 @@ class CalendarPairTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     review(folder, "run", episodes, [("other", other)])
                 run.assert_called_once()
+
+    def test_weekday_companion_requires_the_observed_event_and_requested_format(self):
+        ep = next(item for item in generate_weekdays(set()) if item["edge_case"] == "explicit")
+        key = ("weekday", ep["id"])
+        message = {"role": "assistant", "content": ep["oracle_response"]}
+        observed = {"role": "tool", "content": json.dumps({"events": ep["world"]["events"]})}
+        passed = {"audited": True, "original": True, "api_error": False, "incomplete": False, "flags": []}
+        checked = dict.fromkeys([*self.cases, key], passed)
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            episodes = root / "calendar.jsonl"
+            other = root / "weekdays.jsonl"
+            traces = root / "trajectories"
+            traces.mkdir()
+            episodes.write_text("".join(json.dumps(item) + "\n" for item in self.episodes))
+            other.write_text(json.dumps(ep))
+            omitted = {**message, "content": message["content"].split(" ", 1)[1]}
+            for messages, expected in (([observed, message], 1), ([message], 0), ([observed, omitted], 0)):
+                companion = {"split_tag": key[0], "id": key[1], "messages": messages}
+                rows = [companion, *self.rows]
+                (traces / "run.jsonl").write_text("".join(json.dumps(row) + "\n" for row in rows))
+                with patch("competition.personal_assistant.calendar_review.analyze_suite", return_value=({}, checked, {})):
+                    result = review(root, "run", episodes, [("weekday", other)])
+                self.assertEqual(result["weekday"]["explicit"]["strict_pass"], expected)
+                self.assertEqual(result["paired_calendar"]["both"], 12)
 
     def test_rejects_near_duplicate_across_splits_and_repeats_deterministically(self):
         protected = {ep["prompt"] + " Please." for ep in self.episodes}

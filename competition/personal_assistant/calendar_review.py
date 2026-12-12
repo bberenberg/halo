@@ -12,6 +12,7 @@ from competition.personal_assistant.chat_intent import score as score_intent
 from competition.personal_assistant.mail_semantics import _CLOCK, _minutes, _proposed_windows
 from competition.personal_assistant.replay_audit import summarize
 from competition.personal_assistant.replication import analyze_suite
+from competition.personal_assistant.weekday_holdout import score as score_weekday
 from competition.personal_assistant.world_gen_v2 import build_simulator_for_episode
 
 _INVITE = re.compile(
@@ -247,20 +248,18 @@ def review(directory: Path, label: str, episodes: Path, companions: list[tuple[s
     decisions = {key: checked[key] for key in cases}
     result["paired_calendar"] = score(cases, decisions, paired_rows)
     result["bare_range_sensitivity"] = score(cases, decisions, paired_rows, bare_ranges=True)
-    transfer = {key: case for key, case in all_cases.items() if key[0] == "transfer"}
-    if transfer:
-        result["alternative_transfer"] = score_alternatives(
-            transfer,
-            {key: checked[key] for key in transfer},
-            [row for row in traces if row["split_tag"] == "transfer"],
-        )
-    intent = {key: case for key, case in all_cases.items() if key[0] == "intent"}
-    if intent:
-        result["chat_intent"] = score_intent(
-            intent,
-            {key: checked[key] for key in intent},
-            [row for row in traces if row["split_tag"] == "intent"],
-        )
+    for tag, name, grade in (
+        ("transfer", "alternative_transfer", score_alternatives),
+        ("intent", "chat_intent", score_intent),
+        ("weekday", "weekday", score_weekday),
+    ):
+        subset = {key: case for key, case in all_cases.items() if key[0] == tag}
+        if subset:
+            result[name] = grade(
+                subset,
+                {key: checked[key] for key in subset},
+                [row for row in traces if row["split_tag"] == tag],
+            )
     result["by_split"] = {
         split: summarize({key: row for key, row in checked.items() if key[0] == split}, {})
         for split in sorted({tag for tag, _ in all_cases})

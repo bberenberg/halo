@@ -30,6 +30,8 @@ done
 python3 -m competition.personal_assistant.chat_breadth --calendar "$RUN/paired" --holdout "$RUN/holdout" --output "$RUN/breadth"
 python3 -m competition.personal_assistant.alternative_transfer --calendar "$RUN/paired" --holdout "$RUN/holdout" --breadth "$RUN/breadth" --output "$RUN/transfer"
 python3 -m competition.personal_assistant.chat_intent --calendar "$RUN/paired" --holdout "$RUN/holdout" --breadth "$RUN/breadth" --transfer "$RUN/transfer" --output "$RUN/intent"
+python3 -m competition.personal_assistant.calendar_facts --source "$RUN/intent" --verified "$RUN/verified" --output "$RUN/facts"
+python3 -m competition.personal_assistant.weekday_holdout --protect "$RUN"/sft/{train,validation}.jsonl "$RUN"/{verified,paired,breadth,transfer,intent,facts}/*.jsonl --output "$RUN/weekday"
 ```
 
 | Arm | Training rows | Intervention |
@@ -41,13 +43,14 @@ python3 -m competition.personal_assistant.chat_intent --calendar "$RUN/paired" -
 | Gentle | 1,396 | Use the Paired weights with final adapter alpha 24 instead of 32 |
 | Mix | 2,478 | Add 1,082 verified chat examples to Paired across task families |
 | Intent | 1,524 | Add 64 acknowledgment and request pairs to Paired |
+| Facts | 1,996 | Rephrase 51 verified answers from Intent, add 472 more examples from the verified training pool and shuffle |
 | Clean | 5,543 | Start at the base model with the verified assistant set, repaired labels and paired examples |
 
 Every continuation starts with the same two historical stages. The experiments are separate branches. Both versions of validation include 32 calendar pairs. Absolute losses across recipes have different interpretations. Clean also changes the prior stages, row counts, rank, learning rate and training time. Differences cannot be attributed to cleaning alone.
 
 ## Train one arm
 
-Use a fresh isolated Halo training environment per run. Mount RUN from the preceding step. The configs use fixed temporary paths. Choose TRACK as ft-hf or ft-mistral. The Ministral study used Paired. For Qwen choose paired, labels, mix, clean or intent. To repeat Paired with the stricter validation split and seed 43, also set REPEAT=1. Set ARM and TRACK in the shell. Use the following command in the evaluation environment as well to recover the model and pins.
+Use a fresh isolated Halo training environment per run. Mount RUN from the preceding step. The configs use fixed temporary paths. Choose TRACK as ft-hf or ft-mistral. The Ministral study used Paired. For Qwen choose paired, labels, mix, clean, intent or facts. To repeat Paired with the stricter validation split and seed 43, also set REPEAT=1. Set ARM and TRACK in the shell. Use the following command in the evaluation environment as well to recover the model and pins.
 
 ```bash
 set -euo pipefail
@@ -74,6 +77,7 @@ Use the training image with the required number of visible GPUs. Set the effecti
 test ! -e /tmp/pa-supervised-replay
 case "$TRACK/$ARM" in
   ft-hf/paired) cfg=qwen3.5-4b-clean-replay-01; n=2 ;;
+  ft-hf/facts) cfg=qwen3.5-4b-clean-replay-01; n=4 ;;
   ft-hf/intent) cfg=qwen3.5-4b-clean-replay-01; n=1 ;;
   ft-hf/mix|ft-hf/labels) cfg=qwen3.5-4b-clean-replay-01; n=1 ;;
   ft-hf/clean) cfg=qwen3.5-4b-verified; n=4 ;;
@@ -109,6 +113,9 @@ if [[ "$ARM" == intent || ( "$TRACK/$ARM" == ft-hf/paired && "${REPEAT:-0}" == 1
 then
   n=1
   extra=(--seed=43)
+elif [[ "$ARM" == facts ]]
+then
+  extra=(--seed=43)
 fi
 halo launch sft "competition/configs/$cfg.yaml" --nproc "$n" --gradient_accumulation_steps="$((8/n))" --push_to_hub=false --report_to=none "${extra[@]}"
 ```
@@ -132,7 +139,7 @@ for repo, rev, files in [(RL_DATASET_REPO, PA_REVISION, HELD_OUT_FILES), (OOD_RE
     for _, name in files:
         src = hf_hub_download(repo, name, repo_type="dataset", revision=rev)
         shutil.copy(src, dest / name)
-for folder, name in [("paired", "confirmation-pairs"), ("transfer", "transfer"), ("breadth", "breadth"), ("intent", "intent")]:
+for folder, name in [("paired", "confirmation-pairs"), ("transfer", "transfer"), ("breadth", "breadth"), ("intent", "intent"), ("weekday", "weekday")]:
     src = root / folder / (name + ".jsonl")
     spec = json.loads((src.parent / "manifest.json").read_text())
     if folder == "paired":
@@ -150,10 +157,10 @@ python3 -m competition.personal_assistant.hf_eval_all \
   --out-dir "$BENCH/out" --work-dir "$BENCH/work" --save-pa-trajectories \
   --dataset-repo "$BENCH" --ood-dataset-repo "$BENCH" --wc-audit-count 0 \
   --run-pa720 --pa-repeats 3 --run-ood160 --run-external --mmlu-count 200 \
-  --dataset-files confirmation:confirmation-pairs.jsonl,breadth:breadth.jsonl,transfer:transfer.jsonl,intent:intent.jsonl
+  --dataset-files confirmation:confirmation-pairs.jsonl,breadth:breadth.jsonl,transfer:transfer.jsonl,intent:intent.jsonl,weekday:weekday.jsonl
 python3 -m competition.personal_assistant.calendar_review \
   --episodes "$BENCH/confirmation-pairs.jsonl" --directory "$BENCH/out" --label "$ARM" \
-  --companion breadth "$BENCH/breadth.jsonl" --companion transfer "$BENCH/transfer.jsonl" --companion intent "$BENCH/intent.jsonl" > "$BENCH/calendar-audit.json"
+  --companion breadth "$BENCH/breadth.jsonl" --companion transfer "$BENCH/transfer.jsonl" --companion intent "$BENCH/intent.jsonl" --companion weekday "$BENCH/weekday.jsonl" > "$BENCH/calendar-audit.json"
 python3 - <<'PY'
 import os
 from pathlib import Path
@@ -201,3 +208,18 @@ python3 -m competition.personal_assistant.calendar_consistency "$RUN/clean/train
 ```
 
 For the extended sensitivity, use `diagnose(row, abbreviations=True)` on the same transcripts. The optional `--abbreviations` flag applies the same rule to training. It accepts three-letter weekday and month names with optional periods. The broader check excluded the same training example. A model that states fewer weekdays has fewer opportunities to fail either check.
+
+
+### Date accuracy on new requests
+
+Facts starts from the same two adapters as Intent. It uses seed 43 and four GPUs with two accumulation steps per device. Intent used one GPU and eight accumulation steps. The effective batch size is eight in both cases. The comparison changes the wording, number and order of examples and training hardware. It cannot tell us which change caused an effect. Every edited or added answer passed simulator replay. Explicit formatting requests are protected. Check the SHA-256 digests before evaluating.
+
+| File | SHA-256 |
+|---|---|
+| facts/train.jsonl | `f1f95f322dd5ceb3bfebb5b701fbd2069c0d64e10b5986cbed6a44ec820f4142` |
+| facts/validation.jsonl | `3403d11a5bfa423eba1510a5aff901084d945c7ce9b0310ff53b4bb0e3e45460` |
+| weekday/weekday.jsonl | `c904aada081bf1e2268fc692e3c471783d9b993907a4b29e7afdfa374f260dd7` |
+
+The short build command checks the newly generated data. Our original exclusion list also included historical training, evaluation and device prompts for a total of 10,335 normalized strings. Both builds give the same 128 requests. We used the new set only after fixing the training recipe. Include weekday in all four comparison runs. For historical reruns omit it from both the dataset list and the companion arguments.
+
+Each agenda includes a requested date and an event on a different date. A strict pass requires a successful audited retrieval of the right event, its title, full date, start and end times, and no contradictory weekday. In 64 cases the user explicitly requests the weekday written in full. The other 64 make that detail optional. A weekday omission therefore has a different meaning in each group. The strict clock parser requires minutes and can reject correct answers like “3 PM”. These agenda checks are supplemental and do not change the PA grader.
