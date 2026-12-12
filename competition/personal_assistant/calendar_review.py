@@ -8,6 +8,7 @@ from pathlib import Path
 
 from competition.personal_assistant.alternative_transfer import openings
 from competition.personal_assistant.calendar_pairs import clock
+from competition.personal_assistant.chat_intent import score as score_intent
 from competition.personal_assistant.mail_semantics import _CLOCK, _minutes, _proposed_windows
 from competition.personal_assistant.replay_audit import summarize
 from competition.personal_assistant.replication import analyze_suite
@@ -244,6 +245,13 @@ def review(directory: Path, label: str, episodes: Path, companions: list[tuple[s
             transfer,
             {key: checked[key] for key in transfer},
             [row for row in traces if row["split_tag"] == "transfer"],
+        )
+    intent = {key: case for key, case in all_cases.items() if key[0] == "intent"}
+    if intent:
+        result["chat_intent"] = score_intent(
+            intent,
+            {key: checked[key] for key in intent},
+            [row for row in traces if row["split_tag"] == "intent"],
         )
     result["by_split"] = {
         split: summarize({key: row for key, row in checked.items() if key[0] == split}, {})

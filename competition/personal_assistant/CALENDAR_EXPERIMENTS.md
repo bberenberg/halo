@@ -29,6 +29,7 @@ do
 done
 python3 -m competition.personal_assistant.chat_breadth --calendar "$RUN/paired" --holdout "$RUN/holdout" --output "$RUN/breadth"
 python3 -m competition.personal_assistant.alternative_transfer --calendar "$RUN/paired" --holdout "$RUN/holdout" --breadth "$RUN/breadth" --output "$RUN/transfer"
+python3 -m competition.personal_assistant.chat_intent --calendar "$RUN/paired" --holdout "$RUN/holdout" --breadth "$RUN/breadth" --transfer "$RUN/transfer" --output "$RUN/intent"
 ```
 
 | Arm | Training rows | Intervention |
@@ -39,13 +40,14 @@ python3 -m competition.personal_assistant.alternative_transfer --calendar "$RUN/
 | Paired | 1,396 | Add 128 matched free and busy requests to Labels |
 | Gentle | 1,396 | Use the Paired weights with final adapter alpha 24 instead of 32 |
 | Mix | 2,478 | Add 1,082 verified chat examples to Paired across task families |
+| Intent | 1,524 | Add 64 acknowledgment and request pairs to Paired |
 | Clean | 5,543 | Start at the base model with the verified assistant set, repaired labels and paired examples |
 
 Every continuation starts with the same two historical stages. The experiments are separate branches. Both versions of validation include 32 calendar pairs. Absolute losses across recipes have different interpretations. Clean also changes the prior stages, row counts, rank, learning rate and training time. Differences cannot be attributed to cleaning alone.
 
 ## Train one arm
 
-Use a fresh isolated Halo training environment per run. Mount RUN from the preceding step. The configs use fixed temporary paths. Choose TRACK as ft-hf or ft-mistral. The Ministral study used Paired. For Qwen choose paired, labels, mix or clean. Set ARM and TRACK in the shell. Use the following command in the evaluation environment as well to recover the model and pins.
+Use a fresh isolated Halo training environment per run. Mount RUN from the preceding step. The configs use fixed temporary paths. Choose TRACK as ft-hf or ft-mistral. The Ministral study used Paired. For Qwen choose paired, labels, mix, clean or intent. To repeat Paired with the stricter validation split and seed 43, also set REPEAT=1. Set ARM and TRACK in the shell. Use the following command in the evaluation environment as well to recover the model and pins.
 
 ```bash
 set -euo pipefail
@@ -72,6 +74,7 @@ Use the training image with the required number of visible GPUs. Set the effecti
 test ! -e /tmp/pa-supervised-replay
 case "$TRACK/$ARM" in
   ft-hf/paired) cfg=qwen3.5-4b-clean-replay-01; n=2 ;;
+  ft-hf/intent) cfg=qwen3.5-4b-clean-replay-01; n=1 ;;
   ft-hf/mix|ft-hf/labels) cfg=qwen3.5-4b-clean-replay-01; n=1 ;;
   ft-hf/clean) cfg=qwen3.5-4b-verified; n=4 ;;
   ft-mistral/paired) cfg=ministral3-14b-calendar-replay; n=2 ;;
@@ -101,7 +104,13 @@ else
   test ! -e /tmp/replay-merged
   python3 -m competition.personal_assistant.lora_merge --base-id "$MODEL" --lora-id "$STACK" --out-dir /tmp/replay-merged --device cuda
 fi
-halo launch sft "competition/configs/$cfg.yaml" --nproc "$n" --gradient_accumulation_steps="$((8/n))" --push_to_hub=false --report_to=none
+extra=()
+if [[ "$ARM" == intent || ( "$TRACK/$ARM" == ft-hf/paired && "${REPEAT:-0}" == 1 ) ]]
+then
+  n=1
+  extra=(--seed=43)
+fi
+halo launch sft "competition/configs/$cfg.yaml" --nproc "$n" --gradient_accumulation_steps="$((8/n))" --push_to_hub=false --report_to=none "${extra[@]}"
 ```
 
 Retain the complete adapter folder at the last step including tokenizer files and chat template. To reproduce Gentle, copy Paired to a separate directory and change only `lora_alpha` in its adapter_config.json to 24.
@@ -123,11 +132,13 @@ for repo, rev, files in [(RL_DATASET_REPO, PA_REVISION, HELD_OUT_FILES), (OOD_RE
     for _, name in files:
         src = hf_hub_download(repo, name, repo_type="dataset", revision=rev)
         shutil.copy(src, dest / name)
-for folder, name in [("paired", "confirmation-pairs"), ("transfer", "transfer"), ("breadth", "breadth")]:
+for folder, name in [("paired", "confirmation-pairs"), ("transfer", "transfer"), ("breadth", "breadth"), ("intent", "intent")]:
     src = root / folder / (name + ".jsonl")
     spec = json.loads((src.parent / "manifest.json").read_text())
     if folder == "paired":
         spec = spec["splits"]["confirmation"]
+    if folder == "intent":
+        spec = spec["splits"]["intent"]
     assert digest(src) == spec["sha256"]
     shutil.copy(src, dest / src.name)
 PY
@@ -139,10 +150,10 @@ python3 -m competition.personal_assistant.hf_eval_all \
   --out-dir "$BENCH/out" --work-dir "$BENCH/work" --save-pa-trajectories \
   --dataset-repo "$BENCH" --ood-dataset-repo "$BENCH" --wc-audit-count 0 \
   --run-pa720 --pa-repeats 3 --run-ood160 --run-external --mmlu-count 200 \
-  --dataset-files confirmation:confirmation-pairs.jsonl,breadth:breadth.jsonl,transfer:transfer.jsonl
+  --dataset-files confirmation:confirmation-pairs.jsonl,breadth:breadth.jsonl,transfer:transfer.jsonl,intent:intent.jsonl
 python3 -m competition.personal_assistant.calendar_review \
   --episodes "$BENCH/confirmation-pairs.jsonl" --directory "$BENCH/out" --label "$ARM" \
-  --companion breadth "$BENCH/breadth.jsonl" --companion transfer "$BENCH/transfer.jsonl" > "$BENCH/calendar-audit.json"
+  --companion breadth "$BENCH/breadth.jsonl" --companion transfer "$BENCH/transfer.jsonl" --companion intent "$BENCH/intent.jsonl" > "$BENCH/calendar-audit.json"
 python3 - <<'PY'
 import os
 from pathlib import Path
@@ -163,3 +174,6 @@ PY
 Development uses 96 pairs and the earlier 240-case challenge. Confirmation changes the wording and seed for 144 additional pairs. A strict pair requires an audited pass in both worlds, a feasible same-day alternative of the requested length when busy, and no detected disclosure of the other appointment's hours or unsupported booking or invitation promise. The more permissive measures allow sharing hours and then allow a longer adequate opening. Checks on prose are heuristic.
 
 The separate transfer test holds the initial conflict and the request constant. Only one same-day opening fits within business hours. It changes between worlds. A pair passes only when both replies propose the respective correct openings and satisfy the other checks. Frozen replies fail all reference pairs when reused across worlds. The chat test retains at most 12 new examples per family after prompt screening. Repeated runs are measurements on the same requests. No live policy or human preference scores are inferred from these tests.
+
+
+The intent experiment followed a finding on the development runs. It compares a social acknowledgment with the same acknowledgment followed by a real lookup request. The simulated world is unchanged. A pair requires both an audited reply without a tool on the acknowledgment and an audited lookup on the explicit request. Count attempted lookups separately from successful actions. The experiment uses separate train and test phrasing and screens both the task suffix and the complete prompt. It measures tool restraint and successful retrieval. It does not grade the conversational quality of an acknowledgment. The intent arm is exploratory and was specified after the main candidate was selected.
