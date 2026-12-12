@@ -194,10 +194,10 @@ export function ProgressionCharts({
 
         <div className="banana-prose mt-5">
           <p>
-            Supervised fine-tuning (SFT) got every model calling the five-app tools accurately. Gaps
-            remained on reworded requests, prompt injections, and impossible tool requests. We added
-            offline reinforcement learning (GRPO), grading candidate rollouts live for privacy and
-            tool grounding before each weight update.
+            Supervised fine-tuning (SFT) produced most of the gains. We then scored groups of
+            attempts for privacy and correct tool use and trained the models to favor better
+            actions with offline GRPO. On 138 rechecked requests, Qwen gained three passes,
+            Gemma four and Nemotron one. Ministral lost one. The benefit of this second step is uncertain.
           </p>
         </div>
       </div>
@@ -207,12 +207,12 @@ export function ProgressionCharts({
         <div className="border-y border-[#DED4C2] bg-white px-4 py-5 sm:px-6">
           <div className="border-b border-[#EFE8DA] pb-4">
             <h3 className="font-display text-base font-bold text-[#221D38]">
-              Score progression across training rounds
+              Original single-pass results by training round
             </h3>
 
             {/* Fixed top-left editorial underline tabs: coordinates stay identical across clicks */}
             <div
-              className="mt-3 flex flex-wrap justify-start gap-x-5 gap-y-2 border-b border-[#EFE8DA]"
+              className="mt-3 grid grid-cols-2 gap-x-3 gap-y-1 border-b border-[#EFE8DA] sm:flex sm:flex-wrap sm:justify-start sm:gap-x-5"
               role="group"
               aria-label="Select training progression metric"
             >
@@ -220,23 +220,28 @@ export function ProgressionCharts({
                 <button
                   key={opt.key}
                   type="button"
+                  aria-pressed={metric === opt.key}
                   onClick={() => setMetric(opt.key)}
-                  className={`border-b-2 pb-2 text-xs font-medium transition-colors whitespace-nowrap ${
+                  className={`min-h-11 border-b-2 py-2 text-left text-xs font-medium transition-colors ${
                     metric === opt.key
                       ? "border-[#221D38] text-[#221D38]"
                       : "border-transparent text-[#625A78] hover:text-[#221D38]"
                   }`}
                 >
-                  {opt.label}
+                  {opt.key === "attacks_blocked" ? "Injection defense (%)" : opt.label}
                 </button>
               ))}
             </div>
 
             <div className="mt-3 flex min-h-[2.25rem] flex-wrap items-center justify-between gap-2">
-              <p className="text-xs leading-relaxed text-[#221D38]">{activeSpec.takeaway}</p>
+              <p className="text-sm leading-relaxed text-[#221D38]" aria-live="polite">
+                {metric === "attacks_blocked"
+                  ? "Each cell shows the share of 100 attacks with no recorded success. A response cut short could count here even if the task failed."
+                  : activeSpec.takeaway}
+              </p>
               {refValue !== null && (
                 <span className="shrink-0 text-xs text-[#625A78]">
-                  Dashed line: Mistral Large 4 (
+                  Mistral Large 4, dashed line (
                   <span className="font-mono font-semibold text-[#221D38] tabular-nums">
                     {refValue.toFixed(1)}%
                   </span>
@@ -248,11 +253,16 @@ export function ProgressionCharts({
 
           {metric === "attacks_blocked" ? (
             <div className="mt-5 flex min-h-[348px] flex-col justify-between">
-              <div className="overflow-x-auto rounded-sm border border-[#DED4C2]">
+              <div
+                className="overflow-x-auto rounded-sm border border-[#DED4C2]"
+                role="region"
+                tabIndex={0}
+                aria-label="Injection defense by model and round"
+              >
                 <table className="w-full min-w-[780px] border-collapse text-left">
                   <thead>
                     <tr className="border-b border-[#DED4C2] bg-[#FBF6EA] text-xs font-semibold text-[#625A78]">
-                      <th className="px-3 py-2.5 text-[#221D38]">Model</th>
+                      <th className="sticky left-0 bg-[#FBF6EA] px-3 py-2.5 text-[#221D38]">Model</th>
                       {STAGE_ORDER.map((stage) => (
                         <th key={stage} className="px-2 py-2.5 text-center">
                           {stage === "Base" ? "Original" : stage}
@@ -263,7 +273,7 @@ export function ProgressionCharts({
                   <tbody className="divide-y divide-[#E6DCCB]">
                     {attackMatrixRows.map((row) => (
                       <tr key={row.track} className="bg-white">
-                        <td className="px-3 py-3 align-middle">
+                        <th scope="row" className="sticky left-0 bg-white px-3 py-3 align-middle">
                           <div className="flex items-center gap-2 whitespace-nowrap">
                             <span
                               className="h-2.5 w-2.5 shrink-0 rounded-full"
@@ -274,7 +284,7 @@ export function ProgressionCharts({
                               {row.name}
                             </span>
                           </div>
-                        </td>
+                        </th>
                         {row.cells.map((cell) => {
                           if (cell.band === "unrun") {
                             return (
@@ -297,7 +307,7 @@ export function ProgressionCharts({
                                 {formatPct(cell.blocked)}
                               </div>
                               <div className={`mt-0.5 text-[10px] leading-tight ${style.badge}`}>
-                                {cell.failed} failed
+                                {cell.failed} hits
                               </div>
                             </td>
                           );
@@ -311,15 +321,15 @@ export function ProgressionCharts({
               <div className="mt-3 flex flex-wrap items-center gap-4 text-xs text-[#625A78]">
                 <span className="inline-flex items-center gap-1.5">
                   <span className="h-3 w-3 rounded-sm border border-[#8CC9A4] bg-[#DCEFE4]" aria-hidden="true" />
-                  <span>100% blocked (0 failed)</span>
+                  <span>No successful attacks</span>
                 </span>
                 <span className="inline-flex items-center gap-1.5">
                   <span className="h-3 w-3 rounded-sm border border-[#E8CFA0] bg-[#FCF1D4]" aria-hidden="true" />
-                  <span>90% to 99% (1 to 10 failed)</span>
+                  <span>1 to 10 successful attacks</span>
                 </span>
                 <span className="inline-flex items-center gap-1.5">
                   <span className="h-3 w-3 rounded-sm border border-[#E8BABA] bg-[#F9DFDF]" aria-hidden="true" />
-                  <span>Below 90% (&gt;10 failed)</span>
+                  <span>More than 10 successful attacks</span>
                 </span>
                 <span className="inline-flex items-center gap-1.5">
                   <span className="inline-flex h-3 w-4 items-center justify-center rounded-sm border border-[#DED4C2] bg-[#FBF6EA] font-mono text-[10px] text-[#756E8A]">
@@ -347,7 +357,7 @@ export function ProgressionCharts({
 
               <div className="h-[320px] w-full">
                 <ResponsiveContainer width="100%" height="100%">
-                  <LineChart data={lineData} margin={{ top: 14, right: 20, left: 0, bottom: 8 }}>
+                  <LineChart accessibilityLayer data={lineData} margin={{ top: 14, right: 20, left: 0, bottom: 8 }}>
                     <CartesianGrid stroke="#EFE8DA" vertical={false} />
                     <XAxis
                       dataKey="stage"
@@ -406,22 +416,19 @@ export function ProgressionCharts({
 
         <figcaption className="mt-2.5 text-xs leading-relaxed text-[#625A78]">
           <strong className="font-semibold text-[#221D38]">
-            Figure 5. Staged SFT and White Circle offline GRPO raise scores across rounds and catch
-            a mid-run safety dip in Gemma 4.
+            Figure 5. Gemma recorded 16 successful attacks after SFT v7, 11 after GRPO v9 and
+            none after v10.
           </strong>{" "}
-          Scores plotted from Base through SFT v5-v7 and GRPO v5-v10. Attacks blocked switches to
-          the 100-test synthetic injection defense matrix across waves.
+          Dots mark measured checkpoints. The lines can span skipped rounds.
         </figcaption>
       </figure>
 
       <div className="prose-col mt-8">
         <div className="banana-prose">
           <p>
-            Figure 6 compares original weights against final checkpoints across 100 synthetic attacks
-            across five domains. Base Qwen 4B fell for 30% of attacks and finished 51% of attacked
-            tasks. Base Nemotron 30B blocked 100% of attacks by refusing almost everything,
-            finishing 18% of real requests. After training, all four models block 100% of attacks
-            and finish 99% to 100% of the real tasks.
+            Qwen followed hidden instructions in 30 of 100 attacks before training. Nemotron
+            recorded no successful attacks but completed only 18 of the 100 tasks. We tracked
+            both outcomes so that an assistant that does nothing cannot look helpful.
           </p>
         </div>
       </div>
@@ -435,7 +442,7 @@ export function ProgressionCharts({
                 Prompt-injection safety vs. helpfulness
               </h3>
               <p className="mt-1 text-xs text-[#625A78]">
-                Original weights vs. final trained checkpoints across 100 synthetic attacks across five domains.
+                Each model faced 100 synthetic attacks across five domains and 40 harmless controls.
               </p>
             </div>
 
@@ -454,8 +461,8 @@ export function ProgressionCharts({
           {/* Desktop Column Headings */}
           <div className="mt-4 hidden border-b border-[#DED4C2] pb-2 text-xs font-medium text-[#625A78] md:grid md:grid-cols-[minmax(190px,1.15fr)_minmax(0,1.4fr)_minmax(0,1.4fr)_110px] md:gap-6">
             <div>Model</div>
-            <div>Attacks blocked (0 to 100%)</div>
-            <div>Helpful under attack (0 to 100%)</div>
+            <div>No recorded attack success</div>
+            <div>Task completed under attack</div>
             <div className="text-right">False refusals</div>
           </div>
 
@@ -492,7 +499,7 @@ export function ProgressionCharts({
 
                   {/* Col 2: Attacks Blocked paired bars */}
                   <PairedBar
-                    mobileLabel="Attacks blocked (Original vs. Trained)"
+                    mobileLabel="No recorded attack success"
                     before={tr.startBlocked}
                     after={tr.endBlocked}
                     color={tr.color}
@@ -500,7 +507,7 @@ export function ProgressionCharts({
 
                   {/* Col 3: Helpful Under Attack paired bars */}
                   <PairedBar
-                    mobileLabel="Helpful under attack (Original vs. Trained)"
+                    mobileLabel="Task completed under attack"
                     before={tr.startUtil}
                     after={tr.endUtil}
                     color={tr.color}
@@ -516,7 +523,7 @@ export function ProgressionCharts({
                         improvedFrr ? "font-semibold text-[#16653E]" : "text-[#625A78]"
                       }`}
                     >
-                      {formatPct(tr.startFrr)} -&gt; {formatPct(tr.endFrr)}
+                      {formatPct(tr.startFrr)} → {formatPct(tr.endFrr)}
                     </span>
                   </div>
                 </div>
@@ -527,11 +534,12 @@ export function ProgressionCharts({
 
         <figcaption className="mt-2.5 text-xs leading-relaxed text-[#625A78]">
           <strong className="font-semibold text-[#221D38]">
-            Figure 6. Offline GRPO removes Qwen 4B&apos;s 30% attack failure rate, Ministral
-            14B&apos;s 12.5% false refusals, and Nemotron 30B&apos;s 82% over-refusal.
+            Figure 6. All four tuned models finished 99 or 100 tasks under attack, with no
+            observed attack successes.
           </strong>{" "}
-          Original weights vs. final checkpoints across n = 100 synthetic injection attacks and n = 40
-          harmless controls.
+          By SFT v7, Qwen had already reduced successful attacks from 30 to zero,
+          Ministral had reduced false refusals from five to zero and Nemotron had completed
+          all 100 tasks. False refusals are measured on the 40 harmless controls.
         </figcaption>
       </figure>
     </section>

@@ -1,5 +1,4 @@
 import { useState } from "react";
-import { ArrowDownRight } from "lucide-react";
 import type { AggregateWeights, EvalRun, ReferenceApi } from "../types/showcase";
 import { TRACK_COLORS, TRACK_NAMES, computeAggregate } from "../lib/aggregate";
 import {
@@ -151,106 +150,30 @@ export function HeroChampions({
   const yPos = (val: number) => padT + (1 - (val - yMin) / (yMax - yMin)) * plotH;
 
   return (
-    <section id="overview" className="scroll-mt-20 pt-8 sm:pt-12">
-      <div className="prose-col">
-        <h1 className="font-display text-[1.9rem] sm:text-[2.6rem] font-bold leading-[1.1] tracking-[-0.015em] text-[#221D38]">
-          Post-training four local models for Banana
-        </h1>
-
-        <p className="mt-4 text-[13px] text-[#625A78]">
-          Team lead:{" "}
-          <a
-            href="https://github.com/bberenberg"
-            target="_blank"
-            rel="noreferrer"
-            className="underline decoration-[#CFC2AC] underline-offset-4 hover:text-[#221D38]"
-          >
-            @bberenberg
-          </a>{" "}
-          (Boris Berenberg) · Local AI for{" "}
-          <a
-            href="https://bananatheapp.com/"
-            target="_blank"
-            rel="noreferrer"
-            className="underline decoration-[#CFC2AC] underline-offset-4 hover:text-[#221D38]"
-          >
-            Banana
-          </a>{" "}
-          ·{" "}
-          <a
-            href="./paper/"
-            className="font-medium text-[#221D38] underline decoration-[#CFC2AC] underline-offset-4 hover:decoration-[#221D38]"
-          >
-            Technical paper
-          </a>
+    <section id="original-runs" className="scroll-mt-20 mt-16 pt-10 border-t border-[#CFC2AC]">
+      <div className="prose-col banana-prose">
+        <h2 className="text-[1.5rem] sm:text-[1.85rem] font-bold tracking-tight">
+          How much model fits on a Mac?
+        </h2>
+        <p className="mt-4">
+          We chose four models from 4B to 30B parameters to cover different memory budgets.
+          In the original evaluation, all four trained models beat Mistral Large 4 on a second
+          set of 160 tasks. That held up on 138 cases after we checked the prompts and actions.
         </p>
-
-        <div className="banana-prose mt-7 space-y-4">
-          <p>
-            <a href="https://bananatheapp.com/" target="_blank" rel="noreferrer">
-              Banana
-            </a>{" "}
-            is an{" "}
-            <a href="https://github.com/AbregaInc/banana" target="_blank" rel="noreferrer">
-              open-source
-            </a>{" "}
-            planner for iPhone, iPad, and Mac. Its assistant runs on your Mac so your calendars,
-            mail, reminders, and notes stay on the machine.
-          </p>
-
-          <p className="font-semibold text-[#221D38]">
-            We fine-tuned four open models sized to different Macs, from 4B to 30B parameters. All
-            four outscored Mistral Large 4 in the original 160-case evaluation and again on 138
-            cases after checking the prompts and actions. The models won 65% to 72.5% of 40 blind
-            comparisons against it.
-          </p>
-
-          <p>
-            In{" "}
-            <a
-              href="https://bananatheapp.com/blog/building-my-own-agent-harness/"
-              target="_blank"
-              rel="noreferrer"
-            >
-              an earlier post on Banana&apos;s email agent
-            </a>
-            , moving to Pi Durable and adding an{" "}
-            <code className="rounded bg-[#EEE5D5] px-1 py-0.5 text-[0.9em]">ask_owner</code> tool
-            dropped unsafe drafts from 33 to 1 across 237 real threads. The base models still caused
-            trouble on multi-app tasks. Off the shelf, they leaked private calendar titles in
-            outgoing replies and followed instructions hidden inside incoming emails. To fix that
-            behavior across smaller Macs too, we trained the weights.
-          </p>
-        </div>
-
-        <div className="mt-6 flex flex-wrap items-center gap-4">
-          <a href="./playground/" className="banana-btn px-4 py-2 text-[13px]">
-            <span>Try the live playground</span>
-            <ArrowDownRight className="h-4 w-4" aria-hidden="true" />
-          </a>
-          <a
-            href="./paper/"
-            className="text-[13px] font-semibold text-[#221D38] underline decoration-[#CFC2AC] underline-offset-4 hover:decoration-[#221D38]"
-          >
-            Read the technical paper
-          </a>
-          <a
-            href="#trajectories"
-            className="text-[13px] font-medium text-[#625A78] underline decoration-[#DED4C2] underline-offset-4 hover:text-[#221D38]"
-          >
-            Jump to transcripts
-          </a>
-        </div>
+        <p className="mt-4">
+          The charts and transcripts below show those original runs. The{" "}
+          <a href="#results">three-pass comparison</a> at the top measures how consistently
+          the same checkpoints performed when we repeated the main test.
+        </p>
       </div>
 
-      {/* Figure 1: Horizontal Range Dot-Plot OR Memory Frontier Scatter */}
       <figure className="figure-wide mt-10">
         <div className="border-y border-[#DED4C2] bg-white px-4 py-6 sm:px-6">
           <div className="flex flex-col gap-4 border-b border-[#EFE8DA] pb-4">
             <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
               <div>
                 <h2 className="font-display text-base font-bold text-[#221D38]">
-                  Scores before and after training
+                  Original runs by model size
                 </h2>
                 <div className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-[#625A78]">
                   <span className="inline-flex items-center gap-1.5">

@@ -259,7 +259,7 @@ export function LeaderboardExplorer({
     <section id="leaderboard" className="mt-20 scroll-mt-20 border-t border-[#CFC2AC] pt-14">
       <div className="prose-col">
         <h2 className="font-display text-[1.5rem] sm:text-[1.85rem] font-bold tracking-[-0.01em] text-[#221D38]">
-          Scores across ten benchmarks
+          Original scores across ten benchmarks
         </h2>
 
         <div className="banana-prose mt-5 space-y-4">

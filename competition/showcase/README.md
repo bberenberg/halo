@@ -1,25 +1,16 @@
-# Halo Competition Showcase (Private Pre-Release Build)
+# Banana Engineering interactive post
 
-Interactive React + TypeScript + Tailwind CSS showcase app backed strictly by verified competition data in [`public/showcase_data.json`](public/showcase_data.json). Built on Lovable's native Vite + Tailwind + Recharts + Lucide stack so it runs locally today at `/showcase/` and imports directly into Lovable before public submission.
-
-## Run Locally
+Build from this directory inside the competition checkout. The article uses the results in the track artifacts and the original runs in `public/showcase_data.json`. The technical paper at `paper/` renders `../WRITEUP_DRAFT.md` at build time. It keeps the original figures, supplementary tables and links back to the interactive studies.
 
 ```bash
-cd competition/showcase
-npm install
-npm test      # Vitest parity tests against halo_dashboard_server.py weights
-npm run dev     # Local dev server at http://localhost:5173/
-npm run build   # Outputs dist/ with relative asset paths (base: './')
+npm ci
+npm test
+npm run build
+npm run preview -- --host 127.0.0.1
 ```
 
-When served behind `halo_dashboard_server.py`:
-- `http://127.0.0.1:8970/` keeps the live SageMaker & Colab ops monitor.
-- `http://127.0.0.1:8970/showcase/` serves `competition/showcase/dist/`.
+Serve only `dist/` as a static site, either at the root or at a path ending in a slash. The local dashboard also serves this build at `/showcase/`. Use the same output directory for subsequent builds.
 
-## Migrating to Lovable
+The playground opens saved simulator comparisons. A build with `VITE_LIVE_PLAYGROUND=true` enables the separate Modal endpoint and sends the chosen prompt there only on an explicit live run. Live inference may incur charges.
 
-Upload this directory (or copy `src/`, `index.html`, `package.json`, and `public/showcase_data.json`) directly into Lovable, or pair it with our Lovable prompt. Because `vite.config.ts` sets `base: './'`, the app works identically at root `/` on Lovable and under `/showcase/` locally.
-
-## Privacy Status
-
-Repositories, datasets, checkpoints, and `submission.yaml` manifests (`final_review: false`) remain private prior to final pre-cutoff release.
+The private review site and the public competition handoff are separate. The build makes no changes to repository visibility, model access or submission flags.

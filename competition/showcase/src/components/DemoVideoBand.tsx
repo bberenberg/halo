@@ -13,7 +13,7 @@ export function DemoVideoBand() {
             className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#221D38] underline decoration-[#CFC2AC] underline-offset-4 hover:decoration-[#221D38]"
           >
             <Play className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Open live playground</span>
+            <span>Open the playground</span>
           </a>
         </div>
         <p className="mt-2 text-sm text-[#625A78]">
@@ -27,7 +27,7 @@ export function DemoVideoBand() {
           <video
             controls
             playsInline
-            preload="metadata"
+            preload="none"
             poster="./demo-poster.jpg"
             className="aspect-video w-full bg-[#171424]"
           >

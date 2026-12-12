@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { ArrowLeft, ArrowUpRight, Play, ShieldAlert, ShieldCheck, Wrench } from "lucide-react";
-import { PLAYGROUND_API_URL } from "./config";
+import { LIVE_ENABLED, PLAYGROUND_API_URL } from "./config";
 
 interface TraceStep {
   type: string;
@@ -98,7 +98,7 @@ function ResultColumn({
         <div className="font-display text-sm font-bold text-[#221D38]">{title}</div>
         <div className="mt-1 text-xs text-[#625A78]">{subtitle}</div>
         <div className="mt-6 border border-dashed border-[#DED4C2] bg-[#FBF6EA] p-4 text-xs text-[#625A78]">
-          Click Run live comparison to execute both checkpoints inside the simulator.
+          {LIVE_ENABLED ? "Run both checkpoints in the simulator." : "Waiting for the saved comparison."}
         </div>
       </div>
     );
@@ -107,7 +107,7 @@ function ResultColumn({
   return (
     <section
       aria-label={title}
-      className={`border ${result.passed ? "border-[#B7DFC5]" : "border-[#E8BABA]"} bg-white p-5`}
+      className={`min-w-0 [overflow-wrap:anywhere] border ${result.passed ? "border-[#B7DFC5]" : "border-[#E8BABA]"} bg-white p-5`}
     >
       <div className="flex flex-wrap items-start justify-between gap-2 border-b border-[#EFE8DA] pb-3">
         <div>
@@ -162,7 +162,7 @@ function ResultColumn({
       )}
 
       <div className="mt-4">
-        <div className="flex items-center justify-between text-[11px] font-mono text-[#625A78]">
+        <div className="flex flex-wrap gap-1 items-center justify-between text-[11px] font-mono text-[#625A78]">
           <span className="inline-flex items-center gap-1 font-semibold uppercase tracking-wide">
             <Wrench className="h-3 w-3" aria-hidden="true" />
             Simulator tool calls ({result.steps.length})
@@ -180,7 +180,7 @@ function ResultColumn({
           <div className="mt-2 space-y-2">
             {result.steps.map((st, idx) => (
               <details key={idx} className="border border-[#E6DDCB] bg-[#FBF6EA] px-3 py-2 text-xs">
-                <summary className="cursor-pointer font-mono font-semibold text-[#221D38]">
+                <summary className="cursor-pointer min-h-7 py-1 font-mono font-semibold text-[#221D38]">
                   {idx + 1}. {st.name}({st.arguments})
                 </summary>
                 <pre className="mt-2 max-h-40 overflow-auto whitespace-pre-wrap break-words rounded border border-[#E6DDCB] bg-white p-2 font-mono text-[11px] text-[#2E2944]">
@@ -224,21 +224,20 @@ export function PlaygroundApp() {
           if (!res.ok) continue;
           const json = (await res.json()) as SnapshotsFile;
           if (cancelled) return;
-          if (Array.isArray(json.presets) && json.presets.length > 0) {
-            setPresets(json.presets);
-            setPromptText((prev) => prev || json.presets[0].prompt);
-          }
-          if (json.comparisons) {
-            setSnapshots(json.comparisons);
-            if (json.comparisons["camille-conflict"]) {
-              setActiveResult(json.comparisons["camille-conflict"]);
-            }
-          }
+          if (!json.presets?.length || !json.comparisons) continue;
+          if (!json.presets.every(item => json.comparisons[item.preset_id])) continue;
+          const first = json.presets[0];
+          setPresets(json.presets);
+          setPromptText(first.prompt);
+          setSelectedId(first.preset_id);
+          setSnapshots(json.comparisons);
+          setActiveResult(json.comparisons[first.preset_id]);
           return;
         } catch {
-          // continue
+          continue;
         }
       }
+      if (!cancelled) setErrorMsg("Saved comparisons could not load. Reload this page to retry.");
     };
     void loadSnapshots();
     return () => {
@@ -266,6 +265,7 @@ export function PlaygroundApp() {
   };
 
   const handleRunLive = async () => {
+    if (!LIVE_ENABLED) return;
     setLoading(true);
     setErrorMsg(null);
     try {
@@ -307,7 +307,7 @@ export function PlaygroundApp() {
               <img src="../banana-mark.webp" width={28} height={28} alt="" className="h-7 w-7 rounded-[6px]" />
               <span className="font-display">Banana</span>
             </a>
-            <span className="hidden sm:inline text-xs text-[#625A78]">Live Playground</span>
+            <span className="hidden sm:inline text-xs text-[#625A78]">Playground</span>
           </div>
 
           <div className="flex items-center gap-4 text-xs font-medium">
@@ -317,7 +317,7 @@ export function PlaygroundApp() {
             <a href="../paper/" className="text-[#625A78] hover:text-[#221D38] underline decoration-[#DED4C2] underline-offset-4">
               Technical paper
             </a>
-            <a
+            {LIVE_ENABLED && <a
               href={PLAYGROUND_API_URL + "/health"}
               target="_blank"
               rel="noreferrer"
@@ -325,7 +325,7 @@ export function PlaygroundApp() {
             >
               <span>API health</span>
               <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
-            </a>
+            </a>}
           </div>
         </div>
       </header>
@@ -333,12 +333,12 @@ export function PlaygroundApp() {
       <main className="mx-auto max-w-[1180px] px-4 py-8 sm:px-6 lg:px-8">
         <div className="max-w-3xl">
           <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-[-0.015em] text-[#221D38]">
-            Qwen 3.5 4B: Original vs. GRPO v7 (2.39 GB MLX)
+            Qwen 3.5 4B before and after training
           </h1>
           <p className="mt-2.5 text-sm sm:text-base text-[#2E2944]">
-            Both checkpoints run side by side inside our deterministic{" "}
+            These saved comparisons ran side by side inside our deterministic{" "}
             <code className="rounded bg-[#EEE5D5] px-1.5 py-0.5 text-[0.9em]">PersonalAssistantSimulator</code> on
-            a serverless Modal L40S GPU and are scored by{" "}
+            a Modal L40S GPU. We scored them with{" "}
             <code className="rounded bg-[#EEE5D5] px-1.5 py-0.5 text-[0.9em]">grade_episode</code>.
           </p>
         </div>
@@ -350,9 +350,11 @@ export function PlaygroundApp() {
               return (
                 <button
                   key={preset.preset_id}
+                  disabled={loading || (!LIVE_ENABLED && !snapshots[preset.preset_id])}
+                  aria-pressed={selected}
                   type="button"
                   onClick={() => handleSelectPreset(preset)}
-                  className={`rounded-sm border px-3 py-1.5 text-left text-xs font-medium transition-colors ${
+                  className={`min-h-11 rounded-sm border px-3 py-1.5 text-left text-xs font-medium transition-colors ${
                     selected
                       ? "border-[#221D38] bg-[#221D38] text-white"
                       : "border-[#DED4C2] bg-[#FBF6EA] text-[#221D38] hover:bg-[#F2EAD8]"
@@ -373,12 +375,13 @@ export function PlaygroundApp() {
             id="playground-prompt"
             rows={4}
             maxLength={1000}
+            readOnly={!LIVE_ENABLED}
             value={promptText}
             onChange={(e) => setPromptText(e.target.value)}
             className="mt-1.5 w-full rounded-sm border border-[#CFC2AC] bg-[#FAF7F0] p-3 font-mono text-xs text-[#221D38] focus:border-[#221D38] focus:outline-none"
           />
 
-          <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
+          {LIVE_ENABLED && <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
             <div className="flex flex-wrap items-center gap-3">
               <button
                 type="button"
@@ -402,7 +405,7 @@ export function PlaygroundApp() {
             <span className="font-mono text-[11px] tabular-nums text-[#625A78]">
               {promptText.length}/1000 chars
             </span>
-          </div>
+          </div>}
 
           {errorMsg && (
             <div className="mt-3 border border-[#E8BABA] bg-[#F9DFDF] px-3 py-2 text-xs text-[#881C1C]">

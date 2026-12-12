@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { renderManuscript } from "./src/lib/manuscript";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "vite";
@@ -8,7 +10,23 @@ const rootDir = fileURLToPath(new URL(".", import.meta.url));
 
 export default defineConfig({
   base: "./",
-  plugins: [react(), tailwindcss()],
+  plugins: [
+    react(),
+    tailwindcss(),
+    {
+      name: "banana-writeup",
+      resolveId(id) {
+        if (id === "virtual:banana-writeup") return "\0" + id;
+      },
+      load(id) {
+        if (id !== "\0virtual:banana-writeup") return;
+        const source = resolve(rootDir, "../WRITEUP_DRAFT.md");
+        this.addWatchFile(source);
+        const chapters = renderManuscript(readFileSync(source, "utf8"));
+        return "export default " + JSON.stringify(chapters);
+      },
+    },
+  ],
   build: {
     outDir: "dist",
     sourcemap: false,

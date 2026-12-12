@@ -1,26 +1,39 @@
 import { Menu, X, ArrowUpRight } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 const NAV_LINKS = [
-  { href: "#why-four-sizes", label: "Model sizes" },
+  { href: "#results", label: "Results" },
+  { href: "#calendar", label: "Calendar" },
+  { href: "#demo-video", label: "Demo" },
   { href: "#leaderboard", label: "Scoreboard" },
-  { href: "#progression", label: "Safety" },
-  { href: "#engineering", label: "Fixes" },
-  { href: "#limitations", label: "Limits" },
+  { href: "#trajectories", label: "Transcripts" },
   { href: "#reproduce", label: "Reproduce" },
   { href: "./playground/", label: "Playground" },
-  { href: "./paper/", label: "Paper" },
 ];
 
 export function TopNav() {
   const [mobileOpen, setMobileOpen] = useState(false);
 
+  const menuButton = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    if (!mobileOpen) return;
+    const close = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setMobileOpen(false);
+        menuButton.current?.focus();
+      }
+    };
+    document.addEventListener("keydown", close);
+    return () => document.removeEventListener("keydown", close);
+  }, [mobileOpen]);
+
   return (
     <header className="sticky top-0 z-30 border-b border-[#DED4C2] bg-[#FBF6EA]">
-      <div className="mx-auto flex h-16 max-w-[1180px] items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
-        <div className="flex shrink-0 items-center gap-3">
+      <div className="mx-auto flex h-16 max-w-[1180px] items-center justify-between gap-2 px-4 sm:px-6 lg:px-8">
+        <div className="flex shrink-0 items-center gap-2">
           <a
-            href="#top"
+            href="#top" aria-label="Banana" onClick={() => setMobileOpen(false)}
             className="flex items-center gap-2.5 text-[#221D38] whitespace-nowrap"
           >
             <img
@@ -30,7 +43,7 @@ export function TopNav() {
               alt=""
               className="h-8 w-8 shrink-0 rounded-[7px]"
             />
-            <span className="font-display text-[19px] font-bold tracking-[-0.01em]">
+            <span className="font-display max-[355px]:hidden text-[19px] font-bold tracking-[-0.01em]">
               Banana
             </span>
           </a>
@@ -39,39 +52,30 @@ export function TopNav() {
           </span>
         </div>
 
-        <nav className="hidden xl:flex items-center gap-1" aria-label="Article sections">
+        <nav className="hidden lg:flex items-center" aria-label="Article sections">
           {NAV_LINKS.map((item) => (
             <a
               key={item.href}
               href={item.href}
-              className="rounded-sm px-2.5 py-1.5 text-[13px] font-medium text-[#625A78] transition-colors hover:bg-[#F2EAD8] hover:text-[#221D38] whitespace-nowrap"
+              className="inline-flex min-h-11 items-center rounded-sm px-2.5 py-1.5 text-[13px] font-medium text-[#625A78] transition-colors hover:bg-[#F2EAD8] hover:text-[#221D38] whitespace-nowrap"
             >
               {item.label}
             </a>
           ))}
         </nav>
 
-        <div className="flex shrink-0 items-center gap-3">
+        <div className="flex shrink-0 items-center gap-2">
           <a
-            href="https://bananatheapp.com/"
-            target="_blank"
-            rel="noreferrer"
-            className="hidden md:inline-flex items-center gap-1 rounded-sm px-2 py-1.5 text-[13px] font-medium text-[#625A78] transition-colors hover:bg-[#F2EAD8] hover:text-[#221D38] whitespace-nowrap"
+            href="./paper/"
+            className="banana-btn min-h-10 px-3 text-xs whitespace-nowrap"
           >
-            <span>bananatheapp.com</span>
-            <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
-          </a>
-
-          <a
-            href="#reproduce"
-            className="banana-btn hidden sm:inline-flex px-3 py-1 text-xs whitespace-nowrap"
-          >
-            <span>Get the models</span>
+            Full writeup <ArrowUpRight className="h-4 w-4" aria-hidden="true" />
           </a>
 
           <button
+            ref={menuButton}
             type="button"
-            className="inline-flex xl:hidden h-11 w-11 items-center justify-center rounded-sm border border-[#CFC2AC] bg-white text-[#221D38] hover:bg-[#F2EAD8]"
+            className="inline-flex lg:hidden h-11 w-11 items-center justify-center rounded-sm border border-[#CFC2AC] bg-white text-[#221D38] hover:bg-[#F2EAD8]"
             onClick={() => setMobileOpen((prev) => !prev)}
             aria-expanded={mobileOpen}
             aria-label={mobileOpen ? "Close navigation menu" : "Open navigation menu"}
@@ -83,7 +87,7 @@ export function TopNav() {
 
       {mobileOpen && (
         <nav
-          className="xl:hidden border-t border-[#DED4C2] bg-[#FBF6EA] px-4 py-3"
+          className="absolute w-full max-h-[calc(100dvh-4rem)] overflow-auto shadow-lg lg:hidden border-t border-[#DED4C2] bg-[#FBF6EA] px-4 py-3"
           aria-label="Mobile section navigation"
         >
           <div className="flex flex-col gap-1">

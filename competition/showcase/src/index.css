@@ -189,3 +189,92 @@
     transition-duration: 0.01ms !important;
   }
 }
+
+.post-intro {
+  display: grid;
+  grid-template-columns: 1.9fr 1fr;
+  align-items: center;
+  gap: 1rem;
+  padding-top: clamp(2rem, 4.2vw, 3.5rem);
+  padding-bottom: .65rem;
+}
+
+.post-meta {
+  display: flex;
+  align-items: center;
+  gap: .9rem;
+  color: var(--dim);
+  font: 500 .76rem/1.5 var(--mono);
+}
+
+.post-meta span + span {
+  border-left: 1px solid var(--line-strong);
+  padding-left: .9rem;
+}
+
+.post-intro h1 {
+  font-size: clamp(2.5rem, 4.95vw, 3.95rem);
+  letter-spacing: -.06em;
+  font-weight: 700;
+  line-height: 1.12;
+  margin-block: 1rem 1.4rem;
+  text-wrap: balance;
+}
+
+.post-intro mark {
+  color: inherit;
+  background: linear-gradient(transparent 63%, var(--banana) 63% 90%, transparent 90%);
+}
+
+.post-intro p, .post-bridge p {
+  font-size: clamp(1rem, 1.4vw, 1.125rem);
+  line-height: 1.6;
+  color: var(--body-ink);
+  max-width: 63ch;
+  margin-top: .75rem;
+}
+
+.post-intro p a, .post-bridge a {
+  text-decoration: underline;
+  text-decoration-color: var(--line-strong);
+  text-underline-offset: .22em;
+}
+
+.post-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .35rem 1.6rem;
+  margin-top: 1.5rem;
+}
+
+.post-actions a, .post-bridge a {
+  display: inline-flex;
+  align-items: center;
+  gap: .45rem;
+  min-height: 44px;
+  font-size: .86rem;
+  font-weight: 600;
+}
+
+.post-actions a.banana-btn { padding-inline: 1rem; }
+.post-actions a:not(.banana-btn):hover, .post-bridge a:hover { text-decoration: underline; }
+.post-bridge { margin-block: 1.6rem; }
+.post-sketch { width: 100%; }
+
+@media (max-width: 900px) {
+  .post-intro { grid-template-columns: minmax(0, 1fr); padding-bottom: 0; }
+  .post-sketch { display: none; }
+  .post-intro h1 { font-size: clamp(1.7rem, 8.35vw, 3.4rem); margin-block: .85rem 1rem; }
+  .post-intro p { max-width: 100%; }
+  .post-meta { font-size: .68rem; gap: .65rem; }
+  .post-meta span + span { padding-left: .65rem; }
+  .post-actions { column-gap: 1rem; margin-top: 1.15rem; }
+}
+
+@media (max-width: 540px) {
+  .post-actions a:last-child { display: none; }
+  .post-actions a { font-size: .8rem; }
+  .post-actions a.banana-btn { padding-inline: .7rem; }
+  .post-meta { font-size: clamp(.58rem, 2.7vw, .7rem); }
+}

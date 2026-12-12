@@ -1,5 +1,8 @@
 import { useEffect, useState } from "react";
 import type { EvalRun, ShowcaseData } from "./types/showcase";
+import { PostIntro } from "./components/PostIntro";
+import { MatchedResults } from "./components/MatchedResults";
+import { CalendarStudy } from "./components/CalendarStudy";
 import { TopNav } from "./components/TopNav";
 import { HeroChampions } from "./components/HeroChampions";
 import { DemoVideoBand } from "./components/DemoVideoBand";
@@ -89,12 +92,12 @@ export function App() {
 
   const handleSelectTrackForTable = (track: string) => {
     setTrackFilter(track);
-    document.getElementById("leaderboard")?.scrollIntoView({ behavior: "smooth" });
+    document.getElementById("leaderboard")?.scrollIntoView({ behavior: "auto" });
   };
 
   const handleInspectEpisode = (episodeId: string) => {
     setSelectedEpisodeId(episodeId);
-    document.getElementById("trajectories")?.scrollIntoView({ behavior: "smooth" });
+    document.getElementById("trajectories")?.scrollIntoView({ behavior: "auto" });
   };
 
   return (
@@ -103,6 +106,19 @@ export function App() {
 
       <main className="mx-auto max-w-[1180px] px-4 sm:px-6 lg:px-8">
         <article>
+          <PostIntro />
+          <MatchedResults />
+          <CalendarStudy />
+          <div className="prose-col post-bridge">
+            <p>
+              Better scheduling came with a cost. The new Qwen model slipped from 118 to 112
+              on 150 instruction-following tasks. We kept the original checkpoint for scoring.
+            </p>
+            <a href="./paper/#when-should-the-assistant-name-the-weekday">Read the training study</a>
+          </div>
+
+          <DemoVideoBand />
+
           <HeroChampions
             champions={championList}
             runs={data.runs}
@@ -111,8 +127,6 @@ export function App() {
             asrPenaltyMult={data.aggregate_spec.asr_penalty_mult}
             onSelectTrackForTable={handleSelectTrackForTable}
           />
-
-          <DemoVideoBand />
 
           <BananaStorySection
             runs={data.runs}

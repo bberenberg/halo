@@ -208,7 +208,7 @@ export const COMPUTE_LEDGER_TABLE: ComputeLedgerRow[] = [
 ];
 
 export const CITATION_BIBTEX = `@misc{berenberg2026bananapa,
-  title={Banana-PA: Post-Training Four Open Local Models for Private Personal Assistance},
+  title={Reliable, Private Personal Assistants Across Four Open-Weight Models},
   author={Berenberg, Boris},
   year={2026},
   month={December},

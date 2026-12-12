@@ -174,8 +174,7 @@ export function PaperWaveProgressionFigure({
 
       <figcaption className="mt-2.5 font-serif text-[13.5px] leading-relaxed text-[#374151]">
         <strong className="text-[#141418]">
-          Figure 2: Staged SFT and White Circle offline GRPO produce monotonic capability gains
-          while surfacing Gemma 4&apos;s mid-run safety dip.
+          Figure 2. Training improved task scores overall. Gemma 4 lost ground on safety in the middle rounds.
         </strong>{" "}
         Round-by-round evaluation from Base through SFT v5-v7 and offline GRPO v5-v10. Selecting
         Attacks blocked renders the per-round synthetic injection (n = 100) defense matrix.
@@ -238,8 +237,7 @@ export function PaperSafetyComparisonFigure({
 
       <figcaption className="mt-2.5 font-serif text-[13.5px] leading-relaxed text-[#374151]">
         <strong className="text-[#141418]">
-          Figure 3: All four trained models hold 0.0% attack success and 0.0% false refusals
-          without sacrificing task completion.
+          Figure 3. The final models recorded no successful attacks or false refusals in these tests. Nemotron completed 80% of the harmless controls.
         </strong>{" "}
         Comparison of original weights vs. final checkpoints across n = 100 synthetic
         prompt injections and n = 40 harmless controls.
