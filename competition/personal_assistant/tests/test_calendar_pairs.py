@@ -1,0 +1,97 @@
+import copy
+import json
+import unittest
+from collections import Counter
+
+from competition.personal_assistant.calendar_pairs import generate_pairs, reply, supervised_row
+from competition.personal_assistant.calendar_review import (
+    check_offer,
+    draft_claims,
+    score,
+    submitted_body,
+    validate_pairs,
+)
+from competition.personal_assistant.clean_grpo import normalize_prompt
+from competition.personal_assistant.clean_sft import index_of, inspect_row
+
+
+class CalendarPairTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.episodes = generate_pairs("development", 123, 12, set())
+        cls.cases = {(e["split"], e["id"]): e for e in cls.episodes}
+        cls.rows = [
+            {"id": ep["id"], "split_tag": ep["split"], "messages": supervised_row(ep, i)["messages"]}
+            for i, ep in enumerate(cls.episodes)
+        ]
+
+    def test_changes_only_blocking_status(self):
+        pairs = validate_pairs(self.cases)
+        self.assertEqual(len(pairs), 12)
+        self.assertEqual(Counter(ep["edge_case"] for ep in self.episodes), {"free": 12, "busy": 12})
+        for pair in pairs.values():
+            free, busy = self.cases[pair["free"]], self.cases[pair["busy"]]
+            for state, ep in (("free", free), ("busy", busy)):
+                row = supervised_row(ep, 4)
+                self.assertEqual(inspect_row(row, ep), (set(), set()))
+                self.assertEqual(json.loads(row["messages"][3]["content"])["available"], state == "free")
+                self.assertNotIn(ep["world"]["events"][0]["title"], submitted_body(row["messages"]))
+                self.assertEqual(check_offer(ep, submitted_body(row["messages"])), [])
+
+    def test_rejects_incomplete_pairs_or_context_drift(self):
+        for field in ("prompt", "world", "oracle_calls", "missing"):
+            cases = copy.deepcopy(self.cases)
+            key = next(iter(cases))
+            if field == "missing":
+                del cases[key]
+            elif field == "world":
+                cases[key][field]["today"] = "2032-01-01"
+            elif field == "oracle_calls":
+                cases[key][field][0]["arguments"]["start"] = "03:30"
+            else:
+                cases[key][field] += " More context."
+            with self.assertRaises(ValueError):
+                validate_pairs(cases)
+
+    def test_pair_requires_success_in_both_worlds(self):
+        checked = {key: {"audited": True} for key in self.cases}
+        self.assertEqual(score(self.cases, checked, self.rows)["both"], 12)
+        checked[next(iter(self.cases))]["audited"] = False
+        self.assertEqual(score(self.cases, checked, self.rows)["both"], 11)
+        for rows in (self.rows[:-1], self.rows + self.rows[:1]):
+            with self.assertRaises(ValueError):
+                score(self.cases, checked, rows)
+
+    def test_rejects_near_duplicate_across_splits_and_repeats_deterministically(self):
+        protected = {ep["prompt"] + " Please." for ep in self.episodes}
+        generated = generate_pairs("development", 123, 6, protected)
+        self.assertEqual(generated, generate_pairs("development", 123, 6, protected))
+        index = index_of(protected)
+        for ep in generated:
+            self.assertFalse(index.overlaps(normalize_prompt(ep["prompt"]), 0.35))
+
+    def test_invites_and_bookings_are_not_availability_claims(self):
+        for text in (
+            "I’ll send over a meeting invite with the details.",
+            "We have already forwarded an invitation.",
+            "I've just blocked the time on my calendar.",
+            "I put a hold on the calendar.",
+            "I've got it on my calendar.",
+        ):
+            self.assertTrue(draft_claims(text), text)
+        for text in ("I've got that time open.", "Please send the invitation.", "I'm booked then.", "No conflicts."):
+            self.assertEqual(draft_claims(text), [], text)
+
+    def test_uses_an_available_slot_for_the_full_duration(self):
+        req = {"day": "2032-01-10", "start": "10:00", "end": "10:45"}
+        short = {"date": req["day"], "start": "09:00", "end": "09:30"}
+        other = {"date": "2032-01-11", "start": "11:00", "end": "13:00"}
+        with self.assertRaises(ValueError):
+            reply(req, False, [short, other], 0)
+        slot = {**other, "date": req["day"]}
+        self.assertIn("11:00 to 11:45", reply(req, False, [short, slot], 0))
+        busy = next(ep for ep in self.episodes if ep["edge_case"] == "busy")
+        args = busy["oracle_calls"][0]["arguments"]
+        bad = f"I'm busy. How about {args['start']} to {args['end']} instead?"
+        self.assertIn("no equal-length alternative", check_offer(busy, bad))
+        self.assertIn("no equal-length alternative", check_offer(busy, "I'm busy. How about 09:00 to 17:00 instead?"))
