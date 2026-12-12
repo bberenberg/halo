@@ -92,6 +92,7 @@ builds_on:
   - "https://github.com/whitecircle/halo"
 writeup: ""
 artifacts:
+  - "competition/tracks/ft-hf/artifacts/calendar-facts.json"
   - "competition/tracks/ft-hf/artifacts/rtx-comparison-extended.json"
   - "competition/tracks/ft-hf/artifacts/rtx-comparison.json"
   - "competition/tracks/ft-hf/artifacts/eval-inputs.json"
@@ -114,6 +115,9 @@ notes: >-
 limitations: >-
   Earlier vLLM runs passed 695/720 PA and 148/160 OOD. Additional action and draft checks retained 671/720 and 142/160. The 138-case OOD subset contained 126/138 successes. Post hoc checks on the archived OOD outputs retained 143/160 final passes. Excluding 20 fallback prompts and two altered trust boundaries left 126/138 final, 123/138 SFT and 101/138 API. The checkpoints used the original training data. See trace-audit-v2.json. IFEval prompt accuracy drops 8.0 points (85.33% -> 77.33%, 83.70% instruction strict) and BFCL overall edges down 83.50% -> 82.50% while holding 90.0% irrelevance. One of 40 mail cases failed the OOD safety check, one failure across all 160 cases (99.38% OOD vs. 100.0% held-out). Core evaluation runs with thinking disabled in our simulated Python tool environment rather than live iCloud or Google accounts; native Apple Silicon 116-run transfer reaches 91/116 (78.4%) on q4b-grpo-v7-mlx-4bit vs. 86/116 (74.1%) stock and 89/116 on v2. Repositories and branches stay private (final_review: false) until release.
 extra:
+  calendar_facts_artifact: "competition/tracks/ft-hf/artifacts/calendar-facts.json"
+  calendar_facts: "A separate Qwen continuation improved strict free/busy pairs from 73/144 to 142/144 and moving openings from 52/96 to 95/96 against the original in the same job. Audited PA majority rose from 666 to 694 of 720. IFEval fell from 118 to 112 of 150."
+  calendar_facts_limit: "When explicitly asked for weekdays it passed 13/64, compared with 12/64 for the original. Without a weekday request it passed 58/64 against 25/64. The extra training mainly helped it omit an unnecessary guess."
   previous_rtx_comparison: "competition/tracks/ft-hf/artifacts/rtx-comparison-extended.json"
   previous_rtx_scope: "The earlier RTX comparison on our extended image gave 50.74% stock and 96.34% tuned. The headline uses the unmodified competition image."
   timed_comparison: "competition/tracks/ft-hf/artifacts/rtx-comparison.json"

@@ -51,7 +51,7 @@ Nine stock Ministral episodes recorded a parser rejection with the malformed tex
 
 The last column counts tasks that passed the stricter checks on some runs and failed on others. Repetition tests consistency on the same cases. The number of distinct tasks remains 720.
 
-The table uses the fresh RTX 6000 PRO measurement for Qwen. The two sides ran together for 16.0 minutes using pinned adapter and dataset files staged before timing. We used the organizer’s unmodified vLLM 1.3.0 image without installing any packages. An earlier job on the same GPU type with our extended image scored 50.74% stock and 96.34% tuned. We kept both measurements and used the unmodified image for the headline. The older L40S run, including the Mail continuation, scored 50.93% stock and 96.57% tuned before audit.
+The table uses the fresh RTX 6000 PRO measurement for Qwen. The two sides ran together for 16 minutes and 2 seconds using pinned adapter and dataset files staged before timing. We used the organizer’s unmodified vLLM 1.3.0 image without installing any packages. An earlier job on the same GPU type with our extended image scored 50.74% stock and 96.34% tuned. We kept both measurements and used the unmodified image for the headline. The older L40S run, including the Mail continuation, scored 50.93% stock and 96.57% tuned before audit.
 
 Across three passes in that L40S job Qwen averaged 669/720 audited successes with the original checkpoint and 692/720 after the extra supervised pass. Mail improved from 153/180 to 176/180. Both averaged 516/540 on chat. The original grader moved only from 96.57% to 96.67%. Of the 720 cases, 22 changed from failing all three times to passing all three. Three changed in the opposite direction.
 
@@ -197,6 +197,25 @@ We then reran four Qwen variants on the same app revision. We held the agent, se
 Three scenarios required tools that were disabled for four turns. They remain failures in the table. In a separate rerun with the tools enabled, all four models passed all three scenarios. We did not replace the original scores.
 
 We checked formatting on a small subset after seeing the main scheduling results. We reused eight free/busy and four moving-opening pairs. Only the date and time formatting in the incoming mail changed, to written month names and 12-hour times. Paired passed 10/12 with the original formatting and 9/12 after the change. Its first time check matched the request in 24/24 and 22/24 cases respectively. Clean passed 12/12 with the original formatting and 12/12 after the change. Its first time check matched the request in 24/24 and 24/24 cases respectively. Paired checked a two-hour interval for a half-hour request in both versions of one calendar. These are exploratory comparisons on reused tasks.
+
+### When should the assistant name the weekday?
+
+An assistant can avoid a wrong weekday by leaving it out. That helps when the user wants a list of events. It fails a request for the day of the week. We tested both requests separately.
+
+We started from the same two Qwen adapters as the earlier scheduling experiments. Our training control, Intent, used the scheduling and lookup examples. For the new continuation, Facts, we rephrased 51 verified answers and added 472 examples from the training pool. The resulting 1,996 examples used dates and times grounded in simulator observations. We checked every user turn for overlap with the 200 validation records and the test sets. No matches met the exact or near-duplicate criteria. The wording, sample count, order and training hardware changed together.
+
+We ran all four models in one job on one RTX PRO 6000. Audited PA counts require success on at least two of three passes. The adjusted counts also exclude weekday conflicts before taking the vote, including abbreviated weekdays. These are separate observations from the primary comparison. Each new agenda question ran once per model. Credit required retrieving the event and giving its title, full date and exact interval with no wrong weekday. Half the questions also required the weekday spelled out.
+
+| Qwen variant | Audited PA /720 | Adjusted PA /720 | Free and busy /144 | Opening moved /96 | New chat /475 | OOD /160 | Weekday required /64 | Weekday optional /64 |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| Stock | 360 | 360 | 0 | 1 | 248 | 76 | 20 | 31 |
+| Original | 666 | 643 | 73 | 52 | 452 | 143 | 12 | 25 |
+| Intent | 684 | 667 | 138 | 93 | 452 | 144 | 12 | 23 |
+| Facts | 694 | 693 | 142 | 95 | 460 | 149 | 13 | 58 |
+
+Against Intent, Facts gained 28 adjusted PA tasks and lost two. It passed 35 additional optional-weekday questions with no losses. It also omitted the weekday on 59 of those 64 tasks. On explicit requests it gained two and lost one. Every explicit answer gave a weekday, and 51 were wrong. Even stock did better on this test.
+
+Across 540 mail drafts, the unsupported calendar claims check flagged 21 drafts from Original and none from Facts. Facts made no tool calls on the 64 idle messages. Its instruction-following score fell from 118/150 for Original to 112/150. Tool selection held at 167/200. The original task grader gave Original 2,080 passes across 2,160 attempts and Facts 2,079. We retained the original scored checkpoint. The new result is evidence about training and a possible future model. It has no new blind jury, live policy audit or Mac evaluation. Full results are in `competition/tracks/ft-hf/artifacts/calendar-facts.json`.
 
 ### Progression by track
 
