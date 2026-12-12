@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import type { EvalRun, ShowcaseData } from "./types/showcase";
+import { ModelDecision } from "./components/ModelDecision";
 import { PostIntro } from "./components/PostIntro";
 import { MatchedResults } from "./components/MatchedResults";
 import { CalendarStudy } from "./components/CalendarStudy";
@@ -109,13 +110,7 @@ export function App() {
           <PostIntro />
           <MatchedResults />
           <CalendarStudy />
-          <div className="prose-col post-bridge">
-            <p>
-              Better scheduling came with a cost. The new Qwen model slipped from 118 to 112
-              on 150 instruction-following tasks. We kept the original checkpoint for scoring.
-            </p>
-            <a href="./paper/#when-should-the-assistant-name-the-weekday">Read the training study</a>
-          </div>
+          <ModelDecision />
 
           <DemoVideoBand />
 
