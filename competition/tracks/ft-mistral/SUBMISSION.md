@@ -30,7 +30,7 @@ bash -lc 'set -euo pipefail; halo launch sft competition/configs/ministral3-14b-
 Score the pinned checkpoints with the command below. Both commands require access to the model and data repositories.
 
 ```bash
-PYTHONPATH=. python3 -m competition.personal_assistant.matched_runs --manifest competition/tracks/ft-mistral/submission.yaml --out /tmp/halo-matched-ft-mistral --repeats 3
+PYTHONPATH=. python3 -m competition.personal_assistant.matched_runs --manifest competition/tracks/ft-mistral/submission.yaml --out /tmp/halo-matched-ft-mistral --repeats 3 --fresh-run
 ```
 
 See `competition/tracks/ft-mistral/artifacts/calendar-study.json` for all variants and limitations.

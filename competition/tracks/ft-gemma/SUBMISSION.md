@@ -26,7 +26,7 @@ bash -lc 'set -euo pipefail; halo launch sft competition/configs/gemma4-26b-a4b-
 Score the pinned checkpoints with the command below. Both commands require access to the model and data repositories.
 
 ```bash
-PYTHONPATH=. python3 -m competition.personal_assistant.matched_runs --manifest competition/tracks/ft-gemma/submission.yaml --out /tmp/halo-matched-ft-gemma --repeats 3
+PYTHONPATH=. python3 -m competition.personal_assistant.matched_runs --manifest competition/tracks/ft-gemma/submission.yaml --out /tmp/halo-matched-ft-gemma --repeats 3 --fresh-run
 ```
 
 ## What it builds on

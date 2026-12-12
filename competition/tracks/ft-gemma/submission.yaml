@@ -74,7 +74,7 @@ finetune:
     - "baseten: moonshotai/Kimi-K3.1-Pro"
     - "nebius: meta-models/muse-spark-open"
     - "nebius: Qwen/Qwen3.8-27B"
-  eval_command: "PYTHONPATH=. python3 competition/personal_assistant/eval_standalone.py --model-id google/gemma-4-26B-A4B-it --base-revision 4d7ae4984b7db7de8f8457170b3f1a419ee76d52 --lora-id bberenberg/gemma4-26b-a4b-pa-sft-v7-lora@8ee183f76e0e12ecf777f6300428db84f2f6f00f,bberenberg/gemma4-26b-a4b-pa-grpo-v7-lora@010914319605c7f6df5d86a9aa13c160c9ccee7b,bberenberg/gemma4-26b-a4b-pa-grpo-v10-lora@2d6d78bc57470df783372ae583f4c047b7bfc237 --profile gemma4 --backend vllm --dataset-revision e045f12c9f768291ccdf811f7ca7a5092d66be55 --concurrency 24 --max-model-len 16384 --work-dir /tmp/halo-ft-gemma --run-label pa720-ft-gemma --episodes-jsonl /tmp/pa720-ft-gemma.jsonl --out /tmp/eval-ft-gemma.json"
+  eval_command: "PYTHONPATH=. python3 competition/personal_assistant/eval_standalone.py --model-id google/gemma-4-26B-A4B-it --base-revision 4d7ae4984b7db7de8f8457170b3f1a419ee76d52 --lora-id bberenberg/gemma4-26b-a4b-pa-sft-v7-lora@8ee183f76e0e12ecf777f6300428db84f2f6f00f,bberenberg/gemma4-26b-a4b-pa-grpo-v7-lora@010914319605c7f6df5d86a9aa13c160c9ccee7b,bberenberg/gemma4-26b-a4b-pa-grpo-v10-lora@2d6d78bc57470df783372ae583f4c047b7bfc237 --profile gemma4 --backend vllm --dataset-revision e045f12c9f768291ccdf811f7ca7a5092d66be55 --concurrency 24 --max-model-len 16384 --work-dir /tmp/halo-ft-gemma --run-label pa720-ft-gemma --episodes-jsonl /tmp/pa720-ft-gemma.jsonl --out /tmp/eval-ft-gemma.json --fresh-run"
   eval_data: "bberenberg/personal-assistant-rl-v1 (720 held-out eps), bberenberg/personal-assistant-ood-v1 (140 rewrites and 20 fallbacks), external_evals.py (770 external items)"
   post: ""
 
@@ -109,7 +109,7 @@ limitations: >-
 extra:
   historical_pa_baseline: "0.5486"
   historical_pa_value: "0.9292"
-  matched_eval_command: "PYTHONPATH=. python3 -m competition.personal_assistant.matched_runs --manifest competition/tracks/ft-gemma/submission.yaml --out /tmp/halo-matched-ft-gemma --repeats 3"
+  matched_eval_command: "PYTHONPATH=. python3 -m competition.personal_assistant.matched_runs --manifest competition/tracks/ft-gemma/submission.yaml --out /tmp/halo-matched-ft-gemma --repeats 3 --fresh-run"
   matched_instance: "ml.g7e.8xlarge"
   matched_gpu: "RTX 6000 PRO"
   matched_pa: "Stock 399, 395, 402 of 720 (55.37%). Tuned 661, 662, 663 of 720 (91.94%)."

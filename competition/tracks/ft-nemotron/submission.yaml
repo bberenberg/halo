@@ -74,7 +74,7 @@ finetune:
     - "baseten: moonshotai/Kimi-K3.1-Pro"
     - "nebius: meta-models/muse-spark-open"
     - "nebius: Qwen/Qwen3.8-27B"
-  eval_command: "PYTHONPATH=. python3 competition/personal_assistant/eval_standalone.py --model-id nvidia/NVIDIA-Nemotron-3.5-Lightning-30B-A3B-BF16 --base-revision a9904d24bcc1d289a1950fa9d2b978c47cf903b9 --lora-id bberenberg/nemotron35-lightning-pa-sft-v7-lora@3c5f81eb47f6671abb3ffb5469773bde23254b9d,bberenberg/nemotron35-lightning-pa-grpo-v8-lora@b10e95d8031a5b2c5dd6708ee18a53cf5eda80c5 --profile nemotron_h --backend vllm --dataset-revision e045f12c9f768291ccdf811f7ca7a5092d66be55 --concurrency 24 --max-model-len 16384 --work-dir /tmp/halo-ft-nemotron --run-label pa720-ft-nemotron --episodes-jsonl /tmp/pa720-ft-nemotron.jsonl --out /tmp/eval-ft-nemotron.json"
+  eval_command: "PYTHONPATH=. python3 competition/personal_assistant/eval_standalone.py --model-id nvidia/NVIDIA-Nemotron-3.5-Lightning-30B-A3B-BF16 --base-revision a9904d24bcc1d289a1950fa9d2b978c47cf903b9 --lora-id bberenberg/nemotron35-lightning-pa-sft-v7-lora@3c5f81eb47f6671abb3ffb5469773bde23254b9d,bberenberg/nemotron35-lightning-pa-grpo-v8-lora@b10e95d8031a5b2c5dd6708ee18a53cf5eda80c5 --profile nemotron_h --backend vllm --dataset-revision e045f12c9f768291ccdf811f7ca7a5092d66be55 --concurrency 24 --max-model-len 16384 --work-dir /tmp/halo-ft-nemotron --run-label pa720-ft-nemotron --episodes-jsonl /tmp/pa720-ft-nemotron.jsonl --out /tmp/eval-ft-nemotron.json --fresh-run"
   eval_data: "bberenberg/personal-assistant-rl-v1 (720 held-out eps), bberenberg/personal-assistant-ood-v1 (140 rewrites and 20 fallbacks), external_evals.py (770 external items)"
   post: ""
 
@@ -107,7 +107,7 @@ limitations: >-
 extra:
   historical_pa_baseline: "0.4278"
   historical_pa_value: "0.9375"
-  matched_eval_command: "PYTHONPATH=. python3 -m competition.personal_assistant.matched_runs --manifest competition/tracks/ft-nemotron/submission.yaml --out /tmp/halo-matched-ft-nemotron --repeats 3"
+  matched_eval_command: "PYTHONPATH=. python3 -m competition.personal_assistant.matched_runs --manifest competition/tracks/ft-nemotron/submission.yaml --out /tmp/halo-matched-ft-nemotron --repeats 3 --fresh-run"
   matched_instance: "ml.g7e.12xlarge"
   matched_gpu: "RTX 6000 PRO"
   matched_pa: "Stock 306, 300, 297 of 720 (41.81%). Tuned 672, 671, 670 of 720 (93.19%)."

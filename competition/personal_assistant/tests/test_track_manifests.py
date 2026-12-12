@@ -218,6 +218,8 @@ class TrackManifestValidationTests(unittest.TestCase):
             extra = doc["extra"]
             args = shlex.split(doc["finetune"]["eval_command"])
             parsed = parse_args(args[3:])
+            self.assertTrue(parsed.fresh_run)
+            self.assertIn("--fresh-run", shlex.split(extra["matched_eval_command"]))
             self.assertEqual(parsed.backend, "vllm")
             self.assertRegex(parsed.base_revision, r"^[a-f0-9]{40}$")
             self.assertEqual(parsed.base_revision, extra["base_revision"])

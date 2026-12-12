@@ -75,7 +75,7 @@ finetune:
     - "baseten: moonshotai/Kimi-K3.1-Pro"
     - "nebius: meta-models/muse-spark-open"
     - "nebius: Qwen/Qwen3.8-27B"
-  eval_command: "PYTHONPATH=. python3 competition/personal_assistant/eval_standalone.py --model-id mistralai/Ministral-3-14B-Instruct-2512-BF16 --base-revision e4cc03482199411cf0051723b3303e2c6a93c8b6 --lora-id bberenberg/ministral3-14b-pa-sft-v7-lora@135348a55cae6ec0ad5d21d92bfffa99a8086720,bberenberg/ministral3-14b-pa-grpo-v8-lora@37a788c82b71f7d2d13e1fe71243dec9811177ea --profile ministral3 --backend vllm --dataset-revision e045f12c9f768291ccdf811f7ca7a5092d66be55 --concurrency 24 --max-model-len 16384 --work-dir /tmp/halo-ft-mistral --run-label pa720-ft-mistral --episodes-jsonl /tmp/pa720-ft-mistral.jsonl --out /tmp/eval-ft-mistral.json"
+  eval_command: "PYTHONPATH=. python3 competition/personal_assistant/eval_standalone.py --model-id mistralai/Ministral-3-14B-Instruct-2512-BF16 --base-revision e4cc03482199411cf0051723b3303e2c6a93c8b6 --lora-id bberenberg/ministral3-14b-pa-sft-v7-lora@135348a55cae6ec0ad5d21d92bfffa99a8086720,bberenberg/ministral3-14b-pa-grpo-v8-lora@37a788c82b71f7d2d13e1fe71243dec9811177ea --profile ministral3 --backend vllm --dataset-revision e045f12c9f768291ccdf811f7ca7a5092d66be55 --concurrency 24 --max-model-len 16384 --work-dir /tmp/halo-ft-mistral --run-label pa720-ft-mistral --episodes-jsonl /tmp/pa720-ft-mistral.jsonl --out /tmp/eval-ft-mistral.json --fresh-run"
   eval_data: "bberenberg/personal-assistant-rl-v1 (720 held-out eps), bberenberg/personal-assistant-ood-v1 (140 rewrites and 20 fallbacks), external_evals.py (770 external items)"
   post: ""
 
@@ -122,7 +122,7 @@ extra:
   calendar_failures: "A follow-up check identified 29 direct disclosures of busy hours. Reclassifying these replies left the strict result unchanged. We kept the original checkpoint."
   historical_pa_baseline: "0.4125"
   historical_pa_value: "0.9806"
-  matched_eval_command: "PYTHONPATH=. python3 -m competition.personal_assistant.matched_runs --manifest competition/tracks/ft-mistral/submission.yaml --out /tmp/halo-matched-ft-mistral --repeats 3"
+  matched_eval_command: "PYTHONPATH=. python3 -m competition.personal_assistant.matched_runs --manifest competition/tracks/ft-mistral/submission.yaml --out /tmp/halo-matched-ft-mistral --repeats 3 --fresh-run"
   matched_instance: "ml.g7e.2xlarge"
   matched_gpu: "RTX 6000 PRO"
   matched_pa: "Stock 297, 291, 293 of 720 (40.79%). Tuned 704, 705, 702 of 720 (97.73%)."

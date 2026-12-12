@@ -16,6 +16,8 @@ import shutil
 import signal
 import statistics
 import subprocess
+import sys
+import tempfile
 import threading
 import time
 from typing import Any
@@ -748,6 +750,14 @@ def _prepare_local_model_dir(
     return str(merged_dir), served_name
 
 
+def fresh_run_directory(parent: Path) -> Path:
+    parent = parent.resolve()
+    parent.mkdir(parents=True, exist_ok=True)
+    run = Path(tempfile.mkdtemp(prefix="halo-eval-", dir=parent))
+    sys.stderr.write(f"Evaluation outputs in {run}\n")
+    return run
+
+
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     """Parse CLI arguments for standalone local/remote PA evaluation."""
     p = argparse.ArgumentParser(description=__doc__)
@@ -767,6 +777,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     p.add_argument("--enable-thinking", action="store_true", help="Enable reasoning output when supported.")
     p.add_argument("--seed", type=int, default=None, help="Deterministic procedural generator seed.")
     p.add_argument("--seeds", default="", help="Comma-separated procedural generator seeds for multi-seed aggregation.")
+    p.add_argument("--inference-seed", type=int, help="Local vLLM engine seed. Does not change the evaluation cases.")
     p.add_argument("--count", type=int, default=240, help="Episode count per seed when --seed or --seeds is set.")
     p.add_argument("--split", default="eval", choices=["train", "eval", "fresh"], help="Generator entity pool split.")
     p.add_argument("--surface", default="all", choices=["all", "chat", "mail-composer"], help="Target surface.")
@@ -789,12 +800,44 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     p.add_argument("--work-dir", default="/tmp/halo-standalone-eval")
     p.add_argument("--run-label", default="standalone-eval")
     p.add_argument("--out", required=True, help="Output JSON report path.")
+    p.add_argument(
+        "--fresh-run",
+        action="store_true",
+        help="Place the report and transcript in a unique child of their common parent. Remove temporary model copies.",
+    )
     return p.parse_args(argv)
 
 
 def main() -> None:
     """Run deterministic PA evaluation via remote OpenAI server, local vLLM, or local Transformers."""
     args = parse_args()
+    if not args.fresh_run:
+        _evaluate(args)
+        return
+    report = Path(args.out)
+    transcript = args.episodes_jsonl
+    if transcript is not None and report.parent.resolve() != transcript.parent.resolve():
+        raise ValueError("Fresh report and transcript must share a parent directory")
+    filenames = [report.name] + ([transcript.name] if transcript is not None else [])
+    if len(set(filenames)) != len(filenames) or any(name in {"", ".", "..", "logs"} for name in filenames):
+        raise ValueError("Use distinct report and transcript filenames outside the logs directory")
+    if Path(args.run_label).name != args.run_label:
+        raise ValueError("A fresh run label must not contain a directory")
+    run = fresh_run_directory(report.parent)
+    args.out = str(run / report.name)
+    if transcript is not None:
+        args.episodes_jsonl = run / transcript.name
+    if args.base_url:
+        _evaluate(args)
+        return
+    parent = Path(args.work_dir).resolve()
+    parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix="scratch-", dir=parent) as work:
+        args.work_dir = work
+        _evaluate(args)
+
+
+def _evaluate(args: argparse.Namespace) -> None:
     env_file = Path(args.env_file) if args.env_file else None
     hf_token = resolve_optional_env_key("HF_TOKEN", env_file)
     wc_api_key = resolve_optional_env_key("WHITECIRCLE_API_KEY", env_file)
@@ -809,7 +852,10 @@ def main() -> None:
     ):
         raise ValueError("A base revision requires a Hub model ID, a local backend and a full commit SHA")
     if seed_list and args.dataset_revision:
-        raise ValueError("A pinned dataset cannot be combined with procedural seeds")
+        raise ValueError("A pinned dataset cannot be combined with procedural seeds. Use --inference-seed for vLLM.")
+    backend_used = "openai_server" if args.base_url else resolve_inference_backend(args.backend)
+    if args.inference_seed is not None and (backend_used != "vllm" or not 0 <= args.inference_seed < 2**32):
+        raise ValueError("--inference-seed requires local vLLM and a nonnegative 32-bit integer")
     episodes = resolve_evaluation_episodes(
         seeds=seed_list or None,
         count=args.count,
@@ -824,7 +870,6 @@ def main() -> None:
 
     request_overrides = build_chat_request_overrides(args.profile, args.enable_thinking)
     effective_wc_count = args.wc_audit_count if wc_api_key else 0
-    backend_used = "openai_server" if args.base_url else resolve_inference_backend(args.backend)
 
     if args.base_url:
         report = evaluate_episodes(
@@ -890,7 +935,11 @@ def main() -> None:
                 served_model_name=served_name,
                 max_model_len=args.max_model_len,
             )
-            log_path = work_dir / f"vllm-{args.run_label}.log"
+            if args.inference_seed is not None:
+                cmd.extend(["--seed", str(args.inference_seed)])
+            log_dir = Path(args.out).parent / "logs" if args.fresh_run else work_dir
+            log_dir.mkdir(parents=True, exist_ok=True)
+            log_path = log_dir / f"vllm-{args.run_label}.log"
             log_file = log_path.open("w", encoding="utf-8")
             proc = subprocess.Popen(cmd, stdout=log_file, stderr=subprocess.STDOUT, text=True)
             try:
@@ -924,6 +973,8 @@ def main() -> None:
     report["requested_adapter_stack"] = parse_lora_ids(args.lora_id)
     if backend_used == "vllm":
         report["max_model_len"] = args.max_model_len
+        if args.inference_seed is not None:
+            report["inference_seed"] = args.inference_seed
     if args.wc_audit_count > 0 and not wc_api_key:
         report["whitecircle"] = {
             "checked": 0,
