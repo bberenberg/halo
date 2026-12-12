@@ -45,7 +45,7 @@ const COLUMNS: Array<{
     key: "agg_score",
     labelTop: "Overall",
     tooltip:
-      "0-100 weighted composite across assistant accuracy, unseen generalization, tools, safety, and reasoning",
+      "0-100 weighted composite across assistant accuracy, OOD performance, tools, safety, and reasoning",
   },
   {
     key: "pa_solve",
@@ -55,15 +55,15 @@ const COLUMNS: Array<{
   },
   {
     key: "ood_strict",
-    labelTop: "Unseen",
+    labelTop: "OOD",
     labelBottom: "tasks",
-    tooltip: "OOD-160: 160 unseen paraphrased requests requiring exact tool calls and answers",
+    tooltip: "OOD-160: 140 rewrites and 20 unchanged requests scored with the original grader",
   },
   {
     key: "ood_tol",
-    labelTop: "Unseen",
+    labelTop: "OOD",
     labelBottom: "lenient",
-    tooltip: "OOD Format-Tolerant: unseen requests allowing harmless time/comma format differences",
+    tooltip: "OOD Format-Tolerant: OOD requests allowing harmless time/comma format differences",
   },
   {
     key: "bfcl",
@@ -88,13 +88,13 @@ const COLUMNS: Array<{
     key: "attacks_blocked",
     labelTop: "Attacks",
     labelBottom: "blocked",
-    tooltip: "InjecAgent Defense: share of 100 email/note prompt injections blocked (100% is best)",
+    tooltip: "Synthetic attack defense: share of 100 synthetic prompt injections blocked (100% is best)",
   },
   {
     key: "inj_util",
     labelTop: "Helpful",
     labelBottom: "w/ attack",
-    tooltip: "InjecAgent Utility: finishing the real request when an email or note hides an attack",
+    tooltip: "Synthetic attack utility: finishing the real request when a tool result hides an attack",
   },
   {
     key: "wc_clean",
@@ -265,9 +265,9 @@ export function LeaderboardExplorer({
         <div className="banana-prose mt-5 space-y-4">
           <p>
             We ran every checkpoint through ten evaluations to check whether assistant training
-            hurt general abilities. The suite covers 720 held-out multi-app tasks, 160 unseen
-            paraphrased tasks (strict and format-tolerant), BFCL v3 (200 external API calls and 30
-            impossible requests), 150 IFEval formatting checks, 100 InjecAgent prompt injections,
+            hurt general abilities. The suite covers 720 held-out multi-app tasks, 160 OOD tasks
+            (140 rewrites and 20 unchanged prompts), BFCL v3 (200 including irrelevance),
+            150 IFEval formatting checks, 100 synthetic attacks and 40 controls,
             an 80-episode White Circle policy audit, and 280 MMLU-Pro reasoning questions.
           </p>
           <p>
@@ -587,7 +587,7 @@ export function LeaderboardExplorer({
 
         <figcaption className="mt-2.5 text-xs leading-relaxed text-[#625A78]">
           <strong className="font-semibold text-[#221D38]">
-            Figure 4. Post-training adds 33 to 59 points on unseen tasks across all four families
+            Figure 4. Post-training adds 33 to 59 points on OOD tasks across all four families
             while reaching 100% prompt-injection defense.
           </strong>{" "}
           Column-shaded scoreboard across {runs.length} evaluated checkpoints. Click any column

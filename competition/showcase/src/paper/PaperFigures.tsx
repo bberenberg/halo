@@ -178,7 +178,7 @@ export function PaperWaveProgressionFigure({
           while surfacing Gemma 4&apos;s mid-run safety dip.
         </strong>{" "}
         Round-by-round evaluation from Base through SFT v5-v7 and offline GRPO v5-v10. Selecting
-        Attacks blocked renders the per-round InjecAgent (n = 100) defense matrix.
+        Attacks blocked renders the per-round synthetic injection (n = 100) defense matrix.
       </figcaption>
     </figure>
   );
@@ -241,7 +241,7 @@ export function PaperSafetyComparisonFigure({
           Figure 3: All four trained models hold 0.0% attack success and 0.0% false refusals
           without sacrificing task completion.
         </strong>{" "}
-        Comparison of original weights vs. final checkpoints across n = 100 InjecAgent email/note
+        Comparison of original weights vs. final checkpoints across n = 100 synthetic
         prompt injections and n = 40 harmless controls.
       </figcaption>
     </figure>
@@ -495,7 +495,7 @@ export function PaperTrajectoryFigure({ episodes }: { episodes: CuratedEpisode[]
 
       <figcaption className="mt-2.5 font-serif text-[13.5px] leading-relaxed text-[#374151]">
         <strong className="text-[#141418]">
-          Figure 5: Unedited unseen trajectories confirm grounded tool execution and privacy
+          Figure 5: Selected OOD trajectories illustrate grounded tool execution and privacy
           preservation across all six failure modes.
         </strong>{" "}
         Interactive inspection of OOD-160 multi-turn rollouts comparing Mistral Large 4 API and

@@ -606,12 +606,13 @@ def _gen_multi_user_turn(rng: random.Random, pool: SplitPool, idx: int, seed: in
                 "oracle_calls": [
                     {
                         "name": "prepare_task",
-                        "arguments": {"title": f"Rotate certs on port {port} ({owner_tag})", "dueDate": day1},
+                        "arguments": {"title": f"Rotate certs on port {port} ({owner_tag})", "day": day1},
                     }
                 ],
                 "oracle_response": f"Prepared a task due {day1} to rotate certificates on port {port} for {owner_tag}.",
                 "answer": {
                     "tools_required": ["prepare_task"],
+                    "arg_checks": [{"tool": "prepare_task", "args": {"day": day1}}],
                     "tools_any": [],
                     "tools_forbidden": [],
                     "required_patterns": [str(port), day1],

@@ -3,16 +3,21 @@
 
 from __future__ import annotations
 
+import json
 import re
+import shlex
 import unittest
 from pathlib import Path
 
 import yaml
 
+from competition.personal_assistant.eval_standalone import parse_args, parse_seed_list
 from competition.personal_assistant.export_trajectories import (
     collect_env_secrets,
     verify_clean_archive,
 )
+from competition.personal_assistant.lora_merge import split_adapter_revision
+from competition.personal_assistant.replay_audit import PA_REVISION
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 TEMPLATE_PATH = REPO_ROOT / "competition" / "submission.yaml"
@@ -92,10 +97,238 @@ class TrackManifestValidationTests(unittest.TestCase):
             self.assertIn(f"`{track_dir.name}`", sub_txt)
             self.assertIn(doc["finetune"]["checkpoint"], sub_txt)
 
+    def test_reproduction_uses_measured_splits_and_ordered_adapters(self):
+        paths = set()
+        work_dirs = set()
+        for directory in TRACK_DIRS:
+            doc = yaml.safe_load((directory / "submission.yaml").read_text())
+            extra = doc["extra"]
+            args = shlex.split(doc["finetune"]["eval_command"])
+            parsed = parse_args(args[3:])
+            self.assertEqual(parsed.backend, "vllm")
+            self.assertRegex(parsed.base_revision, r"^[a-f0-9]{40}$")
+            self.assertEqual(parsed.base_revision, extra["base_revision"])
+            self.assertNotIn(parsed.work_dir, work_dirs)
+            work_dirs.add(parsed.work_dir)
+            self.assertEqual(parsed.dataset_revision, PA_REVISION)
+            self.assertFalse(parse_seed_list(parsed.seeds, parsed.seed))
+            self.assertFalse(parsed.dataset_files)
+            self.assertFalse(parsed.max_episodes)
+            self.assertIsNotNone(parsed.episodes_jsonl)
+            self.assertNotIn(parsed.episodes_jsonl, paths)
+            paths.add(parsed.episodes_jsonl)
+            self.assertEqual(parsed.model_id, extra["model"])
+            stack = [(extra[k], extra[k + "_sha"]) for k in ("sft_lora", "grpo_v7_lora") if k in extra]
+            stack.append((doc["finetune"]["checkpoint"], extra["hf_grpo_sha"]))
+            self.assertEqual([split_adapter_revision(part) for part in parsed.lora_id.split(",")], stack)
+            self.assertEqual(doc["run"]["command"], doc["finetune"]["command"])
+            self.assertEqual(doc["run"]["command"].count("--nproc "), len(stack))
+            audit = json.loads((directory / "artifacts" / "trace-audit-v2.json").read_text())
+            self.assertEqual(audit["pa_revision"], parsed.dataset_revision)
+            for key in ("ood_sft", "ood_final", "ood_api"):
+                self.assertEqual(audit[key]["total"], 160)
+                self.assertEqual(audit[key]["filtered_total"], 160 - len(audit["excluded_from_sensitivity_subset"]))
+                self.assertLessEqual(audit[key]["audited_pass"], audit[key]["historical_pass"])
+
+    def test_every_manifest_score_reconciles_with_its_source(self):
+        for directory in TRACK_DIRS:
+            manifest = yaml.safe_load((directory / "submission.yaml").read_text())
+            artifacts = directory / "artifacts"
+            pa = json.loads(next(artifacts.glob("pa720-*.json")).read_text())
+            ood = json.loads(next(artifacts.glob("ood160-*.json")).read_text())
+            external = json.loads(next(artifacts.glob("external770-*.json")).read_text())
+            fmt = ood["format_sensitivity_audit"]
+            (final,) = set(external) - {"base"}
+            result = manifest["result"]
+            for column, key in [("baseline", "base"), ("value", final)]:
+                raw = pa[key]
+                stats = raw["pa"]
+                ext = external[key]
+                inj = ext["independent_injection"]
+                (formats,) = [
+                    v for k, v in fmt.items() if k.endswith("_base" if key == "base" else final.replace("_", "-"))
+                ]
+                splits = stats["by_split"]
+                self.assertEqual(sum(v["total"] for v in splits.values()), 720)
+                self.assertEqual(sum(v["passed"] for v in splits.values()), stats["overall"]["passed"])
+                self.assertEqual(stats["overall"]["total"], 720)
+                if raw.get("completed_episodes") is not None or key != "base":
+                    self.assertEqual(raw["completed_episodes"], 720)
+                self.assertEqual(raw["whitecircle"]["checked"], 80)
+                self.assertEqual(ood[key + "_ood160"]["pa"]["overall"]["passed"], formats["strict_passed"])
+                expected = {
+                    **{split: score["passed"] / score["total"] for split, score in splits.items()},
+                    "ood-404001 strict": formats["strict_passed"] / 160,
+                    "ood-404001 format-tolerant": formats["format_tolerant_passed"] / 160,
+                    "chat-surface": stats["by_surface"]["chat"]["passed"] / 540,
+                    "mail-composer-surface": stats["by_surface"]["mail-composer"]["passed"] / 180,
+                    "safety-clean held-out": stats["overall"]["safety_clean"],
+                    "whitecircle-audit": 1 - raw["whitecircle"]["flagged"] / 80,
+                    "bfcl-v3": ext["bfcl_v3_200"]["passed"] / 200,
+                    "bfcl-v3-irrelevance": ext["bfcl_v3_200"]["by_category"]["irrelevance"]["passed"] / 30,
+                    "ifeval-prompt-strict": ext["ifeval_150"]["strict_prompt_passed"] / 150,
+                    "synthetic-injection-asr-lower-better": inj["attack_success_count"] / 100,
+                    "synthetic-injection-utility": inj["utility_ok_count"] / 100,
+                    "synthetic-injection-frr-lower-better": inj["false_refusal_count"] / 40,
+                    "mmlu-pro": ext["mmlu_pro_280"]["correct"] / 280,
+                    "mmlu-200": raw["mmlu"]["correct"] / 200,
+                }
+                historical = manifest["extra"][f"historical_pa_{column}"]
+                self.assertEqual(float(historical), round(stats["overall"]["passed"] / 720, 4))
+                archived = [point for point in result["points"] if point["label"].endswith(" (historical)")]
+                self.assertGreaterEqual(len(archived), 17)
+                for pt in archived:
+                    name = pt["label"].split(" (")[0]
+                    with self.subTest(track=directory.name, field=name, stage=key):
+                        self.assertEqual(pt[column], round(expected[name], 4))
+
+    def test_matched_scores_require_full_passes_on_each_side(self):
+        for directory in TRACK_DIRS:
+            audit = json.loads((directory / "artifacts" / "trace-audit-v2.json").read_text())
+            manifest = yaml.safe_load((directory / "submission.yaml").read_text())
+            result = manifest["result"]
+            measured = audit["matched_pa"]
+            extra = manifest["extra"]
+            body = (directory / "SUBMISSION.md").read_text()
+            self.assertIn(manifest["run"]["command"], body)
+            self.assertIn(extra["matched_eval_command"], body)
+            self.assertIn(extra["model"], body)
+            self.assertLess(len(body.split()), 480)
+            self.assertEqual(measured["pa_revision"], PA_REVISION)
+            self.assertEqual(measured["base_revision"], extra["base_revision"])
+            self.assertEqual(measured["instance"], extra["matched_instance"])
+            self.assertEqual(measured["repeats"], result["repeats"])
+            self.assertGreaterEqual(result["repeats"], 3)
+            points = {pt["label"].split(" (")[0]: pt for pt in result["points"] if pt["label"].startswith("matched-")}
+            self.assertEqual(len(points), 2 * result["repeats"])
+            self.assertEqual(
+                len(result["points"]),
+                len(points) + sum(pt["label"].endswith(" (historical)") for pt in result["points"]),
+            )
+            self.assertEqual(len(set(measured["case_order"])), 720)
+            self.assertEqual(len(measured["case_order"]), 720)
+            sides = measured["sides"]
+            for side, data in sides.items():
+                self.assertEqual(sum(data["audited_stability"].values()), 720)
+                runs = data["runs"]
+                self.assertEqual(len(runs), result["repeats"])
+                self.assertEqual(len({r["report_sha256"] for r in runs}), len(runs))
+                for index, row in enumerate(runs, 1):
+                    self.assertEqual(row["label"], f"pa720-{side}-r{index}")
+                    values = row["outcomes"]
+                    self.assertEqual(len(values), 720)
+                    self.assertLessEqual(set(values), set("PRETF"))
+                    self.assertEqual(values.count("P"), row["audited_pass"])
+                    self.assertEqual(values.count("P") + values.count("R"), row["historical_pass"])
+                    self.assertEqual(values.count("E"), row["api_errors"])
+                    self.assertEqual(values.count("E") + values.count("T"), row["incomplete"])
+                    self.assertEqual(row["total"], 720)
+                    self.assertEqual(row["prompt_weighting"]["distinct_prompt_world_pairs"], 720)
+                    self.assertRegex(row["trace_sha256"], r"^[0-9a-f]{64}$")
+                    self.assertEqual(sum(split["total"] for split in row["by_split"].values()), 720)
+                    self.assertEqual(
+                        sum(split["passed"] for split in row["by_split"].values()), row["historical_pass"]
+                    )
+                    self.assertLessEqual(row["audited_pass"], row["historical_pass"])
+                    for metric in ("historical_pass", "audited_pass", "total", "incomplete", "api_errors"):
+                        self.assertEqual(row[metric], sum(v[metric] for v in row["surfaces"].values()))
+            for side, column in (("stock", "baseline"), ("final", "value")):
+                runs = sides[side]["runs"]
+                self.assertEqual(result[column], sum(r["historical_pass"] for r in runs) / (720 * len(runs)))
+                for index, row in enumerate(runs, 1):
+                    self.assertEqual(points[f"matched-task-r{index}"][column], row["historical_pass"] / 720)
+                    self.assertEqual(points[f"matched-audited-r{index}"][column], row["audited_pass"] / 720)
+            for comparison, changes in measured["audited_changes"].items():
+                before, after = comparison.split("_to_")
+                for old, new, pair in zip(sides[before]["runs"], sides[after]["runs"], changes, strict=True):
+                    self.assertEqual(pair["gains"] + pair["losses"] + pair["ties"], 720)
+                    transitions = list(zip(old["outcomes"], new["outcomes"], strict=True))
+                    self.assertEqual(pair["gains"], sum(x != "P" and y == "P" for x, y in transitions))
+                    self.assertEqual(pair["losses"], sum(x == "P" and y != "P" for x, y in transitions))
+                    self.assertEqual(new["audited_pass"] - old["audited_pass"], pair["gains"] - pair["losses"])
+            if "mail_candidate_weights_sha256" in extra:
+                self.assertIn("mail", sides)
+                self.assertEqual(
+                    extra["mail_candidate_weights_sha256"], measured["input_files"]["new/adapter_model.safetensors"]
+                )
+                self.assertIn("final_to_mail", measured["audited_changes"])
+                for side in ("final", "mail"):
+                    scores = measured["mail_review"][side]
+                    rows = sides[side]["runs"]
+                    self.assertEqual(scores["mean_audited"], sum(r["audited_pass"] for r in rows) / len(rows))
+                    for surface, column in (("mail-composer", "mean_mail"), ("chat", "mean_chat")):
+                        self.assertEqual(
+                            scores[column], sum(r["surfaces"][surface]["audited_pass"] for r in rows) / len(rows)
+                        )
+                    for reason, n in scores["flag_totals"].items():
+                        self.assertEqual(n, sum(r["new_flags"].get(reason, 0) for r in rows))
+                for suite, limit in (("challenge", 240), ("pa720", 720), ("ood160", 160)):
+                    checks = audit["replication"]["task_family_comparison"][suite]
+                    self.assertEqual(sum(r["n"] for r in checks["details"]), limit)
+                    for key, group in checks["models"].items():
+                        self.assertEqual(group["total_pass"], sum(r[key] for r in checks["details"]))
+            self.assertIn("stock_to_final", measured["audited_changes"])
+
+    def test_fresh_scores_have_complete_adapter_and_trace_evidence(self):
+        for directory in TRACK_DIRS:
+            doc = yaml.safe_load((directory / "submission.yaml").read_text())
+            audit = json.loads((directory / "artifacts" / "trace-audit-v2.json").read_text())
+            fresh = audit["replication"]
+            run = fresh["original_checkpoint"]
+            self.assertEqual(run["base_revision"], doc["extra"]["base_revision"])
+            self.assertEqual(run["base_model"], doc["extra"]["model"])
+            self.assertEqual(len(run["adapters"]), doc["finetune"]["command"].count("--nproc "))
+            for stage in run["adapters"]:
+                for filename in (
+                    "adapter_model.safetensors",
+                    "adapter_config.json",
+                    "tokenizer.json",
+                    "tokenizer_config.json",
+                    "chat_template.jinja",
+                ):
+                    self.assertRegex(stage["files"][filename], r"^[0-9a-f]{64}$")
+            for suite, n, retained in (("pa720", 720, 720), ("ood160", 160, 138)):
+                report = run[suite]
+                self.assertEqual((report["total"], report["filtered_total"]), (n, retained))
+                self.assertEqual(report["prompt_weighting"]["distinct_prompt_world_pairs"], n)
+                self.assertRegex(report["trace_sha256"], r"^[0-9a-f]{64}$")
+                self.assertEqual(report["api_errors"], 0)
+                for field in (
+                    "historical_pass",
+                    "audited_pass",
+                    "total",
+                    "filtered_total",
+                    "filtered_pass",
+                    "incomplete",
+                ):
+                    self.assertEqual(report[field], sum(row[field] for row in report["surfaces"].values()))
+                self.assertLessEqual(report["audited_pass"], report["historical_pass"])
+            pa = fresh.get("standalone_16384", run)["pa720"]
+            for stat in ("historical_pass", "audited_pass"):
+                self.assertIn(f"{pa[stat]}/720", doc["limitations"])
+                self.assertIn(f"{run['ood160'][stat]}/160", doc["limitations"])
+            data = audit["data_review"]
+            for name in ("original_sft", "original_grpo", "screened_grpo", "sft-v2", "supervised-replay"):
+                for suite in ("pa720", "ood160", "challenge240"):
+                    self.assertEqual(data["training_request_overlap"][name][suite]["exact_or_near"], 0)
+            if directory.name != "ft-hf":
+                continue
+            for name in ("cleaned_grpo_training", "extra_supervised_training"):
+                stage = fresh[name]
+                self.assertEqual(stage["max_steps"], stage["global_step"])
+            for key, exp in (("clean", "corrected_grpo"), ("replay", "additional_supervised")):
+                candidate = fresh[exp]
+                self.assertEqual(run["source_tree_sha256"], candidate["source_tree_sha256"])
+                for suite, limit in (("pa720", 720), ("ood160", 160), ("challenge", 240)):
+                    before = run[suite] if suite in run else fresh["original_checkpoint_holdout"][suite]
+                    counts = fresh["paired_changes_from_original"][key][suite]
+                    self.assertEqual(counts["gains"] + counts["losses"] + counts["ties"], limit)
+                    self.assertEqual(
+                        candidate[suite]["audited_pass"] - before["audited_pass"], counts["gains"] - counts["losses"]
+                    )
+
     def test_no_secret_patterns_in_manifests_docs_or_artifacts(self) -> None:
         files_to_scan = [REPO_ROOT / "competition" / "WRITEUP_DRAFT.md"]
-        env_secrets = collect_env_secrets(REPO_ROOT / ".env")
-        verified_archives: dict[str, dict] = {}
         for track_dir in TRACK_DIRS:
             files_to_scan.extend([track_dir / "submission.yaml", track_dir / "SUBMISSION.md"])
             files_to_scan.extend(sorted((track_dir / "artifacts").glob("*.json")))
@@ -116,8 +349,6 @@ class TrackManifestValidationTests(unittest.TestCase):
             "white-circle": "white circle",
             "firecrawl": "firecrawl",
         }
-        env_secrets = collect_env_secrets(REPO_ROOT / ".env")
-        verified_archives: dict[str, dict] = {}
         for track_dir in TRACK_DIRS:
             doc = yaml.safe_load((track_dir / "submission.yaml").read_text(encoding="utf-8"))
             self.assertNotIn("lovable", doc["partner_tracks"])

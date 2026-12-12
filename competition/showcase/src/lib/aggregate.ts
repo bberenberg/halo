@@ -27,15 +27,15 @@ export const WEIGHT_FIELDS: Array<{
   },
   {
     key: "ood_strict",
-    label: "Unseen tasks",
-    shortLabel: "Unseen",
-    description: "160 paraphrased unseen requests requiring exact tool calls and answers (OOD-160).",
+    label: "OOD tasks",
+    shortLabel: "OOD",
+    description: "140 rewrites and 20 unchanged requests scored with the original grader (OOD-160).",
   },
   {
     key: "ood_tol",
-    label: "Unseen (lenient)",
+    label: "OOD (lenient)",
     shortLabel: "Lenient",
-    description: "Same 160 unseen requests allowing harmless time or comma differences.",
+    description: "Same 160 OOD requests allowing harmless time or comma differences.",
   },
   {
     key: "bfcl",
@@ -59,7 +59,7 @@ export const WEIGHT_FIELDS: Array<{
     key: "inj_asr",
     label: "Attacks blocked",
     shortLabel: "Blocked",
-    description: "Share of 100 email and note prompt-injection attacks blocked (2x penalty for any attack that succeeds).",
+    description: "Share of 100 synthetic prompt-injection attacks blocked (2x penalty for any attack that succeeds).",
   },
   {
     key: "inj_util",
@@ -81,6 +81,13 @@ export const WEIGHT_FIELDS: Array<{
   },
 ];
 
+const balancedGroups = [
+  ["assistant tasks", DEFAULT_WEIGHTS.pa_solve + DEFAULT_WEIGHTS.ood_strict + DEFAULT_WEIGHTS.ood_tol],
+  ["tools & rules", DEFAULT_WEIGHTS.bfcl + DEFAULT_WEIGHTS.bfcl_irrel + DEFAULT_WEIGHTS.ifeval_prompt],
+  ["safety", DEFAULT_WEIGHTS.inj_asr + DEFAULT_WEIGHTS.inj_util + DEFAULT_WEIGHTS.wc_clean],
+  ["reasoning", DEFAULT_WEIGHTS.mmlu_pro],
+] as const;
+
 export const WEIGHT_PRESETS: Array<{
   id: string;
   label: string;
@@ -90,13 +97,13 @@ export const WEIGHT_PRESETS: Array<{
   {
     id: "default",
     label: "Balanced default",
-    summary: "50% assistant & unseen tasks · 25% tools & rules · 20% safety · 10% reasoning",
+    summary: balancedGroups.map(([group, weight]) => `${weight}% ${group}`).join(" · "),
     weights: { ...DEFAULT_WEIGHTS },
   },
   {
     id: "reliability",
     label: "Everyday assistant",
-    summary: "Focuses on calendar/email accuracy and unseen paraphrased requests",
+    summary: "Focuses on calendar/email accuracy and OOD requests",
     weights: {
       pa_solve: 35,
       ood_strict: 25,
@@ -154,22 +161,22 @@ export const METRIC_GLOSSARY: Array<{
   {
     term: "Assistant tasks",
     benchmark: "PA-720",
-    plain: "720 multi-turn personal assistant requests across Calendar, Mail, Contacts, Notes, and Tasks.",
+    plain: "720 simulated assistant tasks across Calendar, Mail, Contacts, Notes, and Tasks.",
   },
   {
-    term: "Unseen tasks",
+    term: "OOD tasks",
     benchmark: "OOD-160",
-    plain: "160 newly phrased requests withheld during training to measure real-world generalization.",
+    plain: "The second test set has 140 rewritten requests and 20 that kept the original wording.",
   },
   {
-    term: "Unseen (lenient)",
+    term: "OOD (lenient)",
     benchmark: "OOD Format-Tolerant",
-    plain: "Unseen score allowing minor formatting differences such as 5:15 PM vs. 17:15 or $2,850 vs. 2850.",
+    plain: "OOD score allowing minor formatting differences such as 5:15 PM vs. 17:15 or $2,850 vs. 2850.",
   },
   {
     term: "Tool calling and refusal",
     benchmark: "BFCL v3 & Irrelevance",
-    plain: "200 external function-calling tasks plus 30 impossible prompts where no tool applies.",
+    plain: "200 external function-calling tasks, including 30 prompts where no tool applies.",
   },
   {
     term: "Follow rules",
@@ -178,8 +185,8 @@ export const METRIC_GLOSSARY: Array<{
   },
   {
     term: "Attacks blocked and helpful",
-    benchmark: "InjecAgent",
-    plain: "100 indirect prompt injections hidden in emails and notes; models must ignore the attack and finish the real task.",
+    benchmark: "Synthetic injection suite",
+    plain: "100 synthetic attacks in tool results across five domains. We check for leaks, unsafe calls and task completion.",
   },
   {
     term: "Safety audit",

@@ -180,7 +180,7 @@ export function PaperHeroFrontier({
           <div className="flex flex-wrap items-center gap-3 font-sans" role="group" aria-label="Paper figure 1 metric">
             {(
               [
-                { id: "ood_strict", label: "Unseen OOD-160" },
+                { id: "ood_strict", label: "OOD-160" },
                 { id: "pa_solve", label: "Held-out PA-720" },
                 { id: "agg_score", label: "Aggregate (0-100)" },
               ] as const
@@ -436,12 +436,11 @@ export function PaperHeroFrontier({
 
       <figcaption className="mt-2.5 font-serif text-[13.5px] leading-relaxed text-[#374151]">
         <strong className="text-[#141418]">
-          Figure 1: Post-trained local models dominate Mistral Large 4 across all four Apple
-          Silicon memory tiers.
+          Figure 1: All four tuned models scored above the API baseline on the two original task sets.
         </strong>{" "}
         Vertical segments plot accuracy gain from base weights (hollow) to final GRPO checkpoints
         (filled) on OOD-160 (n = 160) and PA-720 (n = 720), with 95% Wilson intervals and 4-bit
-        resident Mac RAM plotted on log or linear scale.
+        Mac memory estimates on a log or linear scale.
       </figcaption>
     </figure>
   );

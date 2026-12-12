@@ -166,6 +166,8 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     p.add_argument("--env-file", default=".env")
     p.add_argument("--api-key", default="EMPTY")
     p.add_argument("--run-pa720", action="store_true")
+    p.add_argument("--pa-repeats", type=int, default=1)
+    p.add_argument("--base-revision", default=os.environ.get("HALO_PA_BASE_REVISION") or None)
     p.add_argument("--run-ood160", action="store_true")
     p.add_argument("--run-external", action="store_true")
     p.add_argument("--dataset-repo", default=RL_DATASET_REPO)
@@ -181,9 +183,20 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     p.add_argument("--vllm-startup-timeout-s", type=float, default=420.0)
     p.add_argument("--tensor-parallel-size", type=int, default=1)
     p.add_argument("--max-model-len", type=int, default=16384)
-    p.add_argument("--save-pa-trajectories", action="store_true")
+    p.add_argument("--save-pa-trajectories", action=argparse.BooleanOptionalAction, default=True)
     p.add_argument("--no-save-ood-trajectories", action="store_true")
-    return p.parse_args(argv)
+    args = p.parse_args(argv)
+    if args.pa_repeats < 1 or (args.pa_repeats > 1 and not args.run_pa720):
+        p.error("--pa-repeats requires a positive count and --run-pa720 for repeated runs")
+    if args.base_revision and not re.fullmatch("[0-9a-f]{40}", args.base_revision):
+        p.error("Expected a full revision SHA")
+    return args
+
+
+def pa_run_labels(prefix: str, repeats: int) -> list[str]:
+    name = f"pa720-{prefix}"
+    return [name] if repeats == 1 else [f"{name}-r{i + 1}" for i in range(repeats)]
+
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -207,10 +220,11 @@ def main(argv: list[str] | None = None) -> None:
 
     pa_suites: list[tuple[str, str, tuple[tuple[str, str], ...], int, int, Path | None]] = []
     if args.run_pa720:
-        pa_traj = out_dir / "trajectories" / f"pa720-{args.run_prefix}.jsonl" if args.save_pa_trajectories else None
-        pa_suites.append(
-            (f"pa720-{args.run_prefix}", args.dataset_repo, HELD_OUT_FILES, args.mmlu_count, args.wc_audit_count, pa_traj)
-        )
+        for label in pa_run_labels(args.run_prefix, args.pa_repeats):
+            pa_traj = out_dir / "trajectories" / f"{label}.jsonl" if args.save_pa_trajectories else None
+            if args.pa_repeats > 1 and ((out_dir / f"{label}.json").exists() or (pa_traj and pa_traj.exists())):
+                raise FileExistsError(label)
+            pa_suites.append((label, args.dataset_repo, HELD_OUT_FILES, args.mmlu_count, args.wc_audit_count, pa_traj))
     if args.run_ood160:
         ood_traj = None if args.no_save_ood_trajectories else out_dir / "trajectories" / f"ood160-{args.run_prefix}.jsonl"
         pa_suites.append((f"ood160-{args.run_prefix}", args.ood_dataset_repo, OOD_FILES, 0, 0, ood_traj))
@@ -225,7 +239,7 @@ def main(argv: list[str] | None = None) -> None:
     merge_s = 0.0
     lora_merge_stats: list[dict[str, Any]] | None = None
 
-    if parsed_loras:
+    if parsed_loras or args.base_revision:
         from huggingface_hub import snapshot_download
 
         merged_dir = work_dir / "merged-model"
@@ -234,6 +248,7 @@ def main(argv: list[str] | None = None) -> None:
         t_merge = time.monotonic()
         snapshot_download(
             repo_id=args.model_id,
+            revision=args.base_revision,
             local_dir=str(merged_dir),
             ignore_patterns=["consolidated*.safetensors"],
             token=hf_token or None,
@@ -261,6 +276,7 @@ def main(argv: list[str] | None = None) -> None:
     request_overrides = build_chat_request_overrides(args.profile, args.enable_thinking)
     combined: dict[str, Any] = {
         "run_prefix": args.run_prefix,
+        "base_revision": args.base_revision,
         "base_model_id": args.model_id,
         "served_model_name": served_name,
         "profile": args.profile,
@@ -299,6 +315,7 @@ def main(argv: list[str] | None = None) -> None:
                 wc_audit_count=wc_n,
                 wc_api_key=wc_api_key,
             )
+            rep["base_revision"] = args.base_revision
             t_mmlu = time.monotonic()
             mmlu_rep = _evaluate_mmlu_200(
                 v1_url=v1_url,

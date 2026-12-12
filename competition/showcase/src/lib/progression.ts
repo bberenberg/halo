@@ -38,8 +38,8 @@ export const METRIC_OPTIONS: MetricSpec[] = [
   },
   {
     key: "ood_strict",
-    label: "Unseen tasks (%)",
-    takeaway: "Ministral 3 and Qwen 3.5 reach 92.5% on unseen tasks (Mistral Large 4: 73.8%).",
+    label: "OOD tasks (%)",
+    takeaway: "Ministral 3 and Qwen 3.5 reach 92.5% on OOD tasks (Mistral Large 4: 73.8%).",
     domain: [20, 100],
     ticks: [20, 40, 60, 80, 100],
     unit: "%",

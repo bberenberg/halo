@@ -200,8 +200,9 @@ export function HeroChampions({
 
           <p className="font-semibold text-[#221D38]">
             We fine-tuned four open models sized to different Macs, from 4B to 30B parameters. All
-            four beat Mistral Large 4 on 160 unseen tasks, win 65% to 73% of blind three-judge
-            comparisons against it, and block 100% of our prompt-injection tests.
+            four outscored Mistral Large 4 in the original 160-case evaluation and again on 138
+            cases after checking the prompts and actions. The models won 65% to 72.5% of 40 blind
+            comparisons against it.
           </p>
 
           <p>
@@ -301,7 +302,7 @@ export function HeroChampions({
             <div className="flex flex-wrap gap-5" role="group" aria-label="Select dot plot benchmark">
               {(
                 [
-                  { id: "ood_strict", label: "Unseen tasks (160)" },
+                  { id: "ood_strict", label: "OOD tasks (160)" },
                   { id: "pa_solve", label: "Standard tasks (720)" },
                   { id: "agg_score", label: "Overall score (0-100)" },
                 ] as const
@@ -741,12 +742,11 @@ export function HeroChampions({
 
         <figcaption className="mt-2.5 text-xs leading-relaxed text-[#625A78]">
           <strong className="font-semibold text-[#221D38]">
-            Figure 1. All four trained local models beat Mistral Large 4 on unseen tasks, including
-            a 2.39 GB 4B checkpoint.
+            Figure 1. The four tuned checkpoints scored above Mistral Large 4 on the second test set.
           </strong>{" "}
-          Bars and vertical whiskers show unseen tasks (n = 160) and standard tasks (n = 720) with
+          Bars and vertical whiskers show OOD tasks (n = 160) and standard tasks (n = 720) with
           two-sided 95% Wilson intervals. Mistral Large 4 API scores {referenceApi.ood160.toFixed(1)}%
-          unseen and {referenceApi.pa720.toFixed(1)}% standard. Click any row or point to filter the
+          on OOD and {referenceApi.pa720.toFixed(1)}% standard. Click any row or point to filter the
           scoreboard.
         </figcaption>
       </figure>

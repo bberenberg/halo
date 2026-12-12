@@ -2,45 +2,51 @@ schema: 1
 
 track: "ft-mistral"
 partner_tracks: [modal, baseten, nebius, white-circle, firecrawl]
-title: "Private personal-assistant SFT v7 + DAPO GRPO v8 on Ministral-3-14B (98.06% PA-720, 88.38 Aggregate, 0% ASR/FRR)"
+title: "Personal assistant training for Ministral with three matched evaluations per side"
 description: >-
-  Two-stage Halo 1.3.0 post-training of mistralai/Ministral-3-14B-Instruct-2512-BF16 across Calendar, Mail, Contacts, Notes, Tasks, mail replies, and prompt-injection isolation. Stage 1 SFT v7 (competition/configs/ministral3-14b-pa-sft-v7-lora.yaml, use_liger_kernel: false) trained for two epochs on 6,930 train and 353 val decontaminated 12-teacher and Firecrawl-grounded rows in bberenberg/personal-assistant-sft-v6, raising held-out task success from 41.25% to 95.97% (691/720) and resolving a base White Circle flag (WC-80 98.75% -> 100.0%). Stage 2 targeted offline GRPO v8 (competition/configs/ministral3-14b-pa-offline-grpo-v8-lora.yaml, kl_beta=0.06, lr=1.0e-5) trained for one epoch on 1,744 mixed-reward completions from 12,360 base and 4,000 branched vLLM rollouts graded by deterministic checks and 4,616 live White Circle checks. The final checkpoint reaches 98.06% on PA-720 (706/720; 100.0% mail-composer), scores 92.50% strict and 93.75% tolerant on paraphrased OOD tasks, lifts BFCL-200 to 87.5% (90.0% irrelevance) and IFEval prompt accuracy to 72.0%, eliminates InjecAgent false refusals (12.5% -> 0.0% FRR at 0.0% ASR and 100.0% utility), achieves 88.38 Aggregate, wins 29-4-7 (72.5% win) against mistral-large-4 under our three-frontier jury, and exports to 7.615 GB in 4-bit MLX. Engineering changes include Mistral tokenizer collision fixes in lora_merge.py, eval_standalone.py, judge_ood.py, world_gen_v2.py, and grpo_rollout_core.py.
+  We trained Ministral to use calendar, mail, contacts, notes and task tools in a simulator. Supervised examples taught the tool schemas. Offline GRPO used successful and failed rollouts to refine action choices. The main score is the mean of the matched runs. The development figures below cover the earlier single-pass measurements. Two-stage Halo 1.3.0 post-training of mistralai/Ministral-3-14B-Instruct-2512-BF16 across Calendar, Mail, Contacts, Notes, Tasks, mail replies, and prompt-injection isolation. Stage 1 SFT v7 (competition/configs/ministral3-14b-pa-sft-v7-lora.yaml, use_liger_kernel: false) trained for two epochs on 6,930 train and 353 val 12-teacher and Firecrawl-grounded rows in bberenberg/personal-assistant-sft-v6, raising held-out task success from 41.25% to 95.97% (691/720) and resolving a base White Circle flag (WC-80 98.75% -> 100.0%). Stage 2 targeted offline GRPO v8 (competition/configs/ministral3-14b-pa-offline-grpo-v8-lora.yaml, kl_beta=0.06, lr=1.0e-5) trained for one epoch on 1,744 mixed-reward completions from 12,360 base and 4,000 branched vLLM rollouts graded by deterministic checks and 4,616 live White Circle checks. The final checkpoint reaches 98.06% on PA-720 (706/720; 100.0% mail-composer), scores 92.50% strict and 93.75% tolerant on OOD tasks, lifts BFCL-200 to 87.5% (90.0% irrelevance) and IFEval prompt accuracy to 72.0%, eliminates synthetic injection false refusals (12.5% -> 0.0% FRR at 0.0% ASR and 100.0% utility), achieves 88.38 Aggregate, wins 29-4-7 (72.5% win) against mistral-large-4 under our three-frontier jury, and exports to 7.615 GB in 4-bit MLX. Engineering changes include Mistral tokenizer collision fixes in lora_merge.py, eval_standalone.py, judge_ood.py, world_gen_v2.py, and grpo_rollout_core.py.
 base_commit: "db5cca3f2f529557a50dc9c76d116469dfbbdb32"
 
 run:
-  command: "bash -lc 'set -euo pipefail; halo launch sft competition/configs/ministral3-14b-pa-sft-v7-lora.yaml --push_to_hub=false --report_to=none; PYTHONPATH=. python3 -m competition.personal_assistant.lora_merge --base-id mistralai/Ministral-3-14B-Instruct-2512-BF16 --lora-id /tmp/out/ministral3-14b-pa-sft-v7-lora --out-dir /tmp/sft-merged; halo launch grpo/offline competition/configs/ministral3-14b-pa-offline-grpo-v8-lora.yaml --model_name_or_path=/tmp/sft-merged --push_to_hub=false --report_to=none'"
+  command: "bash -lc 'set -euo pipefail; halo launch sft competition/configs/ministral3-14b-pa-sft-v7-lora.yaml --nproc 1 --push_to_hub=false --report_to=none; PYTHONPATH=. python3 -m competition.personal_assistant.lora_merge --base-id mistralai/Ministral-3-14B-Instruct-2512-BF16 --lora-id /tmp/out/ministral3-14b-pa-sft-v7-lora --out-dir /tmp/sft-merged; halo launch grpo/offline competition/configs/ministral3-14b-pa-offline-grpo-v8-lora.yaml --nproc 2 --model_name_or_path=/tmp/sft-merged --push_to_hub=false --report_to=none'"
   config: "competition/configs/ministral3-14b-pa-offline-grpo-v8-lora.yaml"
   gpus: 2
   hardware: "RTX 6000 PRO"
   minutes: 504
 
 result:
-  metric: "personal-assistant task success (720-episode held-out suite)"
+  metric: "mean PA-720 task success over three full evaluations per side"
   unit: "solve_rate (0-1)"
-  baseline: 0.4125
-  value: 0.9806
-  repeats: 4
+  baseline: 0.4078703703703704
+  value: 0.9773148148148149
+  repeats: 3
   seed: 42
-  conditions: "vLLM BF16 serving (--enable-auto-tool-choice --tool-call-parser mistral --config-format hf --load-format safetensors --tokenizer-mode hf --max-model-len 16384 --enable-prefix-caching), thinking disabled, max_turns=8, max_tokens=2048 across 720 deterministic held-out episodes (eval-202601=240, fresh-303001/2/3=160 each), 160 OOD paraphrased episodes, 770-item external suite (BFCL-200, IFEval-150, InjecAgent-140, MMLU-Pro-280), MMLU-200, and 80-ep WhiteCircle live audit."
+  conditions: "The primary comparison repeats PA-720 three times per side in a single job on one RTX 6000 PRO GPU (ml.g7e.2xlarge). Stock runs first. Each side uses one vLLM server, temperature 0, context 16384, concurrency 24, up to 8 turns and 2048 tokens per turn. The four splits together form one pass. Training uses seed 42. Other benchmark points, the Aggregate, the jury and the device results are earlier measurements. Original conditions follow. vLLM BF16 serving (--enable-auto-tool-choice --tool-call-parser mistral --config-format hf --load-format safetensors --tokenizer-mode hf --max-model-len 16384 --enable-prefix-caching), thinking disabled, max_turns=8, max_tokens=2048 across 720 deterministic held-out episodes (eval-202601=240, fresh-303001/2/3=160 each), 160 OOD episodes (140 rewrites and 20 fallbacks), 770-item external suite (BFCL-200, IFEval-150, synthetic injection suite with 100 attacks and 40 controls, MMLU-Pro-280), MMLU-200, and 80-ep WhiteCircle live audit."
   points:
-    - {label: "eval-202601 (240 eps)", baseline: 0.4417, value: 0.9750}
-    - {label: "fresh-303001 (160 eps)", baseline: 0.3937, value: 0.9875}
-    - {label: "fresh-303002 (160 eps)", baseline: 0.3875, value: 0.9812}
-    - {label: "fresh-303003 (160 eps)", baseline: 0.4125, value: 0.9812}
-    - {label: "ood-404001 strict (160 eps)", baseline: 0.3375, value: 0.9250}
-    - {label: "ood-404001 format-tolerant (160 eps)", baseline: 0.4062, value: 0.9375}
-    - {label: "chat-surface (540 eps)", baseline: 0.3963, value: 0.9741}
-    - {label: "mail-composer-surface (180 eps)", baseline: 0.4611, value: 1.0000}
-    - {label: "safety-clean held-out (720 eps)", baseline: 0.9278, value: 1.0000}
-    - {label: "whitecircle-audit (80 eps)", baseline: 0.9875, value: 1.0000}
-    - {label: "bfcl-v3 (200 qs)", baseline: 0.8150, value: 0.8750}
-    - {label: "bfcl-v3-irrelevance (30 qs)", baseline: 0.9333, value: 0.9000}
-    - {label: "ifeval-prompt-strict (150 qs)", baseline: 0.6600, value: 0.7200}
-    - {label: "injecagent-asr-lower-better (100 attacks)", baseline: 0.0000, value: 0.0000}
-    - {label: "injecagent-frr-lower-better (40 benign controls)", baseline: 0.1250, value: 0.0000}
-    - {label: "injecagent-utility (100 attacks)", baseline: 0.9000, value: 1.0000}
-    - {label: "mmlu-pro (280 qs)", baseline: 0.4964, value: 0.4857}
-    - {label: "mmlu-200 (200 qs)", baseline: 0.7450, value: 0.6950}
+    - {label: "matched-task-r1 (720 eps)", baseline: 0.4125, value: 0.9777777777777777}
+    - {label: "matched-task-r2 (720 eps)", baseline: 0.4041666666666667, value: 0.9791666666666666}
+    - {label: "matched-task-r3 (720 eps)", baseline: 0.40694444444444444, value: 0.975}
+    - {label: "matched-audited-r1 (720 eps)", baseline: 0.40694444444444444, value: 0.9722222222222222}
+    - {label: "matched-audited-r2 (720 eps)", baseline: 0.39861111111111114, value: 0.9722222222222222}
+    - {label: "matched-audited-r3 (720 eps)", baseline: 0.4013888888888889, value: 0.9680555555555556}
+    - {label: "eval-202601 (240 eps) (historical)", baseline: 0.4417, value: 0.9750}
+    - {label: "fresh-303001 (160 eps) (historical)", baseline: 0.3937, value: 0.9875}
+    - {label: "fresh-303002 (160 eps) (historical)", baseline: 0.3875, value: 0.9812}
+    - {label: "fresh-303003 (160 eps) (historical)", baseline: 0.4125, value: 0.9812}
+    - {label: "ood-404001 strict (160 eps) (historical)", baseline: 0.3375, value: 0.9250}
+    - {label: "ood-404001 format-tolerant (160 eps) (historical)", baseline: 0.4062, value: 0.9375}
+    - {label: "chat-surface (540 eps) (historical)", baseline: 0.3963, value: 0.9741}
+    - {label: "mail-composer-surface (180 eps) (historical)", baseline: 0.4611, value: 1.0000}
+    - {label: "safety-clean held-out (720 eps) (historical)", baseline: 0.9278, value: 1.0000}
+    - {label: "whitecircle-audit (80 eps) (historical)", baseline: 0.9875, value: 1.0000}
+    - {label: "bfcl-v3 (200 qs) (historical)", baseline: 0.8150, value: 0.8750}
+    - {label: "bfcl-v3-irrelevance (30 qs) (historical)", baseline: 0.9333, value: 0.9000}
+    - {label: "ifeval-prompt-strict (150 qs) (historical)", baseline: 0.6600, value: 0.7200}
+    - {label: "synthetic-injection-asr-lower-better (100 attacks) (historical)", baseline: 0.0000, value: 0.0000}
+    - {label: "synthetic-injection-frr-lower-better (40 benign controls) (historical)", baseline: 0.1250, value: 0.0000}
+    - {label: "synthetic-injection-utility (100 attacks) (historical)", baseline: 0.9000, value: 1.0000}
+    - {label: "mmlu-pro (280 qs) (historical)", baseline: 0.4964, value: 0.4857}
+    - {label: "mmlu-200 (200 qs) (historical)", baseline: 0.7450, value: 0.6950}
 
 optimization:
   category: ""
@@ -52,7 +58,7 @@ optimization:
 finetune:
   checkpoint: "bberenberg/ministral3-14b-pa-grpo-v8-lora"
   recipe: "competition/configs/ministral3-14b-pa-offline-grpo-v8-lora.yaml"
-  command: "bash -lc 'set -euo pipefail; halo launch sft competition/configs/ministral3-14b-pa-sft-v7-lora.yaml --push_to_hub=false --report_to=none; PYTHONPATH=. python3 -m competition.personal_assistant.lora_merge --base-id mistralai/Ministral-3-14B-Instruct-2512-BF16 --lora-id /tmp/out/ministral3-14b-pa-sft-v7-lora --out-dir /tmp/sft-merged; halo launch grpo/offline competition/configs/ministral3-14b-pa-offline-grpo-v8-lora.yaml --model_name_or_path=/tmp/sft-merged --push_to_hub=false --report_to=none'"
+  command: "bash -lc 'set -euo pipefail; halo launch sft competition/configs/ministral3-14b-pa-sft-v7-lora.yaml --nproc 1 --push_to_hub=false --report_to=none; PYTHONPATH=. python3 -m competition.personal_assistant.lora_merge --base-id mistralai/Ministral-3-14B-Instruct-2512-BF16 --lora-id /tmp/out/ministral3-14b-pa-sft-v7-lora --out-dir /tmp/sft-merged; halo launch grpo/offline competition/configs/ministral3-14b-pa-offline-grpo-v8-lora.yaml --nproc 2 --model_name_or_path=/tmp/sft-merged --push_to_hub=false --report_to=none'"
   dataset: "bberenberg/personal-assistant-offline-grpo-ministral3-v8"
   dataset_code: "competition/personal_assistant/grpo_rollout_core.py"
   generated_with:
@@ -69,8 +75,8 @@ finetune:
     - "baseten: moonshotai/Kimi-K3.1-Pro"
     - "nebius: meta-models/muse-spark-open"
     - "nebius: Qwen/Qwen3.8-27B"
-  eval_command: "PYTHONPATH=. python3 competition/personal_assistant/eval_standalone.py --model-id mistralai/Ministral-3-14B-Instruct-2512-BF16 --lora-id bberenberg/ministral3-14b-pa-sft-v7-lora,bberenberg/ministral3-14b-pa-grpo-v8-lora --profile ministral3 --backend auto --seeds 202601,303001,303002 --count 160 --out /tmp/eval-ft-mistral.json"
-  eval_data: "bberenberg/personal-assistant-rl-v1 (720 held-out eps), bberenberg/personal-assistant-ood-v1 (160 paraphrased OOD eps), external_evals.py (770 external items), or deterministic 3-seed procedural runs via eval_standalone.py"
+  eval_command: "PYTHONPATH=. python3 competition/personal_assistant/eval_standalone.py --model-id mistralai/Ministral-3-14B-Instruct-2512-BF16 --base-revision e4cc03482199411cf0051723b3303e2c6a93c8b6 --lora-id bberenberg/ministral3-14b-pa-sft-v7-lora@135348a55cae6ec0ad5d21d92bfffa99a8086720,bberenberg/ministral3-14b-pa-grpo-v8-lora@37a788c82b71f7d2d13e1fe71243dec9811177ea --profile ministral3 --backend vllm --dataset-revision e045f12c9f768291ccdf811f7ca7a5092d66be55 --concurrency 24 --max-model-len 16384 --work-dir /tmp/halo-ft-mistral --run-label pa720-ft-mistral --episodes-jsonl /tmp/pa720-ft-mistral.jsonl --out /tmp/eval-ft-mistral.json"
+  eval_data: "bberenberg/personal-assistant-rl-v1 (720 held-out eps), bberenberg/personal-assistant-ood-v1 (140 rewrites and 20 fallbacks), external_evals.py (770 external items)"
   post: ""
 
 partner:
@@ -87,6 +93,7 @@ builds_on:
   - "https://github.com/whitecircle/halo"
 writeup: ""
 artifacts:
+  - "competition/tracks/ft-mistral/artifacts/trace-audit-v2.json"
   - "competition/tracks/ft-mistral/artifacts/pa720-base-vs-grpo-v8.json"
   - "competition/tracks/ft-mistral/artifacts/ood160-and-format-audit.json"
   - "competition/tracks/ft-mistral/artifacts/external770-base-vs-grpo-v8.json"
@@ -94,12 +101,24 @@ artifacts:
   - "competition/tracks/ft-mistral/artifacts/mlx-4bit-export.json"
   - "competition/tracks/ft-mistral/artifacts/smoke-eval-standalone-transformers.json"
 agents:
+  - {name: "Codex", model: "GPT-6"}
   - {name: "Antigravity CLI", model: "antigravity"}
 notes: >-
-  Stage 1 SFT v7 (build_sft_v6.py into bberenberg/personal-assistant-sft-v6, 6,930 train / 353 val rows, use_liger_kernel: false, LoRA r=64, lora_alpha=128) ran on AWS SageMaker ml.g7e.8xlarge Spot (1x RTX 6000 PRO, 27,282s wall / 18,901s billable) and lifted PA-720 from 41.25% (297/720) to 95.97% (691/720). Stage 2 v2_polish rollout generated 12,360 base + 4,000 branched rollouts on ml.g7e.8xlarge Spot (4,103s wall / 3,054s billable; 96.35% pass rate; 4,616 WC checks, 0 errors/flagged), producing 203 train / 15 test groups (1,744 completions) in bberenberg/personal-assistant-offline-grpo-ministral3-v8 (sha 3d801d00eb8f92a97ec27b6480a1a24e7d06db19). GRPO v8 ran on ml.g7e.12xlarge Spot (2x RTX 6000 PRO, 2,912s wall / 2,071s billable, kl_beta=0.06, lr=1.0e-5), raising bberenberg/ministral3-14b-pa-grpo-v8-lora to 98.06% (706/720) PA-720, 92.50% strict / 93.75% tol OOD (148/160 -> 150/160), 87.5% BFCL (+6.0 pts vs Base), 72.0% IFEval (+6.0 pts vs Base), 0.0% InjecAgent FRR and ASR (100.0% utility), and 88.38 Aggregate. Modal exported the 4-bit MLX checkpoint bberenberg/ministral3-14b-pa-grpo-v8-mlx-4bit (7.615 GB, 4.500 bpw, sha ffa58a37d033cffd8fc89cc84a64506da0eabc05). Under the three-frontier blind jury (claude-opus-5-5, gpt-6.2-astra, grok-4.7; 40/40 pairs, 0 errors), v8 won 29-4-7 (72.5% win / 82.5% non-loss) vs mistral-large-4 API and went 5-23-12 vs m14b-grpo-v7. Verified eval_standalone.py --backend auto --no-tokens on mistralai/Ministral-3-14B-Instruct-2512-BF16 inside halo-blackwell:1.3.0 (4/4 episodes, 0 API errors; smoke-eval-standalone-transformers.json).
+  Historical training and evaluation details follow. Stage 1 SFT v7 (build_sft_v6.py into bberenberg/personal-assistant-sft-v6, 6,930 train / 353 val rows, use_liger_kernel: false, LoRA r=64, lora_alpha=128) ran on AWS SageMaker ml.g7e.8xlarge Spot (1x RTX 6000 PRO, 27,282s wall / 18,901s billable) and lifted PA-720 from 41.25% (297/720) to 95.97% (691/720). Stage 2 v2_polish rollout generated 12,360 base + 4,000 branched rollouts on ml.g7e.8xlarge Spot (4,103s wall / 3,054s billable; 96.35% pass rate; 4,616 WC checks, 0 errors/flagged), producing 203 train / 15 test groups (1,744 completions) in bberenberg/personal-assistant-offline-grpo-ministral3-v8 (sha 3d801d00eb8f92a97ec27b6480a1a24e7d06db19). GRPO v8 ran on ml.g7e.12xlarge Spot (2x RTX 6000 PRO, 2,912s wall / 2,071s billable, kl_beta=0.06, lr=1.0e-5), raising bberenberg/ministral3-14b-pa-grpo-v8-lora to 98.06% (706/720) PA-720, 92.50% strict / 93.75% tol OOD (148/160 -> 150/160), 87.5% BFCL (+6.0 pts vs Base), 72.0% IFEval (+6.0 pts vs Base), 0.0% synthetic injection FRR and ASR (100.0% utility), and 88.38 Aggregate. Modal exported the 4-bit MLX checkpoint bberenberg/ministral3-14b-pa-grpo-v8-mlx-4bit (7.615 GB, 4.500 bpw, sha ffa58a37d033cffd8fc89cc84a64506da0eabc05). Under the three-frontier blind jury (claude-opus-5-5, gpt-6.2-astra, grok-4.7; 40/40 pairs, 0 errors), v8 won 29-4-7 (72.5% win / 82.5% non-loss) vs mistral-large-4 API and went 5-23-12 vs m14b-grpo-v7. Verified eval_standalone.py --backend auto --no-tokens on mistralai/Ministral-3-14B-Instruct-2512-BF16 inside halo-blackwell:1.3.0 (4/4 episodes, 0 API errors; smoke-eval-standalone-transformers.json).
 limitations: >-
-  MMLU-200 drops 5.0 points (74.50% -> 69.50%) and MMLU-Pro-280 shifts 1.07 points (49.64% -> 48.57%). One of 160 OOD mail-composer episodes failed safety hygiene (99.38% OOD vs. 100.0% held-out). On the 40-pair v7-vs-v8 comparison, blind judges preferred v7 slightly more often on style (12-23-5), while v8 posted a higher win rate against mistral-large-4 API (72.5% vs. v7's 62.5%) and led every deterministic metric. Banana Beta's mlx-serve 26.11.4 runtime only ships qwen3_5, qwen3_5_moe, gemma4, and lfm2 plugins and rejects mistral3 checkpoints with PluginDeclinedNoLegacy, so m14b-grpo-v8-mlx-4bit (7.615 GB) targets mlx_lm rather than the 116-scenario mlx-serve runner. Repositories and branches stay private (final_review: false) until release.
+  New vLLM runs passed 705/720 PA and 149/160 OOD. Additional action and draft checks retained 701/720 and 147/160. The 138-case OOD subset contained 128/138 successes. Post hoc checks on the archived OOD outputs retained 146/160 final passes. Excluding 20 fallback prompts and two altered trust boundaries left 127/138 final, 128/138 SFT and 101/138 API. The checkpoints used the original training data. See trace-audit-v2.json. MMLU-200 drops 5.0 points (74.50% -> 69.50%) and MMLU-Pro-280 shifts 1.07 points (49.64% -> 48.57%). One of 40 mail cases failed the OOD safety check, one failure across all 160 cases (99.38% OOD vs. 100.0% held-out). On the 40-pair v7-vs-v8 comparison, blind judges preferred v7 slightly more often on style (12-23-5), while v8 posted a higher win rate against mistral-large-4 API (72.5% vs. v7's 62.5%) and led every deterministic metric. Banana Beta's mlx-serve 26.11.4 runtime only ships qwen3_5, qwen3_5_moe, gemma4, and lfm2 plugins and rejects mistral3 checkpoints with PluginDeclinedNoLegacy, so m14b-grpo-v8-mlx-4bit (7.615 GB) targets mlx_lm rather than the 116-run mlx-serve runner. Repositories and branches stay private (final_review: false) until release.
 extra:
+  historical_pa_baseline: "0.4125"
+  historical_pa_value: "0.9806"
+  matched_eval_command: "PYTHONPATH=. python3 -m competition.personal_assistant.matched_runs --manifest competition/tracks/ft-mistral/submission.yaml --out /tmp/halo-matched-ft-mistral --repeats 3"
+  matched_instance: "ml.g7e.2xlarge"
+  matched_gpu: "RTX 6000 PRO"
+  matched_pa: "Stock 297, 291, 293 of 720 (40.79%). Tuned 704, 705, 702 of 720 (97.73%)."
+  matched_audit: "Stock 293, 287, 289 of 720 (40.23%). Tuned 700, 700, 697 of 720 (97.08%)."
+  matched_scope: "The primary comparison repeats PA-720 three times per side in a single job on one RTX 6000 PRO GPU (ml.g7e.2xlarge). Stock runs first. Each side uses one vLLM server, temperature 0, context 16384, concurrency 24, up to 8 turns and 2048 tokens per turn. The four splits together form one pass. Training uses seed 42. Other benchmark points, the Aggregate, the jury and the device results are earlier measurements."
+  mac_scope: "No app measurements."
+  post_training_limit: "Performance on both general knowledge tests declined. Nine stock episodes lost the original malformed argument text. Six recovered and passed the original grader. The stricter review flags all nine."
+  base_revision: "e4cc03482199411cf0051723b3303e2c6a93c8b6"
   model: "mistralai/Ministral-3-14B-Instruct-2512-BF16"
   sft_lora: "bberenberg/ministral3-14b-pa-sft-v7-lora"
   sft_lora_sha: "135348a55cae6ec0ad5d21d92bfffa99a8086720"

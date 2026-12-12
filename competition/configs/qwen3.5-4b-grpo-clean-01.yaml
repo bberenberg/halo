@@ -1,0 +1,60 @@
+model_name_or_path: /tmp/sft-merged
+text_only_model: true
+attn_implementation: sdpa
+
+dataset:
+  - /tmp/pa-grpo-clean
+tools_field: tools
+chat_template: jinja-templates/qwen3/qwen3.5-native.jinja
+force_chat_template: true
+
+use_peft: true
+lora_r: 32
+lora_alpha: 64
+lora_dropout: 0.0
+lora_target_modules:
+  - q_proj
+  - k_proj
+  - v_proj
+  - o_proj
+  - gate_proj
+  - up_proj
+  - down_proj
+
+loss_type: dapo
+advantage_method: z_norm
+kl_beta: 0.04
+min_log_prob: -3.0
+initial_min_log_prob: -0.5
+use_chunked_grpo_logprobs: true
+drop_degenerate_groups: true
+
+max_prompt_length: 8192
+max_completion_length: 512
+per_device_train_batch_size: 1
+per_device_eval_batch_size: 1
+gradient_accumulation_steps: 2
+num_train_epochs: 1.0
+gradient_checkpointing: true
+gradient_checkpointing_kwargs:
+  use_reentrant: false
+learning_rate: 1.5e-05
+lr_scheduler_type: cosine
+warmup_steps: 4
+seed: 42
+
+output_dir: /tmp/out/qwen35-4b-grpo-clean-01
+overwrite_output_dir: true
+eval_strategy: epoch
+save_strategy: epoch
+save_total_limit: 1
+save_only_model: true
+push_to_hub: false
+
+logging_steps: 2
+logging_first_step: true
+enable_efficiency_metrics: true
+report_to: none
+remove_unused_columns: false
+dataloader_num_workers: 0
+generate_eval_examples: false

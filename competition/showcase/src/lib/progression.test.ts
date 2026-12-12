@@ -111,7 +111,7 @@ describe("progression chart domains and transforms", () => {
     expect(METRIC_OPTIONS.map((m) => m.label)).toEqual([
       "Overall score",
       "Assistant tasks (%)",
-      "Unseen tasks (%)",
+      "OOD tasks (%)",
       "Tool calling (%)",
       "Follow rules (%)",
       "Attacks blocked (%)",

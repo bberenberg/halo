@@ -3,6 +3,7 @@ import showcaseJson from "../../public/showcase_data.json";
 import type { ShowcaseData } from "../types/showcase";
 import {
   DEFAULT_WEIGHTS,
+  METRIC_GLOSSARY,
   TRACK_COLORS,
   TRACK_SUBTITLES,
   WEIGHT_PRESETS,
@@ -15,6 +16,15 @@ import { computeColumnStats, getHeatCellStyle } from "./heatmap";
 const data = showcaseJson as ShowcaseData;
 
 describe("computeAggregate parity with halo_dashboard_server.py", () => {
+  it("shows one complete breakdown of the historical score and names the task subsets", () => {
+    const preset = WEIGHT_PRESETS.find((p) => p.id === "default")!;
+    const weights = Array.from(preset.summary.matchAll(/(\d+)%/g), (m) => Number(m[1]));
+    expect(weights).toEqual([45, 25, 20, 10]);
+    expect(weights.reduce((total, n) => total + n, 0)).toBe(100);
+    expect(METRIC_GLOSSARY.find((m) => m.benchmark === "OOD-160")?.plain).toMatch(/140.*20/);
+    expect(METRIC_GLOSSARY.find((m) => m.benchmark.startsWith("BFCL"))?.plain).toContain("including 30");
+  });
+
   it("matches exact overall scores on balanced default weights", () => {
     const gemma = data.runs.find((r) => r.run_id === "gemma4-grpo-v10")!;
     const mistral = data.runs.find((r) => r.run_id === "m14b-grpo-v8")!;

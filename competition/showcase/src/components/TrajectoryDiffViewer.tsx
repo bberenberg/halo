@@ -220,7 +220,7 @@ export function TrajectoryDiffViewer({
         </h2>
         <div className="banana-prose mt-4">
           <p>
-            Pick any of six unseen tests below to compare tool calls, tool outputs, and final
+            Pick any of six OOD examples below to compare tool calls, tool outputs, and final
             replies side by side.
           </p>
         </div>
@@ -228,7 +228,7 @@ export function TrajectoryDiffViewer({
 
       {/* Figure 8: Tool-Path Ribbon + Side-by-Side Unedited Transcript Diff */}
       <figure className="figure-wide mt-7">
-        <div className="flex flex-wrap gap-1.5" role="tablist" aria-label="Unseen conversation examples">
+        <div className="flex flex-wrap gap-1.5" role="tablist" aria-label="OOD conversation examples">
           {episodes.map((ep) => {
             const active = ep.id === activeEpisode.id;
             const meta = EPISODE_META[ep.id] ?? { title: ep.edge_case, area: ep.bucket };
@@ -273,10 +273,10 @@ export function TrajectoryDiffViewer({
 
         <figcaption className="mt-2.5 text-xs leading-relaxed text-[#625A78]">
           <strong className="font-semibold text-[#221D38]">
-            Figure 8. Unedited unseen transcripts show grounded tool use and privacy-safe replies
+            Figure 8. Unedited OOD transcripts show grounded tool use and privacy-safe replies
             across six distinct failure modes.
           </strong>{" "}
-          Full multi-turn conversations from the 160-task unseen benchmark comparing original weights,
+          Full multi-turn conversations from the 160-task OOD benchmark comparing original weights,
           Mistral Large 4, and all four trained models side by side.
         </figcaption>
       </figure>

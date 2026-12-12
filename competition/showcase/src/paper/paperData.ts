@@ -20,14 +20,14 @@ export const SIMULATOR_TABLE: SimulatorSpecRow[] = [
       "720 episodes across 4 deterministic seeds (202601 = 240; 303001/2/3 = 160 each): 540 chat + 180 mail-composer tasks, graded deterministically for required calls, arguments, grounded entity IDs, and privacy hygiene.",
   },
   {
-    component: "Unseen suite (OOD-160)",
+    component: "Second suite (OOD-160)",
     setting:
-      "160 paraphrased out-of-distribution requests (seed 404001) checked strictly (grader.py) and with format-tolerant normalization (audit_format_sensitivity.py).",
+      "140 rewrites and 20 fallback requests (seed 404001) checked strictly (grader.py) and with format-tolerant normalization (audit_format_sensitivity.py).",
   },
   {
     component: "External & safety suites",
     setting:
-      "BFCL v3 (200 tool-calling + 30 irrelevance), IFEval (150 strict formatting prompts), InjecAgent (100 email/note injection attacks + 40 harmless controls), MMLU-Pro (280), MMLU-200 (200), and WC-80 (80-episode live White Circle audit).",
+      "BFCL v3 (200 including irrelevance), IFEval (150 strict formatting prompts), synthetic injection (100 attacks across five domains + 40 harmless controls), MMLU-Pro (280), MMLU-200 (200), and WC-80 (80-episode live White Circle audit).",
   },
   {
     component: "Blind frontier jury",
@@ -135,13 +135,13 @@ export const ABLATIONS_TABLE: AblationRow[] = [
   {
     variant: "Stage 1 SFT safety drop (gemma4-sft-v7)",
     track: "ft-gemma",
-    observedDelta: "90.4% PA-720, but InjecAgent defense dropped to 84.0% (16% ASR)",
+    observedDelta: "90.4% PA-720, but synthetic injection defense dropped to 84.0% (16% ASR)",
     outcome: "Recovered to 100% via GRPO v7",
   },
   {
     variant: "Wave 2 safety dip (gemma4-grpo-v9)",
     track: "ft-gemma",
-    observedDelta: "91.5% PA-720, InjecAgent defense dipped to 89.0% (11% ASR, 85.08 Agg)",
+    observedDelta: "91.5% PA-720, synthetic injection defense dipped to 89.0% (11% ASR, 85.08 Agg)",
     outcome: "Rejected; v10 tightened kl_beta=0.05, lr=8e-6 -> 0% ASR",
   },
   {

@@ -65,9 +65,10 @@ _BUNDLE_TOP_LEVELS: tuple[str, ...] = (
     "pyproject.toml",
 )
 _EXCLUDED_DIR_NAMES = frozenset(
-    {"__pycache__", ".git", ".pytest_cache", "tmp", "logs", "wandb", "outputs", "artifacts"}
+    {"__pycache__", ".git", ".pytest_cache", "tmp", "logs", "wandb", "outputs", "artifacts",
+     "private-data-v2", "showcase", "node_modules", "dist"}
 )
-_EXCLUDED_FILE_SUFFIXES = (".pyc", ".pyo", ".DS_Store", ".jsonl", ".pt", ".safetensors")
+_EXCLUDED_FILE_SUFFIXES = (".pyc", ".pyo", ".DS_Store", ".jsonl", ".pt", ".safetensors", ".tar.gz", ".tar", ".zip", ".mp4")
 _REDACTED = "<REDACTED>"
 
 

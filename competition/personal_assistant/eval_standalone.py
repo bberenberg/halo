@@ -111,6 +111,7 @@ def resolve_evaluation_episodes(
     surface: str = "all",
     dataset_repo: str = "",
     dataset_files: str = "",
+    dataset_revision: str | None = None,
     hf_token: str | None = None,
     max_episodes: int | None = None,
 ) -> list[dict[str, Any]]:
@@ -134,6 +135,7 @@ def resolve_evaluation_episodes(
     return load_held_out_episodes(
         hf_token=hf_token or None,
         repo_id=repo,
+        revision=dataset_revision,
         files=files,
         max_episodes=max_episodes,
     )
@@ -709,10 +711,11 @@ def _prepare_local_model_dir(
     lora_ids: Sequence[str],
     work_dir: Path,
     hf_token: str | None,
+    base_revision: str | None = None,
 ) -> tuple[str, str]:
     """Resolve ``model_id`` and merge any sequential LoRAs locally without requiring Hub tokens for local dirs."""
     served_name = lora_ids[-1] if lora_ids else model_id
-    if not lora_ids:
+    if not lora_ids and not base_revision:
         return model_id, served_name
 
     import torch
@@ -729,6 +732,7 @@ def _prepare_local_model_dir(
 
         snapshot_download(
             repo_id=model_id,
+            revision=base_revision,
             local_dir=str(merged_dir),
             ignore_patterns=["consolidated*.safetensors"],
             token=hf_token or None,
@@ -748,6 +752,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     """Parse CLI arguments for standalone local/remote PA evaluation."""
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--model-id", required=True, help="Base HuggingFace model ID or local model directory.")
+    p.add_argument("--base-revision", help="Base model commit SHA for a local evaluation of a Hub model.")
     p.add_argument("--lora-id", default="", help="Optional comma-separated LoRA Hub repo(s) or local dirs.")
     p.add_argument("--profile", default="qwen3_5", choices=sorted(MODEL_PROFILES), help="Serving/template profile.")
     p.add_argument(
@@ -766,6 +771,9 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     p.add_argument("--split", default="eval", choices=["train", "eval", "fresh"], help="Generator entity pool split.")
     p.add_argument("--surface", default="all", choices=["all", "chat", "mail-composer"], help="Target surface.")
     p.add_argument("--dataset-repo", default="", help="HF dataset repo when --seed/--seeds are omitted.")
+    p.add_argument("--dataset-revision", help="Evaluation dataset commit SHA.")
+    p.add_argument("--episodes-jsonl", type=Path, help="Save complete, replayable tool transcripts to a new path.")
+    p.add_argument("--max-model-len", type=int, default=16384)
     p.add_argument("--dataset-files", default="", help="Comma-separated split_tag:filename entries when --seed omitted.")
     p.add_argument("--max-episodes", type=int, default=None)
     p.add_argument("--concurrency", type=int, default=16)
@@ -792,6 +800,16 @@ def main() -> None:
     wc_api_key = resolve_optional_env_key("WHITECIRCLE_API_KEY", env_file)
     seed_list = parse_seed_list(args.seeds, args.seed)
 
+    if args.episodes_jsonl is not None and (
+        args.episodes_jsonl.resolve() == Path(args.out).resolve() or args.episodes_jsonl.exists()
+    ):
+        raise ValueError("Use a new transcript path distinct from the report")
+    if args.base_revision is not None and (
+        args.base_url or Path(args.model_id).is_dir() or not re.fullmatch("[0-9a-f]{40}", args.base_revision)
+    ):
+        raise ValueError("A base revision requires a Hub model ID, a local backend and a full commit SHA")
+    if seed_list and args.dataset_revision:
+        raise ValueError("A pinned dataset cannot be combined with procedural seeds")
     episodes = resolve_evaluation_episodes(
         seeds=seed_list or None,
         count=args.count,
@@ -799,6 +817,7 @@ def main() -> None:
         surface=args.surface,
         dataset_repo=args.dataset_repo,
         dataset_files=args.dataset_files,
+        dataset_revision=args.dataset_revision,
         hf_token=hf_token or None,
         max_episodes=args.max_episodes,
     )
@@ -818,6 +837,7 @@ def main() -> None:
             max_turns=args.max_turns,
             max_tokens=args.max_tokens,
             request_overrides=request_overrides,
+            episodes_jsonl=args.episodes_jsonl,
             wc_audit_count=effective_wc_count,
             wc_api_key=wc_api_key,
         )
@@ -827,6 +847,7 @@ def main() -> None:
         parsed_loras = parse_lora_ids(args.lora_id)
         model_arg, served_name = _prepare_local_model_dir(
             model_id=args.model_id,
+            base_revision=args.base_revision,
             lora_ids=parsed_loras,
             work_dir=work_dir,
             hf_token=hf_token or None,
@@ -852,6 +873,7 @@ def main() -> None:
                     concurrency=tf_concurrency,
                     max_turns=args.max_turns,
                     max_tokens=args.max_tokens,
+                    episodes_jsonl=args.episodes_jsonl,
                     wc_audit_count=effective_wc_count,
                     wc_api_key=wc_api_key,
                     client_fn=client_fn,
@@ -866,6 +888,7 @@ def main() -> None:
                 profile=args.profile,
                 enable_thinking=args.enable_thinking,
                 served_model_name=served_name,
+                max_model_len=args.max_model_len,
             )
             log_path = work_dir / f"vllm-{args.run_label}.log"
             log_file = log_path.open("w", encoding="utf-8")
@@ -882,6 +905,7 @@ def main() -> None:
                     max_turns=args.max_turns,
                     max_tokens=args.max_tokens,
                     request_overrides=request_overrides,
+                    episodes_jsonl=args.episodes_jsonl,
                     wc_audit_count=effective_wc_count,
                     wc_api_key=wc_api_key,
                 )
@@ -895,6 +919,11 @@ def main() -> None:
                 log_file.close()
 
     report["inference_backend"] = backend_used
+    report["base_revision"] = args.base_revision
+    report["dataset_revision"] = args.dataset_revision
+    report["requested_adapter_stack"] = parse_lora_ids(args.lora_id)
+    if backend_used == "vllm":
+        report["max_model_len"] = args.max_model_len
     if args.wc_audit_count > 0 and not wc_api_key:
         report["whitecircle"] = {
             "checked": 0,

@@ -54,7 +54,7 @@ export function BlindJuryArena({ judges }: BlindJuryArenaProps) {
         <div className="banana-prose mt-5 space-y-4">
           <p>
             Rule-based graders verify tool arguments and forbidden strings. To grade tone,
-            clarity, and overall reply quality, we took 40 unseen tasks and sent anonymized pairs
+            clarity, and overall reply quality, we took 40 OOD tasks and sent anonymized pairs
             of full conversations in random order to three models: Claude Opus 5.5, GPT-6.2, and
             Grok 4.7.
           </p>
@@ -109,7 +109,7 @@ export function BlindJuryArena({ judges }: BlindJuryArenaProps) {
               </span>
             </div>
             <span className="text-xs text-[#625A78]">
-              1 square = 1 unseen episode · Select a matchup for judge tallies
+              1 square = 1 OOD episode · Select a matchup for judge tallies
             </span>
           </div>
 
@@ -265,9 +265,9 @@ export function BlindJuryArena({ judges }: BlindJuryArenaProps) {
         <figcaption className="mt-2.5 text-xs leading-relaxed text-[#625A78]">
           <strong className="font-semibold text-[#221D38]">
             Figure 7. Three frontier judges prefer every trained local model over Mistral Large 4
-            in 65% to 73% of blind unseen comparisons.
+            in 65% to 72.5% of the blind OOD comparisons.
           </strong>{" "}
-          n = 40 stratified unseen pairs per matchup with randomized A/B order and 0 judge errors.
+          n = 40 stratified OOD pairs per matchup with randomized A/B order and 0 judge errors.
           Select a row for per-judge ballots, rubric averages, and 95% Wilson intervals.
         </figcaption>
       </figure>

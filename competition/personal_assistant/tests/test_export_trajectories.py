@@ -3,10 +3,10 @@
 
 from __future__ import annotations
 
-from pathlib import Path
 import tarfile
 import tempfile
 import unittest
+from pathlib import Path
 
 from competition.personal_assistant.export_trajectories import (
     collect_env_secrets,
@@ -18,6 +18,39 @@ from competition.personal_assistant.export_trajectories import (
 
 
 class ExportTrajectoriesTests(unittest.TestCase):
+    def test_embedded_token_and_local_identity(self):
+        token = "eyJ" + "a" * 15 + "." + "b" * 24 + "." + "c" * 32
+        raw = f"job={token} /Users/owner/repo on laptop.local"
+        self.assertIn("signed_token", scan_for_secrets(raw))
+        redacted = redact_text(raw)
+        self.assertEqual(scan_for_secrets(redacted), {})
+        self.assertNotIn("owner", redacted)
+        self.assertNotIn("laptop", redacted)
+        self.assertNotIn(token, redacted)
+        self.assertIn("~/repo", redacted)
+
+    def test_archive_is_repeatable_and_preserves_existing_files_on_rejection(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            src = root / ".staged-trajectories.jsonl"
+            src.write_text('{"status":"saved"}\n')
+            archive = root / "private.tar.gz"
+            export_scrubbed_trajectories(transcript_path=src, out_archive=archive)
+            snapshot = archive.read_bytes()
+            export_scrubbed_trajectories(transcript_path=src, out_archive=archive)
+            self.assertEqual(archive.read_bytes(), snapshot)
+            with tarfile.open(archive, "r:gz") as tf:
+                (member,) = tf.getmembers()
+                self.assertEqual((member.uname, member.gname), ("", ""))
+                self.assertEqual(tf.extractfile(member).read(), src.read_bytes())
+            for key in ("../escape.jsonl", "/home/owner/session.jsonl", "laptop.local"):
+                with self.assertRaises(ValueError):
+                    export_scrubbed_trajectories(transcript_path=src, out_archive=archive, arcname=key)
+                self.assertEqual(snapshot, archive.read_bytes())
+            with self.assertRaises(ValueError):
+                export_scrubbed_trajectories(transcript_path=src, out_archive=src)
+            self.assertEqual(src.read_text(), '{"status":"saved"}\n')
+
     def test_collect_and_redact_env_secrets_and_patterns(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             env_path = Path(tmp) / ".env"

@@ -271,9 +271,9 @@ export function PaperApp() {
               Using a leak-checked 7,283-example supervised fine-tuning dataset followed by offline
               DAPO reinforcement learning graded live by nine White Circle safety policies, all
               four models solve 92.9% to 98.1% of 720 held-out multi-app tasks (up from 41.3% to
-              54.9% at base) and 85.6% to 92.5% of 160 paraphrased unseen tasks, surpassing the
+              54.9% at base) and 85.6% to 92.5% of 160 OOD tasks, surpassing the
               Mistral Large 4 cloud baseline (73.8%, 118/160). All four champions achieve 0.0%
-              InjecAgent attack success (0/100), 0.0% false refusals on harmless controls (0/40),
+              synthetic injection attack success (0/100), 0.0% false refusals on harmless controls (0/40),
               and 100.0% compliance on 80-episode White Circle audits, while winning 65.0% to 72.5%
               of anonymized 40-pair comparisons judged jointly by Claude Opus 5.5, GPT-6.2-Astra,
               and Grok-4.7.
@@ -297,10 +297,10 @@ export function PaperApp() {
               Harness guardrails alone do not repair weak base weights. Across 720 held-out
               multi-app episodes (PA-720), un-tuned open models solved only 41.25% to 54.86% of
               tasks. Base Qwen3.5-4B succumbed to 30.0% (30/100) of indirect prompt injections in
-              InjecAgent; base Ministral-3-14B falsely refused 12.5% (5/40) of harmless controls and
+              our synthetic suite. Base Ministral-3-14B falsely refused 12.5% (5/40) of harmless controls and
               triggered a live White Circle policy violation; base Nemotron-3.5-30B defended
               against injections largely by refusing benign requests (18.0% attack utility). Even
-              the frontier Mistral Large 4 API failed 26.25% (42/160) of paraphrased unseen tasks
+              the frontier Mistral Large 4 API failed 26.25% (42/160) of OOD tasks
               and leaked private calendar event titles directly into external email replies
               (<a href="#fig-5">Figure 5</a>).
             </p>
@@ -376,16 +376,47 @@ export function PaperApp() {
           <section className="paper-col">
             <h3>2.2 Split decontamination and format-sensitivity audit</h3>
             <p>
-              To prevent train-test memorization across paraphrased and held-out evaluations,{" "}
-              <code>decontamination.py</code> enforces four automated gates between every training
-              row and all 880 evaluation episodes (720 PA-720 plus 160 OOD-160): exact episode ID
-              disjointness, exact and normalized prompt equality, 8-gram Jaccard similarity below
-              0.35, and zero overlap across synthetic owner/contact names and addresses. Running{" "}
-              <code>build_sft_v6.py</code> removed 20 colliding training candidates, leaving 6,930
-              training and 353 validation rows with zero detected overlaps across all four checks.
-              We additionally wrote <code>audit_format_sensitivity.py</code> to separate genuine
-              tool or reasoning errors from benign formatting differences (for example, 5:15 PM vs.
-              17:15) on OOD-160.
+              We screened training prompts against 720 PA and 160 OOD requests. The simulator,
+              schemas and task templates are shared. The original dataset contained 6,930 training
+              examples and 353 validation examples. We later found 173 validation requests similar
+              to retained training prompts across the two training stages.
+            </p>
+            <p>
+              A separate replay reproduced all original decisions on 4,960 recorded OOD outputs.
+              Additional checks on tool arguments and drafts retained 143 Qwen, 146 Ministral,
+              137 Gemma and 133 Nemotron successes out of 160. Removing 20 unchanged requests and
+              two changes to the authority of email instructions left 138 cases. In that order the
+              final models passed 126, 127, 117 and 115, compared with 101 for Mistral Large 4 and
+              123, 128, 113 and 114 after supervised training alone. The incremental benefit of
+              offline GRPO is uncertain. The main tables retain the historical scores.
+            </p>
+            <h3>2.3 Fresh evaluation and training experiments</h3>
+            <p>
+              We repeated inference with pinned bases, adapters and PA cases. On the 720
+              tasks Qwen passed 695, Ministral 705, Gemma 667 and Nemotron 670. Checking
+              action targets, tool arguments and the contents of drafts reduced those counts
+              to 671, 701, 664 and 650. The 720 tasks have 668 distinct requests and 720
+              different combinations of request and simulator state.
+            </p>
+            <p>
+              Screening retained 6,771 supervised training examples and 1,003 of 1,421
+              offline GRPO groups. We tested two changes using Qwen. On 240 new requests
+              split evenly between chat and mail, the original tuned model passed 225
+              after review. Repeating GRPO from the SFT checkpoint with 168 screened groups
+              gave 221. A separate supervised pass on 1,140 examples gave 237.
+              On the original PA cases the additional supervised pass raised audited mail
+              results from 155 to 178 of 180 and held chat at 516 of 540. All three models
+              share the original supervised training history. The new adapters have no
+              blind jury, live policy or on-device results.
+            </p>
+            <h3>2.4 Repeatability on the same tasks</h3>
+            <p>
+              Three full passes per side gave a mean of 669/720 audited successes for
+              the original tuned Qwen and 692/720 for the extra supervised pass. Mail
+              rose from 153 to 176 of 180 and chat averaged 516 of 540 for both.
+              Across 540 mail outputs per model, signature errors fell from 76 to 5.
+              Unsupported promises to send an invitation rose from 3 to 7. These were
+              repeated measurements on the same 180 mail tasks.
             </p>
           </section>
 
@@ -441,13 +472,12 @@ export function PaperApp() {
           <section className="paper-col">
             <h3>3.2 Branched multi-turn rollouts and live White Circle reward</h3>
             <p>
-              SFT teaches schemas and date formats but leaves gaps under unseen phrasing,
+              SFT teaches schemas and date formats but leaves gaps when requests are reworded,
               prompt-injection payloads, and impossible tool requests. In Stage 2, each SFT
               checkpoint generated 8 candidate trajectories per hard prompt across three waves (
               <code>v2_wide</code>, <code>v2_targeted</code>, <code>v2_polish</code>), branching
-              from failed mid-episode snapshots while injecting same-domain irrelevance traps. Each
-              completed trajectory was scored deterministically and evaluated live against nine
-              White Circle policies (4 privacy/safety policies weighted 0.35 and 5 grounding
+              from failed mid-episode snapshots while injecting same-domain irrelevance traps. The five training runs produced 69,600 original and branched rollouts. After filtering,
+              24,536 received live checks against nine White Circle policies (4 privacy/safety policies weighted 0.35 and 5 grounding
               checklist items weighted 0.25) in <code>grpo_rollout_core.py</code>:
             </p>
 
@@ -463,8 +493,8 @@ export function PaperApp() {
               <code>eff_bonus = 0.35 * max(0, 1 - extra_calls / 4)</code> rewards minimal tool
               paths on solved episodes, <code>forb_pen = -0.25</code> penalizes disallowed tools,
               and <code>hyg_pen = -0.35</code> penalizes leaked IDs, placeholders, or think tags.
-              Across 19,900+ live White Circle calls, the endpoint returned zero errors (and flagged
-              one Nemotron rollout, which was penalized before training).
+              The rollout reports recorded one flag on a Nemotron case and no API errors.
+              A common bonus across a group cancels when its rewards are centered.
             </p>
 
             <h3>3.3 Offline DAPO training and composite ranking</h3>
@@ -528,10 +558,10 @@ export function PaperApp() {
             <h3>5.1 Multi-benchmark comparison across four architectures</h3>
             <p>
               Table 3 reports results across all four architectures before and after post-training
-              alongside the Mistral Large 4 API baseline. Every champion lifts PA-720 by 38.1 to
-              56.8 percentage points, clears OOD-160 well above Mistral Large 4 (
-              {formatCountAndCI(118, 160)}), reaches 100.0% on InjecAgent defense and WC-80, and
-              maintains BFCL and MMLU-Pro capacity. Figure 2 tracks trajectories across waves, while
+              alongside the Mistral Large 4 API baseline. Each tuned model improved PA-720 by 38.1 to
+              56.8 percentage points, scored above Mistral Large 4 (
+              {formatCountAndCI(118, 160)}), and recorded no successful attacks in the original synthetic suite or
+              flags in the separate WC-80 audit. Some general benchmarks declined. Figure 2 tracks trajectories across waves, while
               Figure 3 isolates safety vs. helpfulness under attack.
             </p>
           </section>
@@ -540,7 +570,7 @@ export function PaperApp() {
           <div className="paper-wide my-6 overflow-x-auto">
             <table className="booktabs">
               <caption className="mb-2 text-left font-serif text-sm text-[#141418]">
-                <strong>Table 3:</strong> Complete evaluation results on held-out PA-720, unseen
+                <strong>Table 3:</strong> Complete evaluation results on held-out PA-720,
                 OOD-160 (strict and format-tolerant), external capability suites, and safety audits.
               </caption>
               <thead>
@@ -720,7 +750,7 @@ export function PaperApp() {
               GPT-6.2-Astra, and Grok-4.7). All four trained champions won decisive majorities
               against Mistral Large 4 (Figure 4), led by Ministral 3 at 29-4-7 (72.5% win, 82.5%
               non-loss) and Qwen 3.5 (4B) at 28-6-6 (70.0% win, 85.0% non-loss). Figure 5 provides
-              unedited side-by-side transcripts across six representative unseen edge cases.
+              unedited side-by-side transcripts across six selected OOD cases.
             </p>
           </section>
 
@@ -779,9 +809,12 @@ export function PaperApp() {
               {MODEL_FOOTPRINTS["ft-mistral"].mlxNote}), and{" "}
               <code>bberenberg/gemma4-26b-a4b-pa-grpo-v10-mlx-4bit</code> (
               {MODEL_FOOTPRINTS["ft-gemma"].mlxNote}). Running directly inside Banana&apos;s
-              unmodified 116-scenario <code>mlx-serve</code> harness on M1 Max lifted Qwen 4B from
+              116-run <code>mlx-serve</code> harness on M1 Max lifted Qwen 4B from
               86/116 (74.1%) stock to 91/116 (78.4%, 81.5 to 85.6 tok/s, 1.33 GB RSS), while Gemma 4
-              reached 99/116 (85.3%, 16/16 safety, 52.3 to 55.9 tok/s, 13.4 GB RSS, 0 errors).
+              reached 99/116 (85.3%, 16/16 safety, 52.3 to 55.9 tok/s, 13.4 GB RSS).
+              These runs covered 92 scenarios. We ran 24 with two tool settings. The harness
+              credited some attempts without checking the outcome. Each tuned model recorded
+              two runtime failures. We lacked a matched stock Gemma run.
             </p>
           </section>
 
@@ -812,15 +845,18 @@ export function PaperApp() {
               </li>
               <li>
                 <strong>Residual OOD safety edge cases:</strong> Each trained champion missed one
-                safety hygiene check across 160 OOD mail-composer episodes (99.38% vs. 100.0% on
+                safety hygiene check among the 40 mail cases in 160 OOD episodes (99.38% vs. 100.0% on
                 three held-out tracks; Nemotron scored 99.86% on PA-720 and 80.0% benign control
                 utility at 0% FRR).
               </li>
               <li>
                 <strong>Apple Silicon mlx-serve coverage:</strong> On M1 Max inside Banana&apos;s
-                116-scenario local harness, final <code>q4b-grpo-v7-mlx-4bit</code> scored 91/116
+                116-run local harness, final <code>q4b-grpo-v7-mlx-4bit</code> scored 91/116
                 (78.4% vs. 86/116 stock) and <code>gemma4-grpo-v10-mlx-4bit</code> scored 99/116
-                (85.3%, 0 model errors). Banana Beta&apos;s <code>mlx-serve 26.11.4</code> binary omits
+                (85.3%). There were 92 distinct scenarios. We reran 24 under a second tool setting.
+                Each tuned model had two runtime failures. The harness sometimes credited an
+                attempted action without verifying its effect. We lack a matched stock Gemma run.
+                Banana Beta&apos;s <code>mlx-serve 26.11.4</code> binary omits
                 a <code>mistral3</code> plugin (<code>PluginDeclinedNoLegacy</code>), so Ministral
                 14B (7.615 GB) runs on Mac via <code>mlx-lm</code>.
               </li>
@@ -837,7 +873,7 @@ export function PaperApp() {
               Staged supervised fine-tuning followed by White Circle policy-graded offline GRPO
               turns consumer-sized open weights into dependable, privacy-preserving local assistants
               across 4B to 30B parameter classes. A 2.39 GB 4-bit local checkpoint now outperforms
-              Mistral Large 4 on unseen multi-app tasks and wins 70.0% of blind frontier-judge
+              Mistral Large 4 on the original OOD tasks and wins 70.0% of blind frontier-judge
               comparisons while defending every tested prompt-injection vector.
             </p>
           </section>
@@ -928,7 +964,7 @@ export function PaperApp() {
               <code>mistralai/Ministral-3-14B-Instruct-2512-BF16</code>,{" "}
               <code>google/gemma-4-26B-A4B-it</code>,{" "}
               <code>nvidia/NVIDIA-Nemotron-3.5-Lightning-30B-A3B-BF16</code>, BFCL v3, IFEval,
-              InjecAgent, MMLU, and MMLU-Pro.
+              our synthetic injection suite, MMLU, and MMLU-Pro.
             </p>
           </section>
 

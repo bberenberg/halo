@@ -14,7 +14,7 @@ import time
 from typing import Any
 import urllib.request
 
-from competition.personal_assistant.lora_merge import MODEL_PROFILES, build_vllm_cmd
+from competition.personal_assistant.lora_merge import MODEL_PROFILES, _TOKENIZER_SIDECAR_FILES, build_vllm_cmd
 
 DEFAULT_TASK_PATH = Path("/opt/ml/input/data/task/task.json")
 DEFAULT_SCRATCH_DIR = Path("/opt/ml/scratch")
@@ -271,6 +271,23 @@ def _copy_env_grpo_artifacts(out_dir: Path, vllm_log_path: Path, dest_dir: Path)
                 shutil.copy2(p, kept / p.name)
 
 
+def export_adapter(source: Path, destination: Path) -> None:
+    names = ("adapter_config.json", "adapter_model.safetensors")
+    if not any((source / name).exists() for name in names):
+        checkpoints = {
+            int(p.name.removeprefix("checkpoint-")): p
+            for p in source.glob("checkpoint-*")
+            if p.is_dir() and p.name.removeprefix("checkpoint-").isdigit()
+        }
+        if checkpoints:
+            source = checkpoints[max(checkpoints)]
+    if not all((source / name).is_file() and (source / name).stat().st_size for name in names):
+        raise ValueError("Training did not produce a complete adapter")
+    for name in (*names, *_TOKENIZER_SIDECAR_FILES, "trainer_state.json"):
+        if (source / name).is_file():
+            shutil.copy2(source / name, destination / name)
+
+
 def execute_task(
     task: dict[str, Any],
     *,
@@ -498,6 +515,8 @@ def execute_task(
         else:
             raise ValueError(f"Unsupported SageMaker task mode: {mode!r}")
 
+        if task.get("save_adapter") and mode in {"grpo", "sft"}:
+            export_adapter(scratch / "out", output_data_dir)
         summary = {"ok": True, "mode": mode, "task": task, "timings_s": timings}
         (output_data_dir / f"sm-task-{mode}-summary.json").write_text(
             json.dumps(summary, indent=2, sort_keys=True) + "\n", encoding="utf-8"

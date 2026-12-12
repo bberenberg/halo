@@ -283,6 +283,13 @@ def merge_lora_directory_in_place(
     }
 
 
+def split_adapter_revision(spec: str) -> tuple[str, str | None]:
+    repo, sep, revision = spec.partition("@")
+    if sep and (not repo or not re.fullmatch("[0-9a-f]{40}", revision)):
+        raise ValueError("Expected a Hub repository followed by @ and a full commit SHA")
+    return repo, revision or None
+
+
 def merge_lora_repos_in_place(
     base_dir: Path,
     lora_ids: Sequence[str],
@@ -303,7 +310,8 @@ def merge_lora_repos_in_place(
             adapter_dir = work_root / f"lora-adapter-{idx}"
             if adapter_dir.exists():
                 shutil.rmtree(adapter_dir)
-            snapshot_download(repo_id=repo_id, local_dir=str(adapter_dir), token=hf_token or None)
+            repo, revision = split_adapter_revision(repo_id)
+            snapshot_download(repo_id=repo, revision=revision, local_dir=str(adapter_dir), token=hf_token or None)
             stats = merge_lora_directory_in_place(base_dir, adapter_dir, device=device)
         stats["lora_id"] = repo_id
         results.append(stats)
@@ -435,6 +443,7 @@ def main() -> None:
 
         snapshot_download(
             repo_id=args.base_id,
+            revision=os.environ.get('HALO_PA_BASE_REVISION') or None,
             local_dir=str(out_dir),
             ignore_patterns=["consolidated*.safetensors"],
             token=hf_token,

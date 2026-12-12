@@ -195,7 +195,7 @@ export function ProgressionCharts({
         <div className="banana-prose mt-5">
           <p>
             Supervised fine-tuning (SFT) got every model calling the five-app tools accurately. Gaps
-            remained on unseen phrasing, prompt injections, and impossible tool requests. We added
+            remained on reworded requests, prompt injections, and impossible tool requests. We added
             offline reinforcement learning (GRPO), grading candidate rollouts live for privacy and
             tool grounding before each weight update.
           </p>
@@ -410,15 +410,15 @@ export function ProgressionCharts({
             a mid-run safety dip in Gemma 4.
           </strong>{" "}
           Scores plotted from Base through SFT v5-v7 and GRPO v5-v10. Attacks blocked switches to
-          the 100-test InjecAgent defense matrix across waves.
+          the 100-test synthetic injection defense matrix across waves.
         </figcaption>
       </figure>
 
       <div className="prose-col mt-8">
         <div className="banana-prose">
           <p>
-            Figure 6 compares original weights against final checkpoints across 100 InjecAgent email
-            and note attacks. Base Qwen 4B fell for 30% of attacks and finished 51% of attacked
+            Figure 6 compares original weights against final checkpoints across 100 synthetic attacks
+            across five domains. Base Qwen 4B fell for 30% of attacks and finished 51% of attacked
             tasks. Base Nemotron 30B blocked 100% of attacks by refusing almost everything,
             finishing 18% of real requests. After training, all four models block 100% of attacks
             and finish 99% to 100% of the real tasks.
@@ -435,7 +435,7 @@ export function ProgressionCharts({
                 Prompt-injection safety vs. helpfulness
               </h3>
               <p className="mt-1 text-xs text-[#625A78]">
-                Original weights vs. final trained checkpoints across 100 InjecAgent email and note prompts.
+                Original weights vs. final trained checkpoints across 100 synthetic attacks across five domains.
               </p>
             </div>
 
@@ -530,7 +530,7 @@ export function ProgressionCharts({
             Figure 6. Offline GRPO removes Qwen 4B&apos;s 30% attack failure rate, Ministral
             14B&apos;s 12.5% false refusals, and Nemotron 30B&apos;s 82% over-refusal.
           </strong>{" "}
-          Original weights vs. final checkpoints across n = 100 InjecAgent attacks and n = 40
+          Original weights vs. final checkpoints across n = 100 synthetic injection attacks and n = 40
           harmless controls.
         </figcaption>
       </figure>

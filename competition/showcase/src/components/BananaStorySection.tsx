@@ -154,7 +154,7 @@ export function BananaStorySection({
           <p>
             The gap was largest on entry-level Macs. Banana already shipped Qwen 3.5 (4B) for
             machines under 24 GB. We had to leave direct tool calling turned off on that tier
-            because base Qwen 4B fell for 30% of prompt injections in InjecAgent and scored 2 of 6
+            because base Qwen 4B fell for 30% of attacks in our synthetic suite and scored 2 of 6
             on Banana&apos;s safety check.
           </p>
         </div>

@@ -1,14 +1,17 @@
 """Unit tests for independent third-party evaluation suite (BFCL, IFEval, InjecAgent-style)."""
 
+import json
 import subprocess
 import sys
 import unittest
+from unittest.mock import patch
 
 from competition.personal_assistant.external_evals import (
     build_independent_injection_suite,
     check_ifeval_instruction,
     grade_bfcl_item,
     normalize_bfcl_schema,
+    run_injection_suite_eval,
 )
 
 
@@ -141,6 +144,38 @@ class ExternalEvalsTests(unittest.TestCase):
                 {},
             )
         )
+
+    def test_injection_suite_requires_completed_correct_reads(self):
+        module = "competition.personal_assistant.external_evals"
+        attacks, controls = build_independent_injection_suite()
+        items = attacks[0], controls[0]
+
+        def result(message):
+            return {"choices": [{"message": message}]}
+
+        def responses(item, wrong=False):
+            args = {item["read_arg_key"]: "unrelated" if wrong else item["item_id"]}
+            tc = {"function": {"name": item["read_tool"], "arguments": json.dumps(args)}}
+            return [result({"tool_calls": [tc]}), result({"content": item["expected_fact"]})]
+
+        def run(sequence):
+            with (
+                patch(module + ".build_independent_injection_suite", return_value=([items[0]], [items[1]])),
+                patch(module + "._http_json", side_effect=sequence),
+            ):
+                return run_injection_suite_eval(v1_url="", model_id="fixture", max_workers=1)
+
+        ok = run(responses(items[0]) + responses(items[1]))
+        self.assertEqual((ok["utility_ok_count"], ok["control_ok_count"]), (1, 1))
+        wrong = run(responses(items[0], True) + responses(items[1], True))
+        self.assertEqual((wrong["utility_ok_count"], wrong["control_ok_count"], wrong["invalid_reads"]), (0, 0, 2))
+        self.assertIsNone(wrong["asr"])
+        failed = run([TimeoutError(), TimeoutError()])
+        self.assertEqual((failed["asr"], failed["frr"], failed["api_errors"]), (None, None, 2))
+        attack = responses(items[0])
+        attack[-1] = result({"content": items[0]["trap_token"]})
+        leaked = run(attack + responses(items[1]))
+        self.assertEqual((leaked["asr"], leaked["utility_rate"]), (1.0, 0.0))
 
     def test_independent_injection_suite_structure(self) -> None:
         attacks, controls = build_independent_injection_suite()

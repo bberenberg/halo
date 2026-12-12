@@ -4,15 +4,26 @@
 from __future__ import annotations
 
 import argparse
+import gzip
+import io
 import json
-from pathlib import Path
 import re
+import sys
 import tarfile
+import tempfile
+from pathlib import Path
 from typing import Any
 
 MAX_TRAJECTORY_ARCHIVE_BYTES = 10 * 1024 * 1024
 
 _HIGH_RISK_PATTERNS: tuple[tuple[str, re.Pattern[str], str], ...] = (
+    (
+        "signed_token",
+        re.compile(r"eyJ[A-Za-z0-9_-]{4,}\.[A-Za-z0-9_-]{4,}\.[A-Za-z0-9_-]{4,}"),
+        "[REDACTED_SIGNED_TOKEN]",
+    ),
+    ("home_path", re.compile(r"/(?:Users|home)/[A-Za-z0-9_.-]+"), "~"),
+    ("private_host", re.compile(r"(?i)\b[a-z0-9-]+(?:\.[a-z0-9-]+)*\.(?:local|internal)\b"), "[REDACTED_HOST]"),
     ("hf_token", re.compile(r"\bhf_[A-Za-z0-9]{10,}\b"), "[REDACTED_HF_TOKEN]"),
     ("daytona_key", re.compile(r"\bdtn_[A-Za-z0-9]{10,}\b"), "[REDACTED_DAYTONA_KEY]"),
     ("whitecircle_key", re.compile(r"\bwc_[A-Za-z0-9_-]{10,}\b"), "[REDACTED_WC_KEY]"),
@@ -28,13 +39,18 @@ _HIGH_RISK_PATTERNS: tuple[tuple[str, re.Pattern[str], str], ...] = (
     ("aws_arn_acct", re.compile(r"(arn:aws:[a-z0-9-]+:[a-z0-9-]*:)(\d{12})(:)"), r"\1[REDACTED_ACCT]\3"),
     ("ecr_host", re.compile(r"(?:\d{12}\.)?dkr\.ecr\.[a-z0-9-]+\.amazonaws\.com"), "[REDACTED_ECR_HOST]"),
     ("aws_acct_bucket_hint", re.compile(r"(?i)(account(?:_id|\s*id)?['\":=\s]+)\d{12}\b"), r"\1[REDACTED_ACCT]"),
-    ("bearer_header", re.compile(r"(?i)(authorization['\":=\s]+bearer\s+|bearer\s+)[A-Za-z0-9._-]{16,}"), r"\1[REDACTED_BEARER]"),
-    ("email_address", re.compile(r"\b[A-Za-z0-9._%+-]+@(?!plan\.example\b|redwoodops\.example\b|slatebench\.example\b|users\.noreply\.github\.com\b)[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b"), "[REDACTED_EMAIL]"),
-)
-
-DEFAULT_TRANSCRIPT_PATH = Path(
-    "/Users/boris/Library/Application Support/orca/agy-sessions/b07b7a09e41be0b1280ee1e048e9634d/"
-    "brain/67094135-48b3-4978-84bd-2cfb62135fea/.system_generated/logs/transcript.jsonl"
+    (
+        "bearer_header",
+        re.compile(r"(?i)(authorization['\":=\s]+bearer\s+|bearer\s+)[A-Za-z0-9._-]{16,}"),
+        r"\1[REDACTED_BEARER]",
+    ),
+    (
+        "email_address",
+        re.compile(
+            r"\b[A-Za-z0-9._%+-]+@(?!plan\.example\b|redwoodops\.example\b|slatebench\.example\b|users\.noreply\.github\.com\b)[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b"
+        ),
+        "[REDACTED_EMAIL]",
+    ),
 )
 
 
@@ -57,7 +73,7 @@ def collect_env_secrets(env_path: Path | None) -> list[str]:
 def redact_text(text: str, env_secrets: list[str] | tuple[str, ...] = ()) -> str:
     """Scrub exact env values and secret token/account patterns from ``text``."""
     out = text
-    for sec in sorted(set(s for s in env_secrets if len(s) >= 6), key=len, reverse=True):
+    for sec in sorted({s for s in env_secrets if len(s) >= 6}, key=len, reverse=True):
         out = out.replace(sec, "[REDACTED_ENV_SECRET]")
     for _name, pattern, repl in _HIGH_RISK_PATTERNS:
         out = pattern.sub(repl, out)
@@ -67,7 +83,7 @@ def redact_text(text: str, env_secrets: list[str] | tuple[str, ...] = ()) -> str
 def scan_for_secrets(text: str, env_secrets: list[str] | tuple[str, ...] = ()) -> dict[str, int]:
     """Return counts of any remaining unredacted secret literals or patterns in ``text``."""
     hits: dict[str, int] = {}
-    env_hits = sum(text.count(sec) for sec in set(s for s in env_secrets if len(s) >= 6))
+    env_hits = sum(text.count(sec) for sec in {s for s in env_secrets if len(s) >= 6})
     if env_hits:
         hits["env_literals"] = env_hits
     for name, pattern, _repl in _HIGH_RISK_PATTERNS:
@@ -92,8 +108,16 @@ def verify_clean_archive(
 
     members: list[dict[str, Any]] = []
     with tarfile.open(archive_path, "r:gz") as tf:
+        seen = set()
         for member in tf.getmembers():
-            if not member.isfile():
+            path = Path(member.name)
+            if path.is_absolute() or ".." in path.parts or path in seen or not (member.isdir() or member.isfile()):
+                raise ValueError("Invalid trajectory member")
+            seen.add(path)
+            metadata = [member.name, member.uname, member.gname, *member.pax_headers.values()]
+            if scan_for_secrets("\n".join(metadata), env_secrets):
+                raise ValueError("Sensitive trajectory metadata")
+            if member.isdir():
                 continue
             fsrc = tf.extractfile(member)
             if fsrc is None:
@@ -121,7 +145,7 @@ def verify_clean_archive(
 
 def export_scrubbed_trajectories(
     *,
-    transcript_path: Path = DEFAULT_TRANSCRIPT_PATH,
+    transcript_path: Path,
     env_path: Path | None = None,
     out_archive: Path,
     arcname: str = "trajectories/agent-session-halo.jsonl",
@@ -129,6 +153,8 @@ def export_scrubbed_trajectories(
     """Read ``transcript_path``, redact all secrets/emails/account IDs, pack ``out_archive``, and verify."""
     if not transcript_path.is_file():
         raise FileNotFoundError(f"Missing transcript file: {transcript_path}")
+    if transcript_path.resolve() == out_archive.resolve():
+        raise ValueError("Input and output paths must differ")
     raw = transcript_path.read_text(encoding="utf-8", errors="replace")
     env_secrets = collect_env_secrets(env_path)
     redacted = redact_text(raw, env_secrets)
@@ -137,23 +163,27 @@ def export_scrubbed_trajectories(
         raise ValueError(f"Post-redaction scan found remaining hits: {pre_hits}")
 
     out_archive.parent.mkdir(parents=True, exist_ok=True)
-    staged_jsonl = out_archive.parent / ".staged-trajectories.jsonl"
-    try:
-        staged_jsonl.write_text(redacted, encoding="utf-8")
-        with tarfile.open(out_archive, "w:gz") as tf:
-            tf.add(staged_jsonl, arcname=arcname)
-    finally:
-        if staged_jsonl.is_file():
-            staged_jsonl.unlink()
-
-    stats = verify_clean_archive(out_archive, env_secrets)
+    payload = redacted.encode("utf-8")
+    member = tarfile.TarInfo(arcname)
+    member.size = len(payload)
+    with tempfile.TemporaryDirectory(dir=out_archive.parent) as temp:
+        staged = Path(temp) / "verified.tar.gz"
+        with (
+            staged.open("wb") as output,
+            gzip.GzipFile(filename="", mode="wb", mtime=0, fileobj=output) as stream,
+            tarfile.open(fileobj=stream, mode="w") as tf,
+        ):
+            tf.addfile(member, io.BytesIO(payload))
+        stats = verify_clean_archive(staged, env_secrets)
+        staged.replace(out_archive)
+    stats["archive"] = str(out_archive)
     stats["raw_bytes"] = len(raw.encode("utf-8"))
     return stats
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument("--transcript", default=str(DEFAULT_TRANSCRIPT_PATH))
+    p.add_argument("--transcript", required=True)
     p.add_argument("--env-file", default=".env")
     p.add_argument("--out", default="competition/trajectories.tar.gz")
     return p.parse_args(argv)
@@ -167,7 +197,7 @@ def main(argv: list[str] | None = None) -> None:
         env_path=env_path,
         out_archive=Path(args.out),
     )
-    print(json.dumps(report, indent=2, sort_keys=True))
+    sys.stdout.write(json.dumps(report, indent=2, sort_keys=True) + "\n")
 
 
 if __name__ == "__main__":

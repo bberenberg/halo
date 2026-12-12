@@ -7,6 +7,7 @@ import argparse
 from collections import Counter
 from collections.abc import Callable, Mapping, Sequence
 from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
+import copy
 import json
 import math
 import os
@@ -131,6 +132,7 @@ def load_held_out_episodes(
     hf_token: str | None = None,
     repo_id: str = RL_DATASET_REPO,
     files: Sequence[tuple[str, str]] = HELD_OUT_FILES,
+    revision: str | None = None,
     max_episodes: int | None = None,
 ) -> list[dict[str, Any]]:
     """Download and load PA evaluation episodes from ``repo_id``."""
@@ -138,14 +140,20 @@ def load_held_out_episodes(
 
     episodes: list[dict[str, Any]] = []
     for split_tag, fname in files:
-        local_p = Path(
-            hf_hub_download(
-                repo_id=repo_id,
-                filename=fname,
-                repo_type="dataset",
-                token=hf_token or None,
+        if Path(repo_id).is_dir():
+            if revision is not None:
+                raise ValueError("A local evaluation directory cannot resolve a Hub revision")
+            local_p = Path(repo_id) / fname
+        else:
+            local_p = Path(
+                hf_hub_download(
+                    repo_id=repo_id,
+                    filename=fname,
+                    revision=revision,
+                    repo_type="dataset",
+                    token=hf_token or None,
+                )
             )
-        )
         for line in local_p.read_text(encoding="utf-8").splitlines():
             if not line.strip():
                 continue
@@ -186,6 +194,7 @@ def run_raw_api_episode(
     final_response = ""
     turn_error: str | None = None
     api_error = False
+    rejected_arguments = []
 
     for _turn in range(max_turns):
         payload: dict[str, Any] = {
@@ -232,6 +241,7 @@ def run_raw_api_episode(
             try:
                 parsed_args, canon_args = _parse_tool_arguments(fn.get("arguments"))
             except Exception as exc:
+                rejected_arguments.append((len(messages), idx, fn.get("arguments")))
                 parsed_args, canon_args = {}, "{}"
                 obs = json.dumps({"error": f"Invalid JSON tool arguments: {exc}"})
             else:
@@ -252,6 +262,10 @@ def run_raw_api_episode(
     else:
         turn_error = "max_turns_exceeded"
 
+    if rejected_arguments:
+        messages = copy.deepcopy(messages)
+        for index, position, raw_arguments in rejected_arguments:
+            messages[index]["tool_calls"][position]["function"]["arguments"] = raw_arguments
     opt_calls = float(episode.get("answer", {}).get("optimal_calls", 0))
     if turn_error is not None:
         return {
@@ -267,6 +281,7 @@ def run_raw_api_episode(
             "tool_calls": float(len(sim.call_log)),
             "optimal_calls": opt_calls,
             "failures": [turn_error],
+            "argument_trace_version": 2,
             "messages": messages,
             "usage": usage,
             "api_error": api_error,
@@ -292,6 +307,7 @@ def run_raw_api_episode(
         "tool_calls": float(outcome.metrics.get("tool_calls", len(sim.call_log))),
         "optimal_calls": opt_calls,
         "failures": outcome.failures,
+        "argument_trace_version": 2,
         "messages": messages,
         "usage": usage,
         "api_error": False,
