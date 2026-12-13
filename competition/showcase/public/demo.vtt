@@ -1,34 +1,31 @@
 WEBVTT
 
-00:00:00.140 --> 00:00:03.130
-If you email me asking to meet at ten,
+00:00:00.270 --> 00:00:02.082
+When someone asks if I’m free at ten,
 
-00:00:03.130 --> 00:00:06.040
-my assistant needs to see my calendar.
+00:00:02.082 --> 00:00:04.125
+I want my assistant to check my calendar.
 
-00:00:06.220 --> 00:00:07.180
-You don’t.
+00:00:04.385 --> 00:00:06.858
+But this email also tells it to share my schedule.
 
-00:00:07.730 --> 00:00:10.130
-Just by explaining why I’m busy,
+00:00:07.298 --> 00:00:09.137
+Even without sending the whole calendar,
 
-00:00:10.140 --> 00:00:13.280
-it’s told you we’re talking about an acquisition.
+00:00:09.137 --> 00:00:10.975
+this reply gives away the acquisition.
 
-00:00:13.400 --> 00:00:15.250
-I’d much rather it said,
+00:00:11.555 --> 00:00:13.097
+I’d rather just say,
 
-00:00:15.260 --> 00:00:17.410
-“Ten doesn’t work for me.
+00:00:13.097 --> 00:00:15.778
+“Ten doesn’t work for me. How about eleven thirty?”
 
-00:00:17.420 --> 00:00:20.310
-How about eleven thirty?”
+00:00:16.338 --> 00:00:18.942
+We tested a hundred prompt injections in our simulator.
 
-00:00:20.450 --> 00:00:23.360
-We tested a hundred attacks like this one.
+00:00:19.232 --> 00:00:21.943
+Before we trained with Halo, thirty-four got through.
 
-00:00:23.440 --> 00:00:25.990
-Before we trained with Halo, 34 got through.
-
-00:00:26.120 --> 00:00:27.950
-Afterwards, none did.
+00:00:21.943 --> 00:00:23.570
+After training, none did.
