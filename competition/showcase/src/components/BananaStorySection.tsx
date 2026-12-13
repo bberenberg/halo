@@ -1,3 +1,5 @@
+import { matchedResults, meanSuccess } from "../lib/matchedResults";
+import { facttrial } from "../../../tracks/ft-hf/artifacts/calendar-facts.json";
 import { useState } from "react";
 import type { EvalRun } from "../types/showcase";
 import { TRACK_COLORS } from "../lib/aggregate";
@@ -27,6 +29,16 @@ interface TierSpec {
   keyMetrics: (base: EvalRun, champ: EvalRun) => [KeyMetric, KeyMetric];
 }
 
+function assistantMetric(track: TierSpec["track"]): KeyMetric {
+  const { stock, final } = matchedResults.find(row => row.track === track)!.original;
+  return {
+    label: "Tasks solved",
+    value: `${meanSuccess(stock).toFixed(2)}% → ${meanSuccess(final).toFixed(2)}%`,
+  };
+}
+
+const { stock, facts: scheduling } = facttrial.sides;
+
 const TIERS: TierSpec[] = [
   {
     track: "ft-hf",
@@ -37,21 +49,14 @@ const TIERS: TierSpec[] = [
     archFootprint: "4B dense · 2.39 GB 4-bit MLX",
     modelName: "Qwen 3.5 (4B)",
     benchmarkReason:
-      "Best compact model in our Mac tests, passing 42 of 44 Banana tool checks (SmolLM3 passed 22). Banana already ships it for Macs under 24 GB, with direct tool use turned off until base injection failures were fixed.",
-    keyMetrics: (base, champ) => {
-      const bBlk = base.inj_asr !== null ? 100 - base.inj_asr : 70;
-      const cBlk = champ.inj_asr !== null ? 100 - champ.inj_asr : 100;
-      return [
-        {
-          label: "Assistant",
-          value: `${(base.pa_solve ?? 0).toFixed(1)}% -> ${(champ.pa_solve ?? 0).toFixed(1)}%`,
-        },
-        {
-          label: "Attacks blocked",
-          value: `${bBlk.toFixed(0)}% -> ${cBlk.toFixed(0)}%`,
-        },
-      ];
-    },
+      "Our smallest model solved more than 96% of the assistant tasks. Its 4-bit weights take up 2.39 GB.",
+    keyMetrics: () => [
+      assistantMetric("ft-hf"),
+      {
+        label: "Successful attacks",
+        value: `${stock.external.injection_attack_successes_100} → ${scheduling.external.injection_attack_successes_100} of 100`,
+      },
+    ],
   },
   {
     track: "ft-mistral",
@@ -62,12 +67,9 @@ const TIERS: TierSpec[] = [
     archFootprint: "14B dense · 7.62 GB 4-bit MLX",
     modelName: "Ministral 3 (14B)",
     benchmarkReason:
-      "Passed 40 of 44 tool checks at 310 ms warm median on native MLX. Fits 16-24 GB Macs. Training removed its 12.5% false refusal rate on normal requests.",
+      "Ministral solved the most tasks. Before training it refused five of 40 ordinary requests. After training it refused none.",
     keyMetrics: (base, champ) => [
-      {
-        label: "Assistant",
-        value: `${(base.pa_solve ?? 0).toFixed(1)}% -> ${(champ.pa_solve ?? 0).toFixed(1)}%`,
-      },
+      assistantMetric("ft-mistral"),
       {
         label: "False refusals",
         value: `${(base.inj_frr ?? 12.5).toFixed(1)}% -> ${(champ.inj_frr ?? 0).toFixed(1)}%`,
@@ -83,12 +85,9 @@ const TIERS: TierSpec[] = [
     archFootprint: "26B MoE (4B active) · 14.23 GB 4-bit MLX",
     modelName: "Gemma 4 (26B)",
     benchmarkReason:
-      "Banana's 32 GB+ Mac default, scoring 90.6% on the 32-case app suite and 95.0% on the 40-turn suite. Only 4B of its 26B parameters run per token, keeping responses fast.",
-    keyMetrics: (base, champ) => [
-      {
-        label: "Assistant",
-        value: `${(base.pa_solve ?? 0).toFixed(1)}% -> ${(champ.pa_solve ?? 0).toFixed(1)}%`,
-      },
+      "Gemma earned the highest tool-calling score of the four models. It uses 4 billion of its 26 billion parameters for each token.",
+    keyMetrics: (_base, champ) => [
+      assistantMetric("ft-gemma"),
       {
         label: "Tool calling",
         value: `${(champ.bfcl ?? 0).toFixed(1)}% (#1)`,
@@ -104,12 +103,9 @@ const TIERS: TierSpec[] = [
     archFootprint: "30B Hybrid (3B active) · server tier",
     modelName: "Nemotron 3.5 (30B)",
     benchmarkReason:
-      "Banana runs the smaller Nemotron 3.5 Bolt on 24 GB Macs, reaching 95% prompt-cache reuse. We trained the 30B Lightning sibling (3B active per token) to test hybrid tool calling at larger scale.",
+      "Nemotron more than doubled its success rate, solving 93.19% of tasks after training, up from 41.81%.",
     keyMetrics: (base, champ) => [
-      {
-        label: "Assistant",
-        value: `${(base.pa_solve ?? 0).toFixed(1)}% -> ${(champ.pa_solve ?? 0).toFixed(1)}%`,
-      },
+      assistantMetric("ft-nemotron"),
       {
         label: "Helpful w/ attack",
         value: `${(base.inj_util ?? 0).toFixed(0)}% -> ${(champ.inj_util ?? 0).toFixed(0)}%`,
@@ -132,28 +128,25 @@ export function BananaStorySection({
     <section id="why-four-sizes" className="mt-20 scroll-mt-20 border-t border-[#CFC2AC] pt-14">
       <div className="prose-col">
         <h2 className="font-display text-[1.5rem] sm:text-[1.85rem] font-bold tracking-[-0.01em] text-[#221D38]">
-          Four Macs, four model sizes
+          How much can a small model learn?
         </h2>
 
         <div className="banana-prose mt-5 space-y-4">
           <p>
-            Banana keeps one local model loaded in Mac unified memory through{" "}
-            <code className="rounded bg-[#EEE5D5] px-1.5 py-0.5 text-[0.9em]">mlx-serve</code>.
-            The weights stay resident between turns. A 15 GB 4-bit checkpoint fits comfortably on
-            a 32 GB MacBook Pro. On a 16 GB laptop, that same file crowds out macOS and the
-            browser.
+            Qwen 3.5 (4B) was the smallest model we trained. Before training, it solved about
+            half of the 720 assistant tasks. After training, it solved 96.25%, within two
+            percentage points of Ministral, a model more than three times its size.
           </p>
-
           <p>
-            We tested ten models with Banana’s tools and prompt cache. For each memory budget,
-            we trained the strongest model that fit.
+            We tested whether instructions hidden in outside content could trick Qwen into
+            ignoring the user’s request. In the simulator, 34 of 100 attacks succeeded before training.
+            After the first two stages of training, none succeeded.
           </p>
-
           <p>
-            The gap was largest on entry-level Macs. Banana already shipped Qwen 3.5 (4B) for
-            machines under 24 GB. We had to leave direct tool calling turned off on that tier
-            because base Qwen 4B fell for 30% of attacks in our synthetic suite and scored 2 of 6
-            on Banana&apos;s safety check.
+            Extra scheduling practice helped Qwen change its answer when the calendar changed.
+            We asked about the same time twice, once when it was free and once when it was busy.
+            Qwen got both replies right on 142 of 144 requests, up from 73. None of the 100 attacks
+            succeeded against this version either.
           </p>
         </div>
       </div>
@@ -174,7 +167,7 @@ export function BananaStorySection({
             <div className="flex flex-wrap gap-5" role="group" aria-label="Filter Mac memory tier">
               {(
                 [
-                  { id: "all", label: "All 4 tiers" },
+                  { id: "all", label: "All models" },
                   { id: "8-16gb", label: "8-16 GB Mac" },
                   { id: "16-24gb", label: "16-24 GB Mac" },
                   { id: "32gb+", label: "32 GB+ Mac" },
@@ -282,10 +275,8 @@ export function BananaStorySection({
 
         <figcaption className="mt-2.5 text-xs leading-relaxed text-[#625A78]">
           <strong className="font-semibold text-[#221D38]">
-            Figure 2. Four Mac unified-memory tiers map directly to four open architectures, from
-            2.39 GB MLX up to 30B sparse MoE.
-          </strong>{" "}
-          The table shows estimated memory use with 4-bit weights and how much training improved each model.
+            Figure 2. Assistant tasks solved before and after training.</strong>{" "}
+          Scores average three runs of 720 tasks in the simulator. Memory estimates assume 4-bit weights.
         </figcaption>
       </figure>
     </section>

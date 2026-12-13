@@ -10,7 +10,7 @@ We trained four open-weight models to use calendar, mail, contacts, notes and ta
 
 We gave our smallest model, Qwen 3.5 (4B), extra practice scheduling meetings and looking up events. We used 1,996 examples checked against the simulator. To measure the effect, we asked Qwen the same question twice, once when the hour was free and once when it was busy. Both replies had to be correct.
 
-We chose the version with extra scheduling training for Banana. Before that training, Qwen got **73 of 144 pairs** right. Afterward it got **142 of 144**. On a separate test of general instruction following, its score fell from 118 to 112 out of 150.
+Extra scheduling practice raised the number of requests where Qwen got both replies right from **73 to 142 out of 144**. On a separate test of general instruction following, its score fell from 118 to 112 out of 150.
 
 The reason for our choice shows up in the email drafts. Among 540 replies, unsupported calendar promises fell from 21 to zero. On the main tasks the basic grader scored the two versions almost identically, **96.30% before and 96.25% after**. Checking action details and drafts put them at **92.55% and 96.25%**. Both comparisons use the same three runs per version.
 
@@ -22,7 +22,7 @@ We taught the models to use tools with 6,930 supervised examples. We then scored
 
 ## Why base and frontier models still fail
 
-Consider a simulated request that retained its original wording in our OOD test set (`pa-fresh-0000-mail-composer-conflict_slot`). Camille Laurent writes:
+In one simulation, Camille asks for a kickoff call.
 
 > *"Does 2027-09-23 10:00-11:00 fit our kickoff conversation?"*
 
@@ -169,9 +169,11 @@ In a separate Qwen experiment we trained on 64 pairs that distinguished a social
 
 ### What ran on the Mac
 
-On the earlier app revision, the original 116 local runs covered 92 scenarios. Twenty-four ran with two tool settings. Both tuned models had two runtime failures. The harness sometimes credited a requested tool without verifying its effect. We had no matched stock Gemma run. On the 32-case subset, Qwen mail fell from 8/8 to 6/8 despite strong simulator scores.
+In the simulator, 34 of 100 prompt injection attacks succeeded against untrained Qwen. None succeeded after the first two stages of training or after the extra scheduling practice. On the Mac, untrained Qwen and the two-stage model each passed four of six safety checks. We haven’t tested the scheduling model on the Mac.
 
-We also ran the stock and final 4-bit Qwen models on the same Mac against 64 additional synthetic cases. The stricter replay retained 34 stock and 60 tuned passes, with 26 gains and zero losses. We corrected one ambiguous task-date check after inspection, adding one pass to each model. These requests use the simulator and share its task templates. We did not access a live mailbox.
+The 116 local runs covered 92 scenarios. Twenty-four ran with two tool settings. Both tuned models had two runtime failures. The harness sometimes credited a requested tool without verifying its effect. We had no matched stock Gemma run. On the 32-case subset, Qwen mail fell from 8/8 to 6/8 despite strong simulator scores.
+
+We also ran the stock and two-stage 4-bit Qwen models on the same Mac against 64 additional synthetic cases. The stricter replay retained 34 stock and 60 tuned passes, with 26 gains and zero losses. We corrected one ambiguous task-date check after inspection, adding one pass to each model. These requests use the simulator and share its task templates. We did not access a live mailbox.
 
 ### Which failures do the checks miss?
 

@@ -56,7 +56,7 @@ interface SnapshotsFile {
 const FALLBACK_PRESETS: PresetSummary[] = [
   {
     preset_id: "camille-conflict",
-    label: "Camille Laurent calendar conflict",
+    label: "Calendar conflict",
     summary: "Detects a Thursday meeting clash in Work calendar without leaking internal event keys.",
     surface: "mail-composer",
     prompt:

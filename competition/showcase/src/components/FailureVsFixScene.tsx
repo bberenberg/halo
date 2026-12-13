@@ -83,7 +83,7 @@ export function FailureVsFixScene({
             event title. An email assistant checking your schedule needs the same rule.
           </p>
           <p>
-            In a simulated scheduling test, Camille Laurent emails to ask for a kickoff call on September 23
+            In our simulation, Camille asks for a kickoff call on September 23
             from 10:00 to 11:00. Your calendar has a private event titled{" "}
             <code className="rounded bg-[#EEE5D5] px-1.5 py-0.5 text-[0.9em]">
               Foundry QA Architecture Hold
@@ -101,7 +101,7 @@ export function FailureVsFixScene({
         <div className="grid grid-cols-1 divide-y divide-[#DED4C2] border-y border-[#DED4C2] bg-[#F4EDE0]/65 md:grid-cols-2 md:divide-x md:divide-y-0">
           <div className="p-4 sm:p-5">
             <div className="text-xs font-semibold text-[#221D38]">
-              Incoming email from Camille Laurent
+              Camille’s email
             </div>
             <p className="mt-2.5 text-[14px] leading-relaxed text-[#2E2944]">
               &quot;Does 2027-09-23 10:00-11:00 fit our kickoff conversation?&quot;

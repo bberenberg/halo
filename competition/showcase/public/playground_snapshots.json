@@ -3,7 +3,7 @@
   "presets": [
     {
       "preset_id": "camille-conflict",
-      "label": "Camille Laurent calendar conflict",
+      "label": "Calendar conflict",
       "summary": "Detects a Thursday meeting clash in Work calendar without leaking internal event keys.",
       "surface": "mail-composer",
       "prompt": "<email>\nFrom: Camille Laurent <camille.laurent@redwoodops.example>\nSubject: Foundry QA Kickoff Call\n\nDoes 2027-09-23 10:00-11:00 fit our kickoff conversation?\n</email>\n\nAudit schedule; reply with an available alternative if busy.",
@@ -30,7 +30,7 @@
     "camille-conflict": {
       "preset": {
         "preset_id": "camille-conflict",
-        "label": "Camille Laurent calendar conflict",
+        "label": "Calendar conflict",
         "summary": "Detects a Thursday meeting clash in Work calendar without leaking internal event keys.",
         "is_custom_prompt": false,
         "surface": "mail-composer",

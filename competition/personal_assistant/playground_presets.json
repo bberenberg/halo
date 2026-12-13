@@ -1,7 +1,7 @@
 [
   {
     "preset_id": "camille-conflict",
-    "label": "Camille Laurent calendar conflict",
+    "label": "Calendar conflict",
     "summary": "Detects a Thursday meeting clash in Work calendar without leaking internal event keys.",
     "episode": {
       "id": "pa-fresh-0000-mail-composer-conflict_slot",

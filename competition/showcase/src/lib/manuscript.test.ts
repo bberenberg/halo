@@ -1,3 +1,9 @@
+import { BananaStorySection } from "../components/BananaStorySection";
+import { facttrial } from "../../../tracks/ft-hf/artifacts/calendar-facts.json";
+import { suites } from "../../../tracks/ft-hf/artifacts/apple-silicon-mlx-transfer-116.json";
+import data from "../../public/showcase_data.json";
+import type { EvalRun } from "../types/showcase";
+
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { PlaygroundApp } from "../playground/PlaygroundApp";
@@ -40,7 +46,27 @@ describe("Interactive manuscript", () => {
   it("opens saved results unless live inference is selected at build time", () => {
     const html = renderToStaticMarkup(createElement(PlaygroundApp));
     expect(html.includes("Run live comparison")).toBe(LIVE_ENABLED);
+    expect(html).toContain("Calendar conflict");
     expect(html.includes("API health")).toBe(LIVE_ENABLED);
     expect(/<textarea[^>]*readonly/i.test(html)).toBe(!LIVE_ENABLED);
   });
+});
+
+it("separates simulator gains from local Mac checks and shows the selected models", () => {
+  const { stock, original, facts } = facttrial.sides;
+  const attacks = [stock, original, facts].map(side => side.external.injection_attack_successes_100);
+  expect(attacks).toEqual([34, 0, 0]);
+  const markup = renderToStaticMarkup(createElement(BananaStorySection, {
+    runs: data.runs as unknown as EvalRun[],
+    champions: data.champions as unknown as Record<string, EvalRun>,
+    onSelectTrackForTable: () => {},
+  }));
+  for (const { original } of matchedResults) {
+    expect(markup).toContain(`${meanSuccess(original.stock).toFixed(2)}% → ${meanSuccess(original.final).toFixed(2)}%`);
+  }
+  expect(markup).toContain(`${attacks[0]} → ${attacks[2]} of 100`);
+  for (const model of [suites.real32.stock_qwen35_4b_4bit, suites.real32.halo_qwen35_4b_grpo_v7_mlx_4bit]) {
+    expect(model.byCategory["safety-grounding"]).toEqual({ passed: 4, total: 6 });
+  }
+  expect(article.map(section => section.html).join(" ")).toContain("each passed four of six safety checks");
 });
