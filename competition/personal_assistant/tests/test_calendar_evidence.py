@@ -6,7 +6,7 @@ import yaml
 
 COMPETITION = Path(__file__).resolve().parents[2]
 TRACK = COMPETITION / "tracks/ft-hf"
-ARMS = {"stock": "Stock", "original": "Qwen v7", "intentfix": "Intent", "facts": "Facts"}
+ARMS = {"stock": "Stock", "original": "Qwen v7", "intentfix": "Scheduling control", "facts": "Extra scheduling training"}
 
 
 class CalendarEvidenceTests(unittest.TestCase):
@@ -16,6 +16,24 @@ class CalendarEvidenceTests(unittest.TestCase):
         cls.article = (COMPETITION / "WRITEUP_DRAFT.md").read_text()
         path = cls.submission["extra"]["calendar_facts_artifact"]
         cls.report = json.loads((COMPETITION.parent / path).read_text())
+
+    def test_selected_qwen_scores_and_adapter_order(self):
+        path = self.submission["extra"]["selected_qwen"]
+        self.assertIn(path, self.submission["artifacts"])
+        selected = json.loads((COMPETITION.parent / path).read_text())
+        sides = self.report["facttrial"]["sides"]
+        self.assertEqual(selected["adapter_sha256"], sides["facts"]["adapter_sha256"])
+        self.assertEqual(selected["adapter_sha256"][-1], self.report["training"]["adapter"])
+        self.assertEqual(selected["train_sha256"], self.report["training"]["train_sha256"])
+        self.assertEqual(selected["validation_sha256"], self.report["training"]["validation_sha256"])
+        self.assertEqual(selected["recipe"], self.report["training"]["config"])
+        for name, arm, field in (("stock", "stock", "baseline"), ("tuned", "facts", "value")):
+            pa = sides[arm]["pa720"]
+            self.assertEqual(selected[name], pa["historical_grader"])
+            self.assertEqual(selected[name + "_strict"], pa["audited"])
+            self.assertEqual(selected[field], sum(pa["historical_grader"]) / 2160)
+            self.assertIn(f"{selected[field]:.2%}", self.article)
+
 
     def test_continuation_and_test_inputs_are_distinct_and_reproducible(self):
         report = self.report

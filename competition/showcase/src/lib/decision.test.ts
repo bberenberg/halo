@@ -12,8 +12,9 @@ describe("Qwen consistency study", () => {
   it("separates individual attempts from distinct tasks", () => {
     const html = renderToStaticMarkup(createElement(ModelDecision));
     expect(html.split('class="decision-grid"')[1].split("</div>")[0].match(/<i class=/g)).toHaveLength(720);
-    expect(html).toContain("our general assistant, <strong>Qwen v7</strong>");
-    expect(html).toContain("<strong>Facts</strong>, the version we trained further on scheduling");
+    expect(html).toContain("before and after the extra scheduling training");
+    expect(html).toContain("Solved only before");
+    expect(html).toContain("Solved only after");
     expect(html).toContain("2,080 passes in 2,160 attempts");
     expect(html).toContain("2,079");
     expect(html).toContain("694 of 720");

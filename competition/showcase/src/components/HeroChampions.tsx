@@ -157,12 +157,14 @@ export function HeroChampions({
         </h2>
         <p className="mt-4">
           How much accuracy do you give up by choosing a model that fits on a smaller Mac?
-          On a second set of 160 assistant tasks, our smallest model, Qwen v7, tied
-          Ministral at 148 correct answers. Mistral Large 4, the cloud model we used
-          for comparison, got 118.
+          Before the extra scheduling training, Qwen tied Ministral at 148 correct answers
+          on 160 tasks. Mistral Large 4, the cloud model, got 118. With the extra training,
+          Qwen solved 149 in a separate run.
         </p>
         <p className="mt-4">
-          Select “Memory use” to compare estimated RAM requirements. These scores
+          The Mac tests, ten-benchmark scoreboard, blind comparisons and transcripts below
+          use Qwen before the extra scheduling training. Select “Memory use” to compare
+          estimated RAM requirements. These scores
           come from one run per model. The <a href="#results">720-task comparison</a> averages three runs.
         </p>
       </div>

@@ -17,7 +17,7 @@ export function DemoVideoBand() {
           </a>
         </div>
         <p className="mt-2 text-sm text-[#625A78]">
-          Captures live Modal GPU side-by-side comparisons, real M1 Max mlx-serve inference, Gemma 4
+          Recorded before the extra Qwen training. Includes side-by-side comparisons on Modal, M1 Max inference, Gemma 4
           v9 to v10 safety recovery, and blind three-frontier judge results.
         </p>
       </div>

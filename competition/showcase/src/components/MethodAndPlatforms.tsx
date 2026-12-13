@@ -80,9 +80,15 @@ const REPRO_COMMANDS = [
     description: "Run the simulator, data, evaluator and submission checks from the project root. No model download is required.",
     command: "python3 -m unittest discover -s competition/personal_assistant/tests -p 'test_*.py' -v",
   },
+  {
+    id: "qwen-scheduling",
+    label: "Qwen with extra training",
+    description: "Score the selected Qwen model once on all 720 tasks. This command requires the three private adapters, the pinned dataset and a GPU.",
+    command: "PYTHONPATH=. python3 competition/personal_assistant/eval_standalone.py --model-id Qwen/Qwen3.5-4B --base-revision 851bf6e806efd8d0a36b00ddf55e13ccb7b8cd0a --lora-id competition/private-data-v2/v3/qwen-facts-candidate/01-sft,competition/private-data-v2/v3/qwen-facts-candidate/02-grpo,competition/private-data-v2/v3/qwen-facts-candidate/03-facts --profile qwen3_5 --backend vllm --dataset-repo bberenberg/personal-assistant-rl-v1 --dataset-revision e045f12c9f768291ccdf811f7ca7a5092d66be55 --concurrency 24 --max-model-len 16384 --max-turns 8 --max-tokens 2048 --wc-audit-count 0 --env-file '' --work-dir /tmp/halo-qwen-facts/work --run-label pa720-qwen-facts --episodes-jsonl /tmp/halo-qwen-facts/pa720.jsonl --out /tmp/halo-qwen-facts/pa720.json --fresh-run",
+  },
   ...[
     { id: "ft-mistral", label: "Ministral 14B" },
-    { id: "ft-hf", label: "Qwen 4B" },
+    { id: "ft-hf", label: "Qwen before extra training" },
     { id: "ft-gemma", label: "Gemma 26B" },
     { id: "ft-nemotron", label: "Nemotron 30B" },
   ].map(({ id, label }) => ({
@@ -109,7 +115,7 @@ const ENGINEERING_ITEMS = [
     topic: "Validation overlap",
     stat: "167 of 353 retained",
     detail:
-      "Of 353 validation requests, 173 resembled training examples in the first turn and 11 more in later turns. This overlap can inflate validation scores. Our follow-up experiments used 167 validation examples, including 136 with verified actions. The competition models used the initial data.",
+      "Of 353 validation requests, 173 resembled training examples in the first turn and 11 more in later turns. This overlap can inflate validation scores. Our follow-up experiments used 167 validation examples, including 136 with verified actions. The four models first trained on the initial data. Qwen then received extra scheduling training.",
   },
   {
     index: "02",

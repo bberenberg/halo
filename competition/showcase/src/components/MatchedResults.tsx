@@ -105,7 +105,7 @@ export function MatchedResults() {
       </div>
       {matchedResults.map((model) => <ModelResult key={model.track} model={model} grading={grading} />)}
       <p className="mr-note" aria-live="polite">
-        Each score averages three passes over the same {tasksPerPass} tasks.{" "}
+        Each score averages three passes over the same {tasksPerPass} tasks. The trained Qwen includes extra scheduling practice.{" "}
         {grading === "audited"
           ? "A reply must also pass checks on tool arguments, recipients and draft content."
           : "Open a model to see how many tasks it solved on each pass."}

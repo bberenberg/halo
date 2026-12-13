@@ -1,0 +1,36 @@
+{
+  "adapter_sha256": [
+    "45732cea315c1ecdde84dd22ce592aaa373408f7d87c4d16565ec805dc6a46d0",
+    "0766eddc205c509c5cdb04b22fe9b226044197d8986695e9b4a4982969515082",
+    "0bda7e073cb152adaed9241cd97d1bf7f7ced1ec201f1a6b73aa90d41fb146a0"
+  ],
+  "artifact": "competition/tracks/ft-hf/artifacts/calendar-facts.json",
+  "baseline": 0.5055555555555555,
+  "local_eval_command": "PYTHONPATH=. python3 competition/personal_assistant/eval_standalone.py --model-id Qwen/Qwen3.5-4B --base-revision 851bf6e806efd8d0a36b00ddf55e13ccb7b8cd0a --lora-id competition/private-data-v2/v3/qwen-facts-candidate/01-sft,competition/private-data-v2/v3/qwen-facts-candidate/02-grpo,competition/private-data-v2/v3/qwen-facts-candidate/03-facts --profile qwen3_5 --backend vllm --dataset-repo bberenberg/personal-assistant-rl-v1 --dataset-revision e045f12c9f768291ccdf811f7ca7a5092d66be55 --concurrency 24 --max-model-len 16384 --max-turns 8 --max-tokens 2048 --wc-audit-count 0 --env-file '' --work-dir /tmp/halo-qwen-facts/work --run-label pa720-qwen-facts --episodes-jsonl /tmp/halo-qwen-facts/pa720.jsonl --out /tmp/halo-qwen-facts/pa720.json --fresh-run",
+  "recipe": "competition/configs/qwen3.5-4b-clean-replay-01.yaml",
+  "seed": 43,
+  "stage": 3,
+  "stock": [
+    365,
+    359,
+    368
+  ],
+  "stock_strict": [
+    361,
+    355,
+    364
+  ],
+  "train_sha256": "f1f95f322dd5ceb3bfebb5b701fbd2069c0d64e10b5986cbed6a44ec820f4142",
+  "tuned": [
+    694,
+    693,
+    692
+  ],
+  "tuned_strict": [
+    694,
+    693,
+    692
+  ],
+  "validation_sha256": "3403d11a5bfa423eba1510a5aff901084d945c7ce9b0310ff53b4bb0e3e45460",
+  "value": 0.9625
+}

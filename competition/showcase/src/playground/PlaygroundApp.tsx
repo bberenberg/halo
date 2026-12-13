@@ -422,7 +422,7 @@ export function PlaygroundApp() {
             accentClass="bg-[#756E8A]"
           />
           <ResultColumn
-            title="Qwen v7 (our competition model)"
+            title="Qwen trained for Banana before extra scheduling practice"
             subtitle="SFT v7 + DAPO GRPO v7 with White Circle safety rewards"
             result={activeResult?.trained ?? null}
             accentClass="bg-[#16653E]"

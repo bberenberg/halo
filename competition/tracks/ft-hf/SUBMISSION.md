@@ -7,31 +7,27 @@
 - Planned public branch `ft-hf` (private draft)
 - Best-use tracks include modal, baseten, nebius, white-circle, firecrawl
 
-## What changed and why
+## What changed
 
-We trained Qwen to use calendar, mail, contacts, notes and task tools in a simulator. Supervised examples taught the tool schemas. Offline GRPO used successful and failed rollouts to refine action choices. The scored checkpoint is `bberenberg/qwen35-4b-pa-grpo-v7-lora`.
+We trained Qwen to use five apps through supervised examples and offline GRPO. We then gave it 1,996 examples of scheduling and event lookup. We chose this version because it handled conflicts better and made fewer unsupported promises in email.
 
-## Result
+## Results
 
-The original grader scored **50.69% stock and 96.44% tuned**. Counts out of 720 were 366, 367, 362 stock and 695, 694, 694 tuned. Reviewing tool arguments, action targets and drafts retained 50.05% and 92.92% respectively.
+One RTX PRO 6000 ran the same 720 simulated tasks three times per model. Off-the-shelf Qwen solved 365, 359 and 368 tasks (50.56%). Our selected version solved 694, 693 and 692 (96.25%).
 
-We timed three passes per side on one RTX 6000 PRO using the unmodified competition image. The same 720 tasks ran at temperature 0, thinking off, context 16384 and concurrency 24. The comparison took 16 minutes and 2 seconds with pinned adapter and dataset files staged locally. Training used seed 42 and up to 4 L40S GPUs for 206 minutes.
+The basic grader gave the two-stage version 96.30%. Checking actions and drafts put it at 92.55%. The selected version scored 96.25% under both methods. Unsupported calendar promises fell from 21 to zero in 540 drafts.
 
-### Supplemental tests
+We asked each scheduling question twice, once with the hour free and once busy. Both replies had to pass. Extra training raised success from 73 to 142 of 144 pairs. Instruction following fell from 118 to 112 of 150. The model still gave 51 wrong weekdays on 64 explicit requests.
 
-We asked the same question with a free calendar and a busy one. Both answers had to be correct. A separate Qwen model trained on more verified examples improved from 73 to 142 of 144 pairs versus the scored model. When the only opening moved, it passed 95 of 96 pairs versus 52. Across 720 assistant tasks the stricter majority rose from 666 to 694. But the original grader barely changed and instruction-following fell from 118 to 112 of 150.
+## Reproduction
 
-That model passed 58 of 64 new agenda requests when naming the weekday was optional. It omitted the weekday 59 times. When the user explicitly asked for it, the model gave the wrong day in 51 of 64 replies. We kept the original checkpoint for scoring. See `artifacts/calendar-facts.json`.
-
-In a separate product test, returning weekdays with retrieved events raised complete agendas from 72/128 to 125/128. Broader chat fell by two. See `artifacts/calendar-context.json`.
-
-## How to reproduce
+The selected run used seed 43 for stage three. See `artifacts/calendar-facts.json` for results and `extra.selected_qwen` for the ordered hashes and local evaluation command. The third adapter and training data are private. The manifest’s timed result and the commands below cover the two-stage reference ending in `bberenberg/qwen35-4b-pa-grpo-v7-lora`.
 
 ```bash
 bash -lc 'set -euo pipefail; halo launch sft competition/configs/qwen3.5-4b-pa-sft-v7-lora.yaml --nproc 4 --gradient_accumulation_steps=2 --push_to_hub=false --report_to=none; PYTHONPATH=. python3 -m competition.personal_assistant.lora_merge --base-id Qwen/Qwen3.5-4B --lora-id /tmp/out/qwen35-4b-pa-sft-v7-lora --out-dir /tmp/sft-merged; halo launch grpo/offline competition/configs/qwen3.5-4b-pa-offline-grpo-v7-lora.yaml --nproc 4 --gradient_accumulation_steps=2 --model_name_or_path=/tmp/sft-merged --push_to_hub=false --report_to=none'
 ```
 
-Run this comparison from the submission checkout. It downloads the pinned files. The timing and per-task outcomes are in artifacts/rtx-comparison.json.
+Compare the two-stage reference with stock Qwen on the Halo 1.3.0 image.
 
 ```bash
 PYTHONPATH=. python3 -m competition.personal_assistant.matched_runs --manifest competition/tracks/ft-hf/submission.yaml --out /tmp/halo-matched-ft-hf --repeats 3 --fresh-run
@@ -45,7 +41,7 @@ See `artifacts/calendar-study.json` for earlier variants.
 
 ## Limits
 
-IFEval and tool selection slipped on the original external tests. The Qwen training jobs used L40S hardware, which is outside the template list. The data share simulator templates. External scores and policy checks are historical. The post hoc checks are heuristic. Per-run counts, data exclusions and hashes are in `competition/tracks/ft-hf/artifacts/trace-audit-v2.json`.
+The tasks share simulator templates. Blind judging, live policy checks and Mac tests cover the two-stage version only.
 
 ## Acknowledgment
 

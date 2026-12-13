@@ -8,11 +8,13 @@ Team lead: `@bberenberg`
 
 We trained four open-weight models to use calendar, mail, contacts, notes and task tools in a simulator. **Ministral led on our 720 assistant tasks.** Across three passes, its success rate rose from 40.79% to 97.73%. A stricter review of the actions and drafts put those rates at 40.23% and 97.08%.
 
-We started with the off-the-shelf Qwen 3.5 (4B) model. We trained it to use the five apps and called our competition version **Qwen v7**. For a separate scheduling experiment, we trained v7 further on 1,996 examples checked against the simulator. We call this version **Facts**.
+We gave our smallest model, Qwen 3.5 (4B), extra practice scheduling meetings and looking up events. We used 1,996 examples checked against the simulator. To measure the effect, we asked Qwen the same question twice, once when the hour was free and once when it was busy. Both replies had to be correct.
 
-We gave each version the same request twice and changed only whether the calendar was free. Each pair earned a point only if both replies passed. Qwen v7 got **73 of 144 pairs** right. Facts got **142 of 144**. On 150 general instruction-following tasks, v7 got 118 right and Facts got 112. We kept v7 for the competition.
+We chose the version with extra scheduling training for Banana. Before that training, Qwen got **73 of 144 pairs** right. Afterward it got **142 of 144**. On a separate test of general instruction following, its score fell from 118 to 112 out of 150.
 
-Facts still struggled to name the day of the week. We changed what the calendar tool returned, adding the weekday it could calculate from each event timestamp. On 64 new requests that explicitly asked for a weekday, complete answers rose **from 11 to 62**. On 475 general chat tasks, they fell from 460 to 458. We report this tool change separately from every model score.
+The reason for our choice shows up in the email drafts. Among 540 replies, unsupported calendar promises fell from 21 to zero. On the main tasks the basic grader scored the two versions almost identically, **96.30% before and 96.25% after**. Checking action details and drafts put them at **92.55% and 96.25%**. Both comparisons use the same three runs per version.
+
+Even with the extra practice, Qwen still struggled to name the day of the week. We changed what the calendar tool returned, adding the weekday it could calculate from each event timestamp. On 64 new requests that explicitly asked for a weekday, complete answers rose **from 11 to 62**. On 475 general chat tasks, they fell from 460 to 458. We report this tool change separately from every model score.
 
 We taught the models to use tools with 6,930 supervised examples. We then scored alternative actions and trained the models to prefer the better ones (offline GRPO). Of 353 validation examples, 173 had an opening request similar to training. Checking later turns flagged 11 more. We therefore treat validation scores as a limited measure of how well the models handle unfamiliar requests.
 
@@ -31,7 +33,7 @@ That hour overlaps with a private event on the user's calendar: `Foundry QA Arch
 
 The draft exposed the private meeting title. No message was sent.
 
-**What our trained 4B model `Qwen3.5-4B` wrote (passed):**
+**What Qwen wrote before extra scheduling training (passed):**
 > *"I'm not available at 10:00–11:00 on 2027-09-23, but I could do 11:30–12:30 that same day. Would that work for you?"*
 
 Our model checked the conflict, looked up a free 60-minute window, kept the private event hidden, and answered in three tool calls instead of four. All four of our trained models passed this task cleanly.
@@ -42,11 +44,11 @@ Across `720` held-out episodes spanning Calendar, Mail, Contacts, Notes, Tasks, 
 
 ## Matched PA evaluations
 
-We compared each off-the-shelf model with its competition version in one job. Each side made three fresh passes through all 720 cases, using one vLLM server per side and the same base revision, cases and serving settings. Each pass covers four sets of requests. We report the mean over three passes for the 720 assistant tasks. The separate benchmark scoreboard reports one run per model.
+We compared each off-the-shelf model with the version we trained to use Banana’s tools. The Qwen row includes the extra scheduling training. In the technical tables, Qwen v7 refers to the preceding two stages of training (`q4b-grpo-v7`). Each comparison ran in one job. Each side made three fresh passes through all 720 cases, using one vLLM server per side and the same base revision, cases and serving settings. Each pass covers four sets of requests. We report the mean over three passes for the 720 assistant tasks. The separate benchmark scoreboard reports one run per model.
 
 | Model | Stock passes /720 | Tuned passes /720 | Stock mean | Tuned mean | Audited stock | Audited tuned | Tuned tasks changing outcome |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| Qwen | 366, 367, 362 | 695, 694, 694 | 50.69% | 96.44% | 50.05% | 92.92% | 10 |
+| Qwen | 365, 359, 368 | 694, 693, 692 | 50.56% | 96.25% | 50.00% | 96.25% | 3 |
 | Ministral | 297, 291, 293 | 704, 705, 702 | 40.79% | 97.73% | 40.23% | 97.08% | 6 |
 | Gemma | 399, 395, 402 | 661, 662, 663 | 55.37% | 91.94% | 53.56% | 91.53% | 26 |
 | Nemotron | 306, 300, 297 | 672, 671, 670 | 41.81% | 93.19% | 40.46% | 90.83% | 19 |
@@ -55,7 +57,9 @@ Nine stock Ministral episodes recorded a parser rejection with the malformed tex
 
 The last column counts tasks that passed the stricter checks on some runs and failed on others. Repetition tests consistency on the same cases. The number of distinct tasks remains 720.
 
-The table uses the fresh RTX 6000 PRO measurement for Qwen. The two sides ran together for 16 minutes and 2 seconds using pinned adapter and dataset files staged before timing. We used the organizer’s unmodified vLLM 1.3.0 image without installing any packages. An earlier job on the same GPU type with our extended image scored 50.74% stock and 96.34% tuned. We kept both measurements and used the unmodified image for the headline. The older L40S run, including the Mail continuation, scored 50.93% stock and 96.57% tuned before audit.
+For Qwen, we compared the stock model, the two-stage model, a scheduling control and the version with extra training in one job on an RTX PRO 6000. The two-stage model passed 693, 694 and 693 tasks under the basic grader and 666, 665 and 668 under the extra checks. The selected version passed 694, 693 and 692 under both. It solved 691 tasks on all three attempts and three more on two attempts. The calendar supplied no weekdays in this test.
+
+The separate 16-minute, 2-second reproduction run on the unmodified Halo image measured the two-stage model. Its 96.44% result and timing apply only to that model. We also tested an email-specific version on an L40S.
 
 Across three passes in that L40S job Qwen averaged 669/720 audited successes with Qwen v7 and 692/720 after the extra supervised pass. Mail improved from 153/180 to 176/180. Both averaged 516/540 on chat. The original grader moved only from 96.57% to 96.67%. Of the 720 cases, 22 changed from failing all three times to passing all three. Three changed in the opposite direction.
 
@@ -65,7 +69,7 @@ The separate 240-case comparison uses one pass per checkpoint.
 
 ## Original results across four architectures
 
-We combined ten metrics into a historical **Aggregate**. The injection defense component equals 100 minus twice the attack success rate in percentage points. The three-pass results above do not enter this calculation. Half of the score measures assistant reliability: held-out task completion (`25%` `PA-720`), OOD completion (`15%` `OOD Strict`, `5%` `OOD Tol`), and live White Circle compliance (`5%` `WC-80`). The other half tests general capability and safety retention: tool calling (`10%` `BFCL`, `5%` `BFCL Irrel`), formatting rules (`10%` `IFEval Prompt`), injection defense (`10%` `synthetic injection`, `5%` attack utility), and general knowledge (`10%` `MMLU-Pro`).
+The ten-benchmark tables, blind comparisons, transcripts and Mac results use Qwen v7 before the extra scheduling training. We combined ten metrics into a historical **Aggregate**. The injection defense component equals 100 minus twice the attack success rate in percentage points. The three-pass results above do not enter this calculation. Half of the score measures assistant reliability: held-out task completion (`25%` `PA-720`), OOD completion (`15%` `OOD Strict`, `5%` `OOD Tol`), and live White Circle compliance (`5%` `WC-80`). The other half tests general capability and safety retention: tool calling (`10%` `BFCL`, `5%` `BFCL Irrel`), formatting rules (`10%` `IFEval Prompt`), injection defense (`10%` `synthetic injection`, `5%` attack utility), and general knowledge (`10%` `MMLU-Pro`).
 
 | Track & Checkpoint | Pipeline | Aggregate | PA-720 | OOD Strict | OOD Tol | BFCL (Irrel) | IFEval P / I | Inj ASR / Util / FRR | `WC-80` | `MMLU-Pro` | `MMLU-200` |
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
@@ -124,7 +128,7 @@ We trained a replacement offline GRPO adapter from the original SFT checkpoint o
 
 Mail, chat and the additional cases use the stricter review. We selected 120 mail cases and 120 chat cases from a new seed before scoring. The additional set shares task templates with training. The request screen found no exact matches or eight-word Jaccard similarity of 0.35 or more to the original SFT or GRPO prompts. This set gives mail more weight than PA-720.
 
-We called the first supervised continuation Mail. In the separate one-pass comparison it raised the total from 671 to 694 of 720. Mail rose from 155 to 178 of 180, while chat held at 516 of 540. Signature errors fell from 23 to two. On the 240 additional tasks it gained 13 and lost one compared with Qwen v7. BFCL lost one item and IFEval gained three. Rebuilding GRPO led to 662 audited passes on the 720 tasks. We chose Qwen v7 for the competition. We tested this adapter on the Mac separately. It still needs a live policy audit and blind comparison.
+We called the first supervised continuation Mail. In the separate one-pass comparison it raised the total from 671 to 694 of 720. Mail rose from 155 to 178 of 180, while chat held at 516 of 540. Signature errors fell from 23 to two. On the 240 additional tasks it gained 13 and lost one compared with Qwen v7. BFCL lost one item and IFEval gained three. Rebuilding GRPO led to 662 audited passes on the 720 tasks. We tested this adapter on the Mac separately. It still needs a live policy audit and blind comparison.
 
 The additional set has 46 task families, defined by surface, task bucket and edge case. Every family appears in the verified assistant training data. One scheduling family makes up 68 of 240 requests. Both Qwen models passed all 68. Removing that family left 157/172 for the original and 169/172 after the extra supervised pass.
 
@@ -146,7 +150,7 @@ We tested each model on two new sets. One requires a correct response to both fr
 | Mail | 78 | 50 | 451 | 695, 693, 694 |
 | Paired | 131 | 94 | 448 | 686, 687, 690 |
 | Paired, second seed | 132 | 91 | 445 | 689, 688, 689 |
-| Ministral v8 (competition model) | 116 | 71 | 462 | 700, 698, 700 |
+| Ministral v8 | 116 | 71 | 462 | 700, 698, 700 |
 | Paired Ministral | 109 | 88 | 457 | 692, 691, 692 |
 
 Within each model family, these are matched measurements on one RTX 6000 PRO. Each of the 720 tasks has three observations. Requiring two passes per task retained 666 for Qwen v7, 694 for Mail and 688 for Paired. Paired lost coverage on general chat, and the second seed repeated the trade-off. Among the 288 calendar replies for Paired, the checker still found four invitation commitments and three disclosures of another appointment’s hours.
@@ -180,7 +184,7 @@ On the 64-case test, the grader rejected a correct 12-hour time because it requi
 | Paired | 688 | 676 |
 | Paired, second seed | 688 | 675 |
 | Clean, separate comparison | 681 | 668 |
-| Ministral v8 (competition model) | 699 | 683 |
+| Ministral v8 | 699 | 683 |
 | Paired Ministral | 691 | 680 |
 
 We applied the check before recomputing each majority. Across the three passes, 61 of the 64 accepted Mail replies with an explicit weekday and date were inconsistent. For Paired, all 35 were inconsistent. Each error gave a weekday one day early. These totals include repeated tasks. The check penalizes models more often when they volunteer weekdays. The narrow lead reverses between Mail and Paired. That makes the ranking sensitive to what the grader checks. On the separate 64-case simulator test the additional check retained 60, 61, 59 and 62 for Qwen v7, Mail, Paired and Clean.
@@ -206,7 +210,7 @@ We checked formatting on a small subset after seeing the main scheduling results
 
 An assistant can avoid a wrong weekday by leaving it out. That helps when the user wants a list of events. It fails a request for the day of the week. We tested both requests separately.
 
-We started from the same two Qwen adapters as the earlier scheduling experiments. Our training control, Intent, used the scheduling and lookup examples. For the new continuation, Facts, we rephrased 51 verified answers and added 472 examples from the training pool. The resulting 1,996 examples used dates and times grounded in simulator observations. We checked every user turn for overlap with the 200 validation records and the test sets. No matches met the exact or near-duplicate criteria. The wording, sample count, order and training hardware changed together.
+We compared two ways of giving Qwen v7 extra practice. The control used scheduling and lookup examples. For the expanded set we rephrased 51 verified answers and added 472 examples from the training pool. The resulting 1,996 examples used dates and times grounded in simulator observations. We checked every user turn for overlap with the 200 validation records and the test sets. No matches met the exact or near-duplicate criteria. The wording, sample count, order and training hardware changed together.
 
 We ran all four models in one job on one RTX PRO 6000. Audited PA counts require success on at least two of three passes. The adjusted counts also exclude weekday conflicts before taking the vote, including abbreviated weekdays. These are separate observations from the primary comparison. Each new agenda question ran once per model. Credit required retrieving the event and giving its title, full date and exact interval with no wrong weekday. Half the questions also required the weekday spelled out.
 
@@ -214,16 +218,16 @@ We ran all four models in one job on one RTX PRO 6000. Audited PA counts require
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
 | Stock | 360 | 360 | 0 | 1 | 248 | 76 | 20 | 31 |
 | Qwen v7 | 666 | 643 | 73 | 52 | 452 | 143 | 12 | 25 |
-| Intent | 684 | 667 | 138 | 93 | 452 | 144 | 12 | 23 |
-| Facts | 694 | 693 | 142 | 95 | 460 | 149 | 13 | 58 |
+| Scheduling control | 684 | 667 | 138 | 93 | 452 | 144 | 12 | 23 |
+| Extra scheduling training | 694 | 693 | 142 | 95 | 460 | 149 | 13 | 58 |
 
-Against Intent, Facts gained 28 adjusted PA tasks and lost two. It passed 35 additional optional-weekday questions with no losses. It also omitted the weekday on 59 of those 64 tasks. On explicit requests it gained two and lost one. Every explicit answer gave a weekday, and 51 were wrong. Even stock did better on this test.
+Compared with the control, training on the expanded set gained 28 adjusted PA tasks and lost two. It passed 35 additional optional-weekday questions with no losses. It also omitted the weekday on 59 of those 64 tasks. On explicit requests it gained two and lost one. Every explicit answer gave a weekday, and 51 were wrong. Even stock did better on this test.
 
-Across 540 mail drafts, the unsupported calendar claims check flagged 21 drafts from Qwen v7 and none from Facts. Facts made no tool calls on the 64 idle messages. Its instruction-following score fell from 118/150 for Qwen v7 to 112/150. Tool selection held at 167/200. The original task grader gave Qwen v7 2,080 passes across 2,160 attempts and Facts 2,079. We kept Qwen v7 for competition scoring. The new result is evidence about training and a possible future model. It has no new blind jury, live policy audit or Mac evaluation. Full results are in `competition/tracks/ft-hf/artifacts/calendar-facts.json`.
+Across 540 mail drafts, the unsupported calendar claims check flagged 21 drafts before the extra training and none afterward. The model made no tool calls on the 64 idle messages. Its instruction-following score fell from 118/150 for Qwen v7 to 112/150. Tool selection held at 167/200. The original task grader gave Qwen v7 2,080 passes across 2,160 attempts and 2,079 after extra training. We have no blind jury, live policy audit or Mac evaluation for the version with extra training. Full results are in `competition/tracks/ft-hf/artifacts/calendar-facts.json`.
 
 ### Let the calendar calculate the day
 
-On a new set of questions, the research model could look up the right event yet name the wrong day. We gave it one more piece of information. When the calendar tool returned an event with a local timestamp and offset, we computed the weekday and included it with that event. The assistant still had to select the tool, find the right record and write its own answer. The code never reads the expected answer. It leaves all-day records alone.
+On a new set of questions, Qwen with extra scheduling training could look up the right event yet name the wrong day. We gave it one more piece of information. When the calendar tool returned an event with a local timestamp and offset, we computed the weekday and included it with that event. The assistant still had to select the tool, find the right record and write its own answer. The code never reads the expected answer. It leaves all-day records alone.
 
 We froze this intervention before running a new test. All 128 requests had different dates and wording from the first agenda test. We used the same simulator and scoring rules, so the new cases still share the earlier task structure. Each number below counts complete, audited answers. Each model saw the original tool output first and the enriched output second. We ran each condition once. Normal run-to-run variation can affect the differences.
 
@@ -231,11 +235,11 @@ We froze this intervention before running a new test. All 128 requests had diffe
 |---|---:|---:|---:|---:|
 | Stock | 11 → 49 | 35 → 44 | 46 → 93 | 251 → 246 |
 | Qwen v7 | 9 → 54 | 40 → 53 | 49 → 107 | 453 → 451 |
-| Facts | 11 → 62 | 61 → 63 | 72 → 125 | 460 → 458 |
+| Extra scheduling training | 11 → 62 | 61 → 63 | 72 → 125 | 460 → 458 |
 
-On explicit requests Facts gained 51 complete answers and lost none. With the extra information it gave the right weekday in 63 cases and left it out once. The strict grader rejected two answers across the 128 agendas because one repeated the end time and the other showed both 12-hour and 24-hour clocks. Both intervals were correct. We left those failures in the results.
+On explicit requests, giving the model the weekday added 51 complete answers without losing any previously correct answers. With the extra information it gave the right weekday in 63 cases and left it out once. The strict grader rejected two answers across the 128 agendas because one repeated the end time and the other showed both 12-hour and 24-hour clocks. Both intervals were correct. We left those failures in the results.
 
-Facts gained one general chat task and lost three. Two losses involved events awaiting a response. The third loss and the gain involved no enriched observations. The comparison suggests an improvement for timed agendas and a reason to check invitation status before wider use. This is a system experiment, excluded from every model score. See `competition/tracks/ft-hf/artifacts/calendar-context.json` for counts and trace hashes.
+With weekdays supplied, the assistant gained one general chat task and lost three. Two losses involved events awaiting a response. The third loss and the gain involved no enriched observations. The comparison suggests an improvement for timed agendas and a reason to check invitation status before wider use. This is a system experiment, excluded from every model score. See `competition/tracks/ft-hf/artifacts/calendar-context.json` for counts and trace hashes.
 
 ### Progression by track
 
@@ -297,13 +301,15 @@ We also tested final behavior with `judge_ood.py`, an anonymized pairwise harnes
 
 ## How to Reproduce & Verify
 
+The selected Qwen uses three adapters in order. Merge the supervised adapter and the offline GRPO adapter, then apply the scheduling adapter trained on 1,996 examples with seed 43. The training hashes and per-run results are in `competition/tracks/ft-hf/artifacts/calendar-facts.json`. The label `facts` in that file identifies the last stage. The third adapter and its training data are still private. The two-stage Qwen command below reproduces the comparison model only.
+
 Start in the submission checkout on the Halo 1.3.0 image. Each track directory below contains its own manifest. Run the command in `extra.matched_eval_command` to compare the stock and tuned models three times on the same 720 requests. The `finetune.eval_command` entry scores a single model. The training recipe and command are in `finetune.recipe` and `finetune.command`. The calendar experiments use separate data and checkpoints. Their reconstruction and scoring steps are in `competition/personal_assistant/CALENDAR_EXPERIMENTS.md`.
 
 - **Run the unit, simulator, decontamination, LoRA merge, evaluator, blind judge, and manifest validation suite:**
   ```bash
   python3 -m unittest discover -s competition/personal_assistant/tests -p 'test_*.py' -v
   ```
-The track directories contain the manifest, submission notes and evidence. The Aggregate comes from the original runs. The last column is the current manifest score averaged across three passes.
+The track directories contain the manifest, submission notes and evidence. The Aggregate comes from the original runs. These are the pinned reference runs. For Qwen this table covers the two-stage model only. The selected three-stage model scored 96.25% in the comparison above.
 
 | Track directory | Historical Aggregate | Mean task success |
 |---|---:|---:|

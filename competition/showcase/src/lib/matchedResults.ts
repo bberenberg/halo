@@ -10,8 +10,8 @@ export const matchedResults = [
   },
   {
     track: "ft-hf",
-    original: { stock: [366, 367, 362], final: [695, 694, 694] },
-    audited: { stock: [362, 362, 357], final: [669, 669, 669] },
+    original: { stock: [365, 359, 368], final: [694, 693, 692] },
+    audited: { stock: [361, 355, 364], final: [694, 693, 692] },
   },
   {
     track: "ft-nemotron",
