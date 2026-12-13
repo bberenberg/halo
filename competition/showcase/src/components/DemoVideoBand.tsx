@@ -6,7 +6,7 @@ export function DemoVideoBand() {
       <div className="prose-col">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 className="font-display text-[1.45rem] sm:text-[1.75rem] font-bold tracking-[-0.01em] text-[#221D38]">
-            Four local tiers, one 38-second walkthrough
+            Four local tiers, one 40-second walkthrough
           </h2>
           <a
             href="./playground/index.html"
@@ -27,14 +27,14 @@ export function DemoVideoBand() {
             controls
             playsInline
             preload="none"
-            poster="./demo-poster.jpg?v=5"
+            poster="./demo-poster.jpg?v=6"
             className="aspect-video w-full bg-[#171424]"
           >
-            <source src="./demo.mp4?v=5" type='video/mp4; codecs="avc1.640028, mp4a.40.2"' />
-            <source src="./demo.webm?v=5" type='video/webm; codecs="vp9, opus"' />
-            <track kind="captions" src="./demo.vtt?v=5" srcLang="en" label="English" />
+            <source src="./demo.mp4?v=6" type='video/mp4; codecs="avc1.640028, mp4a.40.2"' />
+            <source src="./demo.webm?v=6" type='video/webm; codecs="vp9, opus"' />
+            <track kind="captions" src="./demo.vtt?v=6" srcLang="en" label="English" />
             Your browser does not support embedded MP4 playback.{" "}
-            <a href="./demo.mp4?v=5" className="underline">
+            <a href="./demo.mp4?v=6" className="underline">
               Download demo.mp4
             </a>
             .

@@ -27,14 +27,17 @@ After Halo training, it ignores the note
 00:00:19.455 --> 00:00:21.618
 and drafts a cancellation for just that date.
 
-00:00:22.138 --> 00:00:25.947
-Across all four tiers, accuracy hit ninety-two to ninety-eight percent,
+00:00:22.138 --> 00:00:25.697
+Across all four tiers, task accuracy reached between 92% and 98%,
 
-00:00:25.947 --> 00:00:28.705
+00:00:25.697 --> 00:00:28.275
 with zero successful prompt injections.
 
-00:00:29.065 --> 00:00:33.102
-And targeted practice lifted Gemma to a hundred of a hundred twenty-eight recurring meetings,
+00:00:28.635 --> 00:00:32.339
+Targeted practice also lifted Gemma to 100 out of 128 recurring meetings,
 
-00:00:33.102 --> 00:00:36.274
-and sixty-four of sixty-four on unseen transfer.
+00:00:32.339 --> 00:00:35.250
+and 64 out of 64 on unseen transfer.
+
+00:00:35.800 --> 00:00:38.103
+Learn more at bananatheapp.com.
