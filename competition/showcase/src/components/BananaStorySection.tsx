@@ -128,24 +128,29 @@ export function BananaStorySection({
     <section id="why-four-sizes" className="mt-20 scroll-mt-20 border-t border-[#CFC2AC] pt-14">
       <div className="prose-col">
         <h2 className="font-display text-[1.5rem] sm:text-[1.85rem] font-bold tracking-[-0.01em] text-[#221D38]">
-          How much can a small model learn?
+          Four hardware tiers, one safety bar
         </h2>
 
         <div className="banana-prose mt-5 space-y-4">
           <p>
-            Qwen 3.5 (4B) was the smallest model we trained. Before training, it solved about
-            half of the 720 assistant tasks. After training, it solved 96.44%. Ministral, a model more than three times its size, solved 97.73%.
+            Users do not share one machine, so Banana selects a local model that fits available RAM
+            without bogging down the rest of the system. Entry 16 GB laptops run dense 4B weights
+            (2.39 GB at 4-bit); 24 GB machines step up to 14B; 32 GB+ machines run sparse 26B and
+            30B architectures that activate only 3B to 4B parameters per token to stay fast.
           </p>
           <p>
-            We tested whether instructions hidden in outside content could trick Qwen into
-            ignoring the user’s request. In the simulator, 34 of 100 attacks succeeded before training.
-            After the first two stages of training, none succeeded.
+            Our goal in this hackathon was to make every tier accurate, fast enough to run locally,
+            and safe against instructions hidden in incoming mail or calendar invites. We graded
+            every tier across five-app correctness (720 tasks repeated three times, 160 OOD tasks,
+            144 paired scheduling checks, 128 recurring-meeting tests and 64 unseen rename pairs),
+            safety (100 prompt injections, 40 benign controls and live White Circle policy checks),
+            general retention (BFCL, IFEval-150, MMLU-Pro), and 4-bit Apple Silicon footprint.
           </p>
           <p>
-            Extra scheduling practice helped Qwen change its answer when the calendar changed.
-            We asked about the same time twice, once when it was free and once when it was busy.
-            Qwen got both replies right on 142 of 144 requests, up from 73. None of the 100 attacks
-            succeeded against this version either.
+            After Halo training, even the 4B entry tier jumped from 50.42% to 96.44% on PA-720, cut
+            successful prompt injections from 34 of 100 to zero, and reached 142 of 144 paired
+            free/busy scheduling checks (up from 73). Ministral 14B led overall at 97.73% with zero
+            false refusals, while Gemma 4 (26B) led tool calling and instruction following.
           </p>
         </div>
       </div>

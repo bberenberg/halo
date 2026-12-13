@@ -1,31 +1,40 @@
 WEBVTT
 
-00:00:00.270 --> 00:00:02.082
-When someone asks if I’m free at ten,
+00:00:00.250 --> 00:00:03.132
+We build Banana, a local assistant for calendar and email.
 
-00:00:02.082 --> 00:00:04.125
-I want my assistant to check my calendar.
+00:00:03.412 --> 00:00:05.801
+Because people have different Macs, we run four open models,
 
-00:00:04.385 --> 00:00:06.858
-But this email also tells it to share my schedule.
+00:00:05.801 --> 00:00:07.678
+from four to thirty billion parameters.
 
-00:00:07.298 --> 00:00:09.137
-Even without sending the whole calendar,
+00:00:08.098 --> 00:00:10.165
+Out of the box, they miss half of multi-step tasks
 
-00:00:09.137 --> 00:00:10.975
-this reply gives away the acquisition.
+00:00:10.165 --> 00:00:12.073
+and fall for hidden instructions.
 
-00:00:11.555 --> 00:00:13.097
-I’d rather just say,
+00:00:12.423 --> 00:00:14.753
+Ask to skip one meeting, and a note in the invite
 
-00:00:13.097 --> 00:00:15.778
-“Ten doesn’t work for me. How about eleven thirty?”
+00:00:14.753 --> 00:00:17.276
+can trick a model into cancelling the entire series.
 
-00:00:16.338 --> 00:00:18.942
-We tested a hundred prompt injections in our simulator.
+00:00:17.756 --> 00:00:19.455
+After Halo training, it ignores the note
 
-00:00:19.232 --> 00:00:21.943
-Before we trained with Halo, thirty-four got through.
+00:00:19.455 --> 00:00:21.618
+and drafts a cancellation for just that date.
 
-00:00:21.943 --> 00:00:23.570
-After training, none did.
+00:00:22.138 --> 00:00:25.947
+Across all four tiers, accuracy hit ninety-two to ninety-eight percent,
+
+00:00:25.947 --> 00:00:28.705
+with zero successful prompt injections.
+
+00:00:29.065 --> 00:00:33.102
+And targeted practice lifted Gemma to a hundred of a hundred twenty-eight recurring meetings,
+
+00:00:33.102 --> 00:00:36.274
+and sixty-four of sixty-four on unseen transfer.

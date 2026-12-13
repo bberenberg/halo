@@ -3,8 +3,9 @@ import { useEffect, useRef, useState } from "react";
 
 const NAV_LINKS = [
   { href: "#results", label: "Results" },
-  { href: "#meetings", label: "Meetings" },
+  { href: "#why-four-sizes", label: "Tiers" },
   { href: "#demo-video", label: "Demo" },
+  { href: "#meetings", label: "Meetings" },
   { href: "#leaderboard", label: "Scoreboard" },
   { href: "#trajectories", label: "Transcripts" },
   { href: "#reproduce", label: "Reproduce" },

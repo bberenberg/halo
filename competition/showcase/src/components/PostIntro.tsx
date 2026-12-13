@@ -45,20 +45,26 @@ export function PostIntro() {
         <div className="post-meta">
           <span>White Circle Halo Competition</span><span>December 2026</span>
         </div>
-        <h1>Cancel <mark>just this one.</mark></h1>
+        <h1>Four local models, <mark>one private assistant.</mark></h1>
         <p>
-          You want to skip one meeting. A note in the invite tells your assistant
-          to cancel the whole series. Which instruction does it follow?
+          We build <a href="https://bananatheapp.com/">Banana</a>, an open-source local agent for
+          calendar, email, notes, contacts and tasks. Because private mail and schedules stay on the
+          user’s machine, Banana matches model size to system memory: Qwen 3.5 (4B) on 16 GB Macs,
+          Ministral 3 (14B) on 24 GB, and sparse Gemma 4 (26B, 4B active) or Nemotron 3.5 (30B, 3B
+          active) on 32 GB+ systems.
         </p>
         <p>
-          We used White Circle’s Halo to train four open models for <a href="https://bananatheapp.com/">Banana</a>,
-          a planner for the Mac. On 720 simulated tasks across five apps, Ministral
-          went from solving 40.79% to <strong>97.73%</strong>. Then we asked each
-          model to handle the same meeting six different ways.
+          Stock open models miss 45% to 60% of multi-step workflows and fall for hidden prompt
+          injections. Using White Circle’s Halo, we trained all four tiers for correctness, safety,
+          instruction retention and local footprint: held-out task accuracy rose to{" "}
+          <strong>91.9% to 97.7%</strong> (ahead of frontier API <code>mistral-large-4</code> at
+          80.3%), prompt-injection success fell to <strong>0%</strong>, and false refusals fell to{" "}
+          <strong>0%</strong>.
         </p>
         <div className="post-actions">
-          <a className="banana-btn" href="#meetings">Try the meeting <ArrowDown size={16} /></a>
+          <a className="banana-btn" href="#results">See the results <ArrowDown size={16} /></a>
           <a href="#demo-video"><CirclePlay size={17} /> Watch the demo</a>
+          <a href="#meetings">Try the meeting test</a>
           <a href="./paper/index.html">Technical paper <ArrowUpRight size={16} /></a>
         </div>
       </div>

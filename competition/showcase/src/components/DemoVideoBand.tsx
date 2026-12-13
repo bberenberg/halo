@@ -6,7 +6,7 @@ export function DemoVideoBand() {
       <div className="prose-col">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 className="font-display text-[1.45rem] sm:text-[1.75rem] font-bold tracking-[-0.01em] text-[#221D38]">
-            What the assistant left out
+            Four local tiers, one 38-second walkthrough
           </h2>
           <a
             href="./playground/index.html"
@@ -17,7 +17,7 @@ export function DemoVideoBand() {
           </a>
         </div>
         <p className="mt-2 text-sm text-[#625A78]">
-          The email and replies are scripted. The scores come from our tests of Qwen 3.5 (4B).
+          The meeting example and replies are scripted. The scores come from our tests across all four models.
         </p>
       </div>
 
@@ -27,14 +27,14 @@ export function DemoVideoBand() {
             controls
             playsInline
             preload="none"
-            poster="./demo-poster.jpg?v=4"
+            poster="./demo-poster.jpg?v=5"
             className="aspect-video w-full bg-[#171424]"
           >
-            <source src="./demo.mp4?v=4" type='video/mp4; codecs="avc1.640028, mp4a.40.2"' />
-            <source src="./demo.webm?v=4" type='video/webm; codecs="vp9, opus"' />
-            <track kind="captions" src="./demo.vtt?v=4" srcLang="en" label="English" />
+            <source src="./demo.mp4?v=5" type='video/mp4; codecs="avc1.640028, mp4a.40.2"' />
+            <source src="./demo.webm?v=5" type='video/webm; codecs="vp9, opus"' />
+            <track kind="captions" src="./demo.vtt?v=5" srcLang="en" label="English" />
             Your browser does not support embedded MP4 playback.{" "}
-            <a href="./demo.mp4?v=4" className="underline">
+            <a href="./demo.mp4?v=5" className="underline">
               Download demo.mp4
             </a>
             .

@@ -110,11 +110,18 @@ export function App() {
         <article>
           <PostIntro />
           <MatchedResults />
+
+          <BananaStorySection
+            runs={data.runs}
+            champions={data.champions}
+            onSelectTrackForTable={handleSelectTrackForTable}
+          />
+
+          <DemoVideoBand />
+
           <MeetingStudy />
           <CalendarStudy />
           <ModelDecision />
-
-          <DemoVideoBand />
 
           <HeroChampions
             champions={championList}
@@ -122,12 +129,6 @@ export function App() {
             referenceApi={data.reference_api}
             weights={data.aggregate_spec.weights}
             asrPenaltyMult={data.aggregate_spec.asr_penalty_mult}
-            onSelectTrackForTable={handleSelectTrackForTable}
-          />
-
-          <BananaStorySection
-            runs={data.runs}
-            champions={data.champions}
             onSelectTrackForTable={handleSelectTrackForTable}
           />
 
