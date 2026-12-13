@@ -47,19 +47,20 @@ export function PostIntro() {
         </div>
         <h1>Four local models, <mark>one private assistant.</mark></h1>
         <p>
-          We build <a href="https://bananatheapp.com/">Banana</a>, an open-source local agent for
-          calendar, email, notes, contacts and tasks. Because private mail and schedules stay on the
-          user’s machine, Banana matches model size to system memory: Qwen 3.5 (4B) on 16 GB Macs,
+          <a href="https://bananatheapp.com/">Banana</a> is an open-source agent that works with
+          your local calendar, email, notes, contacts and tasks. Because all of that data stays on
+          your machine, we size the model to fit comfortably in RAM: Qwen 3.5 (4B) on 16 GB Macs,
           Ministral 3 (14B) on 24 GB, and sparse Gemma 4 (26B, 4B active) or Nemotron 3.5 (30B, 3B
-          active) on 32 GB+ systems.
+          active) on 32 GB and above.
         </p>
         <p>
-          Stock open models miss 45% to 60% of multi-step workflows and fall for hidden prompt
-          injections. Using White Circle’s Halo, we trained all four tiers for correctness, safety,
-          instruction retention and local footprint: held-out task accuracy rose to{" "}
-          <strong>91.9% to 97.7%</strong> (ahead of frontier API <code>mistral-large-4</code> at
-          80.3%), prompt-injection success fell to <strong>0%</strong>, and false refusals fell to{" "}
-          <strong>0%</strong>.
+          Out of the box, those models solve only 41% to 55% of multi-step workflows and readily
+          follow instructions hidden inside incoming content. Using White Circle’s Halo, we
+          post-trained all four tiers for task accuracy, injection resistance, instruction following
+          and local footprint. On 720 held-out tasks they reach{" "}
+          <strong>91.9% to 97.7%</strong> (compared to 80.3% for <code>mistral-large-4</code> via
+          API), with <strong>0%</strong> prompt-injection compliance and <strong>0%</strong> false
+          refusals.
         </p>
         <div className="post-actions">
           <a className="banana-btn" href="#results">See the results <ArrowDown size={16} /></a>

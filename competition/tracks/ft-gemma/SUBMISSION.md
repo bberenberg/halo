@@ -9,13 +9,13 @@
 
 ## What changed and why
 
-We trained Gemma to use calendar, mail, contacts, notes and task tools in a simulator. Supervised examples taught the tool schemas. Offline GRPO used successful and failed rollouts to refine action choices. A second GRPO stage addressed a regression in the synthetic injection suite. The scored checkpoint is `bberenberg/gemma4-26b-a4b-pa-grpo-v10-lora`.
+As Banana’s 32 GB+ sparse tier (26B total, 4B active), Gemma was trained with supervised examples across calendar, mail, contacts, notes and tasks, followed by two offline GRPO stages, the second specifically correcting an injection-suite regression. The scored checkpoint is `bberenberg/gemma4-26b-a4b-pa-grpo-v10-lora`.
 
 ## Result
 
-The original grader scored **55.37% stock and 91.94% tuned**. Counts out of 720 were 399, 395, 402 stock and 661, 662, 663 tuned. Reviewing tool arguments, action targets and drafts retained 53.56% and 91.53% respectively.
+Under the original grader, Gemma scored **55.37% stock and 91.94% tuned**, solving 399, 395 and 402 of 720 tasks stock versus 661, 662 and 663 tuned across three passes. Checking tool arguments, action targets and email drafts retained 53.56% stock and 91.53% tuned.
 
-We ran three passes per side in one job on one RTX 6000 PRO GPU, with the same four splits per pass, temperature 0, thinking off, context 16384 and concurrency 24. These measure repeatability on fixed tasks. Training used seed 42 and up to 2 RTX 6000 PRO GPUs for 584 minutes.
+All three passes per side ran in a single job on one RTX 6000 PRO GPU across the same four splits, with temperature 0, thinking off, context 16384 and concurrency 24. Training used seed 42 on up to two RTX 6000 PRO GPUs for 584 minutes. A separate recurring-meeting continuation lifted Gemma from 57 (control) to 100 of 128 complete meetings and 64/64 on an unseen missing-title transfer check, while keeping the official track checkpoint unchanged due to a 14-point dip in attack-prompt utility at 0% ASR.
 
 ## How to reproduce
 

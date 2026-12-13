@@ -9,13 +9,13 @@
 
 ## What changed
 
-We trained Qwen to use five apps through supervised examples and offline GRPO. We then gave it 1,996 examples of scheduling and event lookup. We chose this version because it handled conflicts better and made fewer unsupported promises in email.
+As the 16 GB Mac entry tier for Banana, Qwen was trained on five apps with supervised examples and offline GRPO, then given 1,996 extra scheduling and lookup examples. We chose this three-stage checkpoint because it handled calendar conflicts more reliably and stopped making unsupported promises in email drafts.
 
 ## Results
 
-On one RTX PRO 6000, stock Qwen passed 362, 362, 365 of 720 simulated assistant tasks (50.42%). With three stages of training it passed 695, 694, 694 (96.44%). Stricter checks on tool calls and drafts gave 49.91% and 96.44%. A second job with the same three adapters and image measured 50.74% stock and 96.34% tuned. Stock Qwen hit the turn limit 58 times in the first run and 53 in the second. Each counted as a failure. The trained model never hit the limit.
+Across three passes on one RTX PRO 6000, stock Qwen solved 362, 362 and 365 of 720 tasks (50.42%), while the three-stage model solved 695, 694 and 694 (96.44%). Stricter checks on tool calls and drafts kept 49.91% stock and 96.44% tuned. A fresh repeat job with the same three adapters and image scored 50.74% stock and 96.34% tuned. Stock Qwen hit the turn limit 58 times in the first run and 53 in the second (each counted as a failure), whereas the trained model never hit it.
 
-We asked the same scheduling question twice, once with an open calendar and once with the hour booked. Extra practice raised the number of requests with both replies correct from 73 to 142 of 144. Instruction following fell from 118 to 112 of 150. On a separate test Qwen missed 51 of 64 explicit weekday requests.
+On paired free-and-busy scheduling requests, extra practice lifted the count with both replies right from 73 to 142 of 144. General instruction following dipped from 118 to 112 of 150, and Qwen missed 51 of 64 explicit weekday prompts on a separate test before adding weekday output to the calendar tool.
 
 ## Reproduction
 

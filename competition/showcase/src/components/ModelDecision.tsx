@@ -35,18 +35,21 @@ export function ModelDecision() {
       <div className="prose-col banana-prose">
         <h2 className="text-2xl sm:text-[1.85rem] font-bold tracking-tight">Did better scheduling make a better assistant?</h2>
         <p className="mt-4">
-          We tested Banana’s assistant on the same {tasks} tasks before and after the extra
-          scheduling training. We ran each task three times. In both tests, the assistant
-          had to work out weekdays on its own.
+          We ran Banana’s assistant through the same {tasks} tasks before and after the extra
+          scheduling training, three passes each, with the model working out days of the week on its
+          own.
         </p>
         <p className="mt-4">
-          Before the extra training, Qwen earned {sum(original.pa720.historical_grader).toLocaleString("en-US")} passes in {attempts.toLocaleString("en-US")} attempts.
-          Afterward it earned {sum(facts.pa720.historical_grader).toLocaleString("en-US")}. That looks like a tie.
-          But a draft can pass a basic check and still promise a meeting the assistant never booked.
+          Qwen earned {sum(original.pa720.historical_grader).toLocaleString("en-US")} passes in{" "}
+          {attempts.toLocaleString("en-US")} attempts before and{" "}
+          {sum(facts.pa720.historical_grader).toLocaleString("en-US")} afterward, which looks like a
+          tie. But a draft can pass a basic check while promising a calendar invite the assistant
+          never booked.
         </p>
         <p className="mt-4">
-          With extra checks on actions and replies, Qwen went from <strong>92.55% to 96.25%</strong>.
-          Across 540 email drafts, unsupported calendar promises fell from 21 to zero.
+          Checking the actual actions and reply drafts lifted Qwen from{" "}
+          <strong>92.55% to 96.25%</strong>, and unsupported calendar promises fell from 21 to zero
+          across 540 email drafts.
         </p>
       </div>
       <figure className="decision-figure">
@@ -82,10 +85,11 @@ export function ModelDecision() {
       </figure>
       <div className="prose-col post-bridge">
         <p>
-          The extra training helped Qwen find meeting times but hurt its ability to follow
-          instructions on a separate test. It got {original.external.ifeval_150} of 150 questions right before
-          the extra training and {facts.external.ifeval_150} afterward. We chose the version with extra training because
-          its suggestions matched the calendar more often and its drafts made fewer promises it couldn’t keep.
+          Further training improved scheduling but reduced compliance on a separate
+          instruction-following check, from {original.external.ifeval_150} of 150 down to{" "}
+          {facts.external.ifeval_150}. On balance we kept the extra-trained model because its
+          suggested times matched the calendar far more often and its drafts stopped making promises
+          it could not keep.
         </p>
         <a href="./paper/index.html#when-should-the-assistant-name-the-weekday">Read the training study</a>
       </div>

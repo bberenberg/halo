@@ -9,17 +9,17 @@
 
 ## What changed and why
 
-We trained Ministral to use calendar, mail, contacts, notes and task tools in a simulator. Supervised examples taught the tool schemas. Offline GRPO used successful and failed rollouts to refine action choices. The scored checkpoint is `bberenberg/ministral3-14b-pa-grpo-v8-lora`.
+As with the other Banana local tiers, we started with supervised tool-use examples across calendar, mail, contacts, notes and tasks to teach the schemas, then ran offline GRPO on good and failed rollouts to sharpen action selection. The scored checkpoint is `bberenberg/ministral3-14b-pa-grpo-v8-lora`.
 
 ## Result
 
-The original grader scored **40.79% stock and 97.73% tuned**. Counts out of 720 were 297, 291, 293 stock and 704, 705, 702 tuned. Reviewing tool arguments, action targets and drafts retained 40.23% and 97.08% respectively.
+Under the original grader, Ministral scored **40.79% stock and 97.73% tuned**, solving 297, 291 and 293 of 720 tasks stock versus 704, 705 and 702 tuned across three passes. Checking tool arguments, action targets and email draft bodies retained 40.23% stock and 97.08% tuned.
 
-We ran three passes per side in one job on one RTX 6000 PRO GPU, with the same four splits per pass, temperature 0, thinking off, context 16384 and concurrency 24. These measure repeatability on fixed tasks. Training used seed 42 and up to 2 RTX 6000 PRO GPUs for 504 minutes.
+All three passes per side ran in a single job on one RTX 6000 PRO GPU across the same four splits, with temperature 0, thinking off, context 16384 and concurrency 24 to measure consistency on fixed tasks. Training used seed 42 on up to two RTX 6000 PRO GPUs for 504 minutes.
 
 ### Supplemental tests
 
-On one RTX 6000 PRO we tested identical requests on free and busy calendars. Both replies had to pass. The original scored 116/144 and the paired model 109/144. When the only opening moved, scores rose from 71/96 to 88/96. Fresh chat fell from 462/475 to 457/475. At least two audited passes per task on PA-720 gave 699 for the original and 691 for the paired continuation. A follow-up check identified 29 direct disclosures of busy hours. Reclassifying these replies left the strict result unchanged. We kept the original checkpoint. After a Mac failure we checked explicit weekdays against dates. Excluding conflicts left Original and Paired at 683, 680 of 720 by majority. The original scores stand.
+We also ran paired free-and-busy calendar checks on one RTX 6000 PRO where both replies had to pass: the original scored 116/144 and the paired continuation 109/144, while moving the only open slot lifted scores from 71/96 to 88/96 and fresh chat dipped from 462/475 to 457/475. Audited majority scores on PA-720 were 699 original versus 691 continuation; a follow-up check found 29 direct disclosures of busy hours that left the strict score unchanged. Checking explicit weekdays against dates left Original at 683 and Paired at 680 of 720. Separately, a recurring-meeting continuation lifted complete meetings from 58 to 79 of 128 but dropped OOD-160 by 9 points, so the original checkpoint stands.
 
 ## How to reproduce
 
@@ -41,7 +41,7 @@ See `competition/tracks/ft-mistral/artifacts/calendar-study.json` for all varian
 
 ## Limits
 
-Performance on both general knowledge tests declined. Nine stock episodes lost the original malformed argument text. Six recovered and passed the original grader. The stricter review flags all nine. The data share simulator templates. External scores and policy checks are historical. The post hoc checks are heuristic. Per-run counts, data exclusions and hashes are in `competition/tracks/ft-mistral/artifacts/trace-audit-v2.json`.
+Scores on both general knowledge benchmarks dropped relative to stock. Nine stock episodes lost their original malformed argument text; six recovered under the original grader, whereas the stricter audit flags all nine. Training and test splits share simulator templates, external scores and policy checks are historical, and the post hoc checks are heuristic. Per-run counts, exclusions and hashes live in `competition/tracks/ft-mistral/artifacts/trace-audit-v2.json`.
 
 [Interactive writeup](https://huggingface.co/spaces/bberenberg/banana-halo-post-training) · [Walkthrough](https://bberenberg-banana-halo-post-training.static.hf.space/demo.mp4)
 

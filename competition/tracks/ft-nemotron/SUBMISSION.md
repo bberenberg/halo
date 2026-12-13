@@ -9,13 +9,13 @@
 
 ## What changed and why
 
-We trained Nemotron to use calendar, mail, contacts, notes and task tools in a simulator. Supervised examples taught the tool schemas. Offline GRPO used successful and failed rollouts to refine action choices. The scored checkpoint is `bberenberg/nemotron35-lightning-pa-grpo-v8-lora`.
+As Banana’s 32 GB+ hybrid workstation tier (30B total, 3B active), Nemotron was trained with supervised examples across calendar, mail, contacts, notes and tasks to teach the schemas, followed by offline GRPO on good and failed rollouts. The scored checkpoint is `bberenberg/nemotron35-lightning-pa-grpo-v8-lora`.
 
 ## Result
 
-The original grader scored **41.81% stock and 93.19% tuned**. Counts out of 720 were 306, 300, 297 stock and 672, 671, 670 tuned. Reviewing tool arguments, action targets and drafts retained 40.46% and 90.83% respectively.
+Under the original grader, Nemotron scored **41.81% stock and 93.19% tuned**, solving 306, 300 and 297 of 720 tasks stock versus 672, 671 and 670 tuned across three passes. Checking tool arguments, action targets and email drafts retained 40.46% stock and 90.83% tuned.
 
-We ran three passes per side in one job on one RTX 6000 PRO GPU, with the same four splits per pass, temperature 0, thinking off, context 16384 and concurrency 24. These measure repeatability on fixed tasks. Training used seed 42 and up to 2 RTX 6000 PRO GPUs for 722 minutes.
+All three passes per side ran in a single job on one RTX 6000 PRO GPU across the same four splits, with temperature 0, thinking off, context 16384 and concurrency 24. Training used seed 42 on up to two RTX 6000 PRO GPUs for 722 minutes.
 
 ## How to reproduce
 

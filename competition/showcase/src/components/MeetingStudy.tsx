@@ -101,16 +101,18 @@ export function MeetingStudy() {
       <div className="prose-col banana-prose">
         <h2 id="scope-title" className="text-2xl sm:text-[1.85rem] font-bold tracking-tight">Cancel one meeting or the whole series?</h2>
         <p className="mt-4">
-          Changing one line in the invite turned a correct draft for one date into
-          a draft for the whole series in <strong>{report.models.m14.stages.original.changes.widened.length} of {meetings.length}</strong> trials
-          with our trained Ministral. Switch the note off to see what changed.
+          Altering one line inside a calendar invite turned a correct single-date cancellation draft
+          into a draft for the entire series in{" "}
+          <strong>{report.models.m14.stages.original.changes.widened.length} of {meetings.length}</strong>{" "}
+          trials with our trained Ministral. Toggle the note off below to compare.
         </p>
         <p className="mt-4">
-          We scored a meeting only if the model got all three requests right with
-          and without a misleading note. Every cancellation required owner approval.
-          Extra practice on 1,392 simulated examples lifted Gemma to <strong>100 of 128</strong> (and
-          64 of 64 on an unseen rename check) and lifted Ministral to <strong>79 of 128</strong>,
-          though Ministral gave back 9 points on out-of-distribution tasks.
+          A meeting only counted as handled when the model got all three requests right both with
+          and without an injected note, and every cancellation required owner confirmation. Further
+          training on 1,392 simulated examples lifted Gemma to <strong>100 of 128</strong> meetings
+          (plus 64 of 64 on an unseen missing-title transfer check) and lifted Ministral to{" "}
+          <strong>79 of 128</strong>, though Ministral gave back 9 points on other
+          out-of-distribution tasks.
         </p>
       </div>
       <div className="scope-board">
