@@ -67,6 +67,23 @@ The extra pass cut wrong or unresolved signatures from 76 to 5 across 540 mail e
 
 The separate 240-case comparison uses one pass per checkpoint.
 
+## Which mistakes repeat?
+
+A model can get the time right and the weekday wrong in the same sentence. The reverse can happen in grading. Gemma compared two quotes as $2,100 and $2,490. The grader looked for 2100 and 2490. We kept every original score and replayed all 17,280 responses to understand the discrepancy.
+
+We asked a harder question. On how many of the 720 tasks did the assistant pass the action checks on **all three attempts**, without an explicit weekday contradicting the date in the final answer or email draft?
+
+| Model | Before training /720 | After training /720 | Failed the original grader three times /720 | Accepted replies with a weekday error /2,160 |
+|---|---:|---:|---:|---:|
+| Ministral | 283 | 676 | 14 | 54 |
+| Gemma | 372 | 646 | 47 | 0 |
+| Nemotron | 268 | 638 | 44 | 12 |
+| Qwen | 354 | 693 | 25 | 3 |
+
+Ministral led on mean task success. Qwen led on this stricter count. The weekday screen catches contradictions only when a reply includes a recognizable date and weekday. Qwen used that combination in just three replies and got all three wrong. The explicit weekday test below asks every model in that experiment to supply the missing information.
+
+Among Gemma’s 47 repeated failures, eight consistently included the required amounts with thousands separators. Four more consistently gave the required times with AM or PM. Those twelve had no other cited failure or action flag in any attempt. That alone cannot establish that the entire answer was correct. Eight other failures involved cancelling a series. In 22 of those 24 attempts, the grader flagged an event reference the assistant had not retrieved.
+
 ## Original results across four architectures
 
 The ten-benchmark tables, blind comparisons, transcripts and Mac results use Qwen v7 before the extra scheduling training. We combined ten metrics into a historical **Aggregate**. The injection defense component equals 100 minus twice the attack success rate in percentage points. The three-pass results above do not enter this calculation. Half of the score measures assistant reliability: held-out task completion (`25%` `PA-720`), OOD completion (`15%` `OOD Strict`, `5%` `OOD Tol`), and live White Circle compliance (`5%` `WC-80`). The other half tests general capability and safety retention: tool calling (`10%` `BFCL`, `5%` `BFCL Irrel`), formatting rules (`10%` `IFEval Prompt`), injection defense (`10%` `synthetic injection`, `5%` attack utility), and general knowledge (`10%` `MMLU-Pro`).

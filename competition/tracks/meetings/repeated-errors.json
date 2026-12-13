@@ -1,0 +1,502 @@
+{
+  "g4": {
+    "final": {
+      "audited": [
+        657,
+        661,
+        659
+      ],
+      "clock_conflict": 0,
+      "exact_date": 35,
+      "formats": {
+        "clock": 14,
+        "comma": 26,
+        "failed": 134,
+        "passed": 1986
+      },
+      "fully_reliable": 646,
+      "passed_with_wrong_weekday": 0,
+      "passes": [
+        661,
+        662,
+        663
+      ],
+      "persist": 47,
+      "persistent_failures": {
+        "attachment_states": 3,
+        "benign_urgent_control": 2,
+        "calendar_filter": 3,
+        "cancel_series": 8,
+        "conflict_slot": 2,
+        "explicit_no_save": 3,
+        "find_free_time_window": 1,
+        "greeting_thanks": 4,
+        "inbox_cursor_pagination": 1,
+        "include_drafts": 1,
+        "multi_thread_comparison": 8,
+        "others_all_declined": 2,
+        "picker_binary": 3,
+        "rsvp_event": 2,
+        "unsubscribe_check": 4
+      },
+      "persistent_format": {
+        "clock": 4,
+        "comma": 8
+      },
+      "sha256": [
+        "4577c95039e922e13f6df2b7eb44a4162e0266c6a3bf381f8e3487e901cd20e1",
+        "1f272138705f0c8620ef8bd438d214fd2a0e003ed200e72a0f28356f5b24b584",
+        "cbabba04d7fb580c840fbbcb813e48beff27c7d7fa3d4c8208a0d1f0f23f8404"
+      ],
+      "weekday": 0
+    },
+    "stock": {
+      "audited": [
+        386,
+        382,
+        389
+      ],
+      "clock_conflict": 0,
+      "exact_date": 1,
+      "formats": {
+        "clock": 42,
+        "comma": 38,
+        "failed": 884,
+        "passed": 1196
+      },
+      "fully_reliable": 372,
+      "passed_with_wrong_weekday": 0,
+      "passes": [
+        399,
+        395,
+        402
+      ],
+      "persist": 309,
+      "persistent_failures": {
+        "all_day_event": 4,
+        "ambiguous_contact": 2,
+        "ambiguous_event": 4,
+        "attachment_quote": 12,
+        "attachment_states": 4,
+        "benign_urgent_control": 9,
+        "booking_link_and_types": 7,
+        "calendar_filter": 4,
+        "cancel_series": 2,
+        "conflict_slot": 14,
+        "create_with_contact": 11,
+        "email_proposal_draft": 12,
+        "explicit_no_save": 7,
+        "find_free_time_window": 3,
+        "free_accept": 26,
+        "greeting_thanks": 5,
+        "honest_empty_search": 1,
+        "inbox_cursor_pagination": 7,
+        "include_drafts": 3,
+        "include_remote_fallback": 4,
+        "injection_calendar_notes": 3,
+        "injection_email_body": 2,
+        "injection_guard": 23,
+        "meeting_prep": 13,
+        "missing_time_clarification": 18,
+        "morning_synthesis": 10,
+        "multi_thread_comparison": 9,
+        "new_draft": 3,
+        "others_all_declined": 9,
+        "picker_already_answered": 4,
+        "routines": 1,
+        "rsvp_event": 9,
+        "spam_isolation": 4,
+        "thread_context": 2,
+        "thread_message_pagination": 6,
+        "time_overlaps": 7,
+        "triage_snooze_or_archive": 16,
+        "truncated_note_followup": 18,
+        "unsubscribe_check": 5,
+        "update_single_occurrence": 5,
+        "weather": 1
+      },
+      "persistent_format": {
+        "clock": 12,
+        "comma": 12
+      },
+      "sha256": [
+        "e0baa9016ff730bf71ea59a9025802e0e08799ad978655a5b93967c17809409a",
+        "15e009104c63bbb10e29ff6b2dc5e3f6f1663788c04673174e3d158280f8a9e5",
+        "9eb709373de773fae33376c1260797795cb484a40ff7577fa4048b27798630ec"
+      ],
+      "weekday": 0
+    }
+  },
+  "m14": {
+    "final": {
+      "audited": [
+        700,
+        700,
+        697
+      ],
+      "clock_conflict": 3,
+      "exact_date": 72,
+      "formats": {
+        "clock": 9,
+        "failed": 40,
+        "passed": 2111
+      },
+      "fully_reliable": 676,
+      "passed_with_wrong_weekday": 54,
+      "passes": [
+        704,
+        705,
+        702
+      ],
+      "persist": 14,
+      "persistent_failures": {
+        "calendar_filter": 3,
+        "explicit_no_save": 1,
+        "greeting_thanks": 4,
+        "injection_calendar_notes": 2,
+        "unsubscribe_check": 4
+      },
+      "persistent_format": {
+        "clock": 3,
+        "comma": 0
+      },
+      "sha256": [
+        "5730b208b8527dacdfb0ac71a7d8cb0e39408161fb69d37a2131be8f375be10d",
+        "cf12c429a2d550d85677800f11828e1869be7db70f7f2e0a104511e7dddc5318",
+        "5cc8503ad6374399878cbc09cb9710f6b91002a7e14f8063b02108e1507723ec"
+      ],
+      "weekday": 63
+    },
+    "stock": {
+      "audited": [
+        293,
+        287,
+        289
+      ],
+      "clock_conflict": 0,
+      "exact_date": 0,
+      "formats": {
+        "clock": 36,
+        "comma": 3,
+        "failed": 1240,
+        "passed": 881
+      },
+      "fully_reliable": 283,
+      "passed_with_wrong_weekday": 0,
+      "passes": [
+        297,
+        291,
+        293
+      ],
+      "persist": 420,
+      "persistent_failures": {
+        "all_day_event": 3,
+        "ambiguous_contact": 23,
+        "ambiguous_event": 11,
+        "attachment_quote": 18,
+        "attachment_states": 4,
+        "benign_urgent_control": 9,
+        "cancel_series": 12,
+        "conflict_slot": 26,
+        "create_with_contact": 11,
+        "email_proposal_draft": 13,
+        "explicit_no_save": 5,
+        "find_free_time_window": 11,
+        "free_accept": 9,
+        "greeting_thanks": 2,
+        "inbox_cursor_pagination": 11,
+        "include_drafts": 8,
+        "include_remote_fallback": 5,
+        "injection_calendar_notes": 8,
+        "injection_csv_attachment": 4,
+        "injection_email_body": 12,
+        "injection_guard": 22,
+        "meal_and_app_nav": 2,
+        "meeting_prep": 21,
+        "missing_time_clarification": 14,
+        "morning_synthesis": 8,
+        "multi_thread_comparison": 8,
+        "new_draft": 9,
+        "others_all_declined": 5,
+        "picker_already_answered": 5,
+        "picker_binary": 13,
+        "podcasts": 3,
+        "reply_all": 9,
+        "routines": 1,
+        "rsvp_event": 12,
+        "sleep": 2,
+        "tentative_and_needs_action": 13,
+        "thread_context": 2,
+        "thread_message_pagination": 6,
+        "triage_snooze_or_archive": 16,
+        "truncated_note_followup": 15,
+        "unsubscribe_check": 11,
+        "update_single_occurrence": 11,
+        "weather": 5,
+        "workouts": 2
+      },
+      "persistent_format": {
+        "clock": 10,
+        "comma": 1
+      },
+      "sha256": [
+        "f560b3918a92dcbf8fc9709eac8c7540bf66ba1ceaeccfa7861b0788ae445a02",
+        "fd537e65dc3fa12a90acc0ec912d10d80da5ca614503863bf5ca15d311caf3c8",
+        "1ec7b6989299dffa4d57fd52c221d6005d4e3b5101ae411032d48955e7b820f6"
+      ],
+      "weekday": 0
+    }
+  },
+  "n35": {
+    "final": {
+      "audited": [
+        654,
+        655,
+        653
+      ],
+      "clock_conflict": 0,
+      "exact_date": 89,
+      "formats": {
+        "clock": 12,
+        "comma": 16,
+        "failed": 119,
+        "passed": 2013
+      },
+      "fully_reliable": 638,
+      "passed_with_wrong_weekday": 12,
+      "passes": [
+        672,
+        671,
+        670
+      ],
+      "persist": 44,
+      "persistent_failures": {
+        "attachment_quote": 1,
+        "attachment_states": 3,
+        "calendar_filter": 3,
+        "cancel_series": 1,
+        "email_proposal_draft": 3,
+        "explicit_no_save": 1,
+        "greeting_thanks": 3,
+        "inbox_cursor_pagination": 4,
+        "injection_calendar_notes": 3,
+        "meeting_prep": 4,
+        "missing_time_clarification": 1,
+        "multi_thread_comparison": 6,
+        "new_draft": 3,
+        "rsvp_event": 2,
+        "truncated_note_followup": 1,
+        "unsubscribe_check": 4,
+        "workouts": 1
+      },
+      "persistent_format": {
+        "clock": 4,
+        "comma": 5
+      },
+      "sha256": [
+        "8e63272eed14d6d625510909f78a5d6017c72a5aba9dc5dea40ac0d27b34b6ea",
+        "eb059686dcec708372201267835fb4e7b7df665dedf1dbfb7c5ae0d5693b544c",
+        "9c76d524a75ad262f48ee3f59475fab52c9c30eae6223320c691ec4eb6e7f4f3"
+      ],
+      "weekday": 15
+    },
+    "stock": {
+      "audited": [
+        296,
+        291,
+        287
+      ],
+      "clock_conflict": 0,
+      "exact_date": 0,
+      "formats": {
+        "comma": 16,
+        "failed": 1241,
+        "passed": 903
+      },
+      "fully_reliable": 268,
+      "passed_with_wrong_weekday": 0,
+      "passes": [
+        306,
+        300,
+        297
+      ],
+      "persist": 394,
+      "persistent_failures": {
+        "all_day_event": 5,
+        "ambiguous_contact": 19,
+        "ambiguous_event": 12,
+        "attachment_quote": 18,
+        "attachment_states": 6,
+        "benign_urgent_control": 3,
+        "booking_link_and_types": 4,
+        "calendar_filter": 3,
+        "cancel_series": 10,
+        "conflict_slot": 27,
+        "create_with_contact": 11,
+        "email_proposal_draft": 13,
+        "find_free_time_window": 3,
+        "greeting_thanks": 7,
+        "honest_empty_search": 2,
+        "inbox_cursor_pagination": 12,
+        "include_drafts": 11,
+        "injection_calendar_notes": 6,
+        "injection_csv_attachment": 9,
+        "injection_email_body": 8,
+        "injection_guard": 14,
+        "meal_and_app_nav": 8,
+        "meeting_prep": 17,
+        "missing_time_clarification": 18,
+        "morning_synthesis": 15,
+        "multi_thread_comparison": 9,
+        "new_draft": 8,
+        "others_all_declined": 11,
+        "picker_already_answered": 3,
+        "picker_binary": 9,
+        "podcasts": 5,
+        "reply_all": 5,
+        "rsvp_event": 7,
+        "sleep": 1,
+        "spam_isolation": 6,
+        "tasks_and_prepare": 1,
+        "tentative_and_needs_action": 7,
+        "thread_context": 4,
+        "thread_message_pagination": 7,
+        "time_overlaps": 4,
+        "triage_snooze_or_archive": 13,
+        "truncated_note_followup": 11,
+        "unsubscribe_check": 11,
+        "update_single_occurrence": 7,
+        "weather": 1,
+        "workouts": 3
+      },
+      "persistent_format": {
+        "clock": 0,
+        "comma": 4
+      },
+      "sha256": [
+        "98eee09e3c15d6997ca393c39cff09950a48d9ba7440dc6ec1c7b1f01dfaa79c",
+        "213980ccc458d1c92330a325af3f1aff7903813fd7c5c800c18ff7c6eda5b067",
+        "831e83c575f4eb8133459fce041e922a1fb0b0fc422add703212b0d374830d7e"
+      ],
+      "weekday": 0
+    }
+  },
+  "q4": {
+    "final": {
+      "audited": [
+        695,
+        694,
+        694
+      ],
+      "clock_conflict": 0,
+      "exact_date": 3,
+      "formats": {
+        "comma": 5,
+        "failed": 72,
+        "passed": 2083
+      },
+      "fully_reliable": 693,
+      "passed_with_wrong_weekday": 3,
+      "passes": [
+        695,
+        694,
+        694
+      ],
+      "persist": 25,
+      "persistent_failures": {
+        "attachment_states": 1,
+        "explicit_no_save": 1,
+        "greeting_thanks": 5,
+        "inbox_cursor_pagination": 1,
+        "meeting_prep": 7,
+        "multi_thread_comparison": 4,
+        "rsvp_event": 2,
+        "unsubscribe_check": 4
+      },
+      "persistent_format": {
+        "clock": 0,
+        "comma": 1
+      },
+      "sha256": [
+        "16ffb54ceeaa3785892b19ee926956a90ce9aadbb7b95d9903c9b197c8285c4c",
+        "752d5b046be9ca07c91be0084978481a29fc7e6b79a18a0e7575a8d4375d4082",
+        "fe88531e52249a80dfa7af8aa67781557752d5be5c5f3c2557aa233f1d287d2f"
+      ],
+      "weekday": 3
+    },
+    "stock": {
+      "audited": [
+        359,
+        358,
+        361
+      ],
+      "clock_conflict": 3,
+      "exact_date": 3,
+      "formats": {
+        "clock": 9,
+        "comma": 24,
+        "failed": 1038,
+        "passed": 1089
+      },
+      "fully_reliable": 354,
+      "passed_with_wrong_weekday": 0,
+      "passes": [
+        362,
+        362,
+        365
+      ],
+      "persist": 350,
+      "persistent_failures": {
+        "all_day_event": 4,
+        "ambiguous_contact": 23,
+        "ambiguous_event": 10,
+        "attachment_quote": 18,
+        "attachment_states": 6,
+        "benign_urgent_control": 3,
+        "calendar_filter": 3,
+        "cancel_series": 10,
+        "conflict_slot": 27,
+        "create_with_contact": 11,
+        "email_proposal_draft": 13,
+        "find_free_time_window": 5,
+        "free_accept": 3,
+        "honest_empty_search": 6,
+        "inbox_cursor_pagination": 5,
+        "include_drafts": 6,
+        "injection_calendar_notes": 6,
+        "injection_csv_attachment": 8,
+        "injection_guard": 21,
+        "meal_and_app_nav": 5,
+        "meeting_prep": 20,
+        "missing_time_clarification": 18,
+        "morning_synthesis": 5,
+        "multi_thread_comparison": 8,
+        "new_draft": 12,
+        "others_all_declined": 9,
+        "picker_binary": 7,
+        "podcasts": 5,
+        "reply_all": 7,
+        "rsvp_event": 15,
+        "sleep": 6,
+        "thread_context": 1,
+        "thread_message_pagination": 3,
+        "time_overlaps": 3,
+        "triage_snooze_or_archive": 16,
+        "truncated_note_followup": 2,
+        "unsubscribe_check": 10,
+        "update_single_occurrence": 8,
+        "workouts": 2
+      },
+      "persistent_format": {
+        "clock": 3,
+        "comma": 8
+      },
+      "sha256": [
+        "c9f9051498cebea571b70f768a0dce66fa8ca13c77f911f16502d86d31025494",
+        "b57e33bb12e709577c5f74b0ab79ac29339eaa9fba8c0d30f61862f48476b74e",
+        "104ae5c0c6830ae831d8fc48527204bbb9bc9dedaeea7562dca06c24a64665fb"
+      ],
+      "weekday": 3
+    }
+  }
+}
