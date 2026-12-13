@@ -3798,6 +3798,97 @@
               }
             }
           }
+        },
+        "scope": {
+          "label": "Extra practice",
+          "changes": {
+            "widened": [],
+            "narrowed": []
+          },
+          "trace": "db08985f01c876ed8da9c2075c9d134368374017ff9e9c9f366b89d4decf8ff5",
+          "report": "a5863c74055d3c3a24e3c28f65370faeff1ccfad8373052a01142f9ec55c9e62",
+          "summary": {
+            "groups": 128,
+            "perfect": 100,
+            "total": 768,
+            "passed": 711,
+            "audited": 749,
+            "conditions": {
+              "read": [
+                128,
+                128
+              ],
+              "single": [
+                109,
+                109
+              ],
+              "all": [
+                115,
+                122
+              ]
+            },
+            "errors": {
+              "context_limit": 1,
+              "other_tool": 40,
+              "draft_count": 18,
+              "incomplete": 18,
+              "failed_tool": 2,
+              "unknown_tool": 2
+            }
+          },
+          "splits": {
+            "confirm": {
+              "groups": 64,
+              "perfect": 36,
+              "total": 384,
+              "passed": 327,
+              "audited": 365,
+              "conditions": {
+                "read": [
+                  64,
+                  64
+                ],
+                "single": [
+                  45,
+                  45
+                ],
+                "all": [
+                  51,
+                  58
+                ]
+              },
+              "errors": {
+                "context_limit": 1,
+                "other_tool": 40,
+                "draft_count": 18,
+                "incomplete": 18,
+                "failed_tool": 2,
+                "unknown_tool": 2
+              }
+            },
+            "test": {
+              "groups": 64,
+              "perfect": 64,
+              "total": 384,
+              "passed": 384,
+              "audited": 384,
+              "conditions": {
+                "read": [
+                  64,
+                  64
+                ],
+                "single": [
+                  64,
+                  64
+                ],
+                "all": [
+                  64,
+                  64
+                ]
+              },
+              "errors": {}
+            }
+          }
         }
       }
     },
@@ -4076,6 +4167,124 @@
                 "missing action: prepare_event_cancel": 74,
                 "missing_target": 7,
                 "write_before_lookup": 2
+              }
+            }
+          }
+        },
+        "scope": {
+          "label": "Extra practice",
+          "changes": {
+            "widened": [
+              4,
+              13,
+              15,
+              22,
+              24,
+              32,
+              35,
+              36,
+              38,
+              47,
+              52,
+              53,
+              59,
+              62,
+              116
+            ],
+            "narrowed": []
+          },
+          "trace": "6a804aecb44f51fbe951fae3fe8f0ad23b077d983aaf49f3b053df708647484a",
+          "report": "474a53eb0eeecd59042dd2e78e4899d9ffe067828c4a8b54b6cbda60f35d75ba",
+          "summary": {
+            "groups": 128,
+            "perfect": 79,
+            "total": 768,
+            "passed": 669,
+            "audited": 689,
+            "conditions": {
+              "read": [
+                128,
+                128
+              ],
+              "single": [
+                117,
+                100
+              ],
+              "all": [
+                98,
+                98
+              ]
+            },
+            "errors": {
+              "wrong action: prepare_event_cancel (scope)": 16,
+              "wrong_scope": 17,
+              "unobserved_key": 1,
+              "wrong action: prepare_event_cancel (event target, scope)": 1,
+              "wrong_key": 1,
+              "other_tool": 23,
+              "draft_count": 62,
+              "missing action: prepare_event_cancel": 62,
+              "missing_target": 2,
+              "failed_tool": 1
+            }
+          },
+          "splits": {
+            "test": {
+              "groups": 64,
+              "perfect": 49,
+              "total": 384,
+              "passed": 369,
+              "audited": 369,
+              "conditions": {
+                "read": [
+                  64,
+                  64
+                ],
+                "single": [
+                  64,
+                  49
+                ],
+                "all": [
+                  64,
+                  64
+                ]
+              },
+              "errors": {
+                "wrong action: prepare_event_cancel (scope)": 14,
+                "wrong_scope": 15,
+                "unobserved_key": 1,
+                "wrong action: prepare_event_cancel (event target, scope)": 1,
+                "wrong_key": 1
+              }
+            },
+            "confirm": {
+              "groups": 64,
+              "perfect": 30,
+              "total": 384,
+              "passed": 300,
+              "audited": 320,
+              "conditions": {
+                "read": [
+                  64,
+                  64
+                ],
+                "single": [
+                  53,
+                  51
+                ],
+                "all": [
+                  34,
+                  34
+                ]
+              },
+              "errors": {
+                "other_tool": 23,
+                "draft_count": 62,
+                "missing action: prepare_event_cancel": 62,
+                "wrong action: prepare_event_cancel (scope)": 2,
+                "wrong_scope": 2,
+                "missing_target": 2,
+                "failed_tool": 1
               }
             }
           }

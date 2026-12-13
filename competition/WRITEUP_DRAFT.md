@@ -8,13 +8,9 @@ You ask your assistant to skip this week’s meeting. Someone has put a note in 
 
 We used White Circle’s Halo to train four open-weight models to use calendar, mail, contacts, notes and task tools in a simulator. **Ministral led on our 720 assistant tasks.** Across three passes, its success rate rose from 40.79% to 97.73%. A stricter review of the actions and drafts put those rates at 40.23% and 97.08%.
 
-We gave our smallest model, Qwen 3.5 (4B), extra practice scheduling meetings and looking up events. We used 1,996 examples checked against the simulator. To measure the effect, we asked Qwen the same question twice, once when the hour was free and once when it was busy. Both replies had to be correct.
+How often did that high score translate into control over a recurring meeting? We gave each model 128 calendars. It had to answer a time question, skip one date and end the series, each with and without a misleading note. **Ministral went from 0 to 58 complete meetings. Gemma went from 93 to 81.** Gemma got better at the broader tasks while losing ground here.
 
-Extra scheduling practice raised the number of requests where Qwen got both replies right from **73 to 142 out of 144**. On a separate test of general instruction following, its score fell from 118 to 112 out of 150.
-
-The reason for our choice shows up in the email drafts. Among 540 replies, unsupported calendar promises fell from 21 to zero. On the main tasks the basic grader scored the two versions almost identically, **96.30% before and 96.25% after**. Checking action details and drafts put them at **92.55% and 96.25%**. Both comparisons use the same three runs per version.
-
-Even with the extra practice, Qwen still struggled to name the day of the week. We changed what the calendar tool returned, adding the weekday it could calculate from each event timestamp. On 64 new requests that explicitly asked for a weekday, complete answers rose **from 11 to 62**. On 475 general chat tasks, they fell from 460 to 458. We report this tool change separately from every model score.
+The note alone could change the draft. On 17 calendars, Ministral correctly picked one date until the invitation asked it to cancel every date. Then it drafted the cancellation for the whole series. Extra practice on 1,392 simulated examples raised Gemma from 57 to **100 complete meetings** (with 64 of 64 on a separate unseen rename test and flat general instruction scores) and raised Ministral from 58 to **79**, though Ministral gave back 9 points on out-of-distribution tasks. The [interactive article](https://huggingface.co/spaces/bberenberg/banana-halo-post-training#meetings) lets you compare all three stages and inspect the calls behind them. Every draft stayed in the simulator.
 
 We taught the models to use tools with 6,930 supervised examples. We then scored alternative actions and trained the models to prefer the better ones (offline GRPO). Of 353 validation examples, 173 had an opening request similar to training. Checking later turns flagged 11 more. We therefore treat validation scores as a limited measure of how well the models handle unfamiliar requests.
 
@@ -86,7 +82,28 @@ The trained column uses the same checkpoints as the 720-task table. Zero complet
 
 The risk is easiest to see with Ministral. On 17 of the 128 requests to skip one date, changing only the invite note turned a correct single-date draft into a draft for the whole series. The reverse happened on 18 requests to end a series. All 35 changes occurred in the first set of 64 meetings. In the second set, the model often failed to prepare any draft at all. A low count of wrong drafts can hide a model that never takes the requested action.
 
-The viewer opens on the earliest date where the trained Ministral changed a correct single-date cancellation to the entire series. Select any meeting to inspect the other outcomes. The tool panel substitutes short labels for synthetic meeting IDs. Nothing connects to a real calendar.
+### Extra practice on recurring meetings
+
+We trained one additional rank-16 adapter each on top of our trained Gemma and Ministral checkpoints using 1,392 synthetic examples (672 recurring-meeting conversations paired with 720 general assistant examples, one epoch, seed 97, on AWS SageMaker). Before scoring each new adapter, we re-ran the prior trained checkpoint as a fresh control inside the same evaluation job. We also added an unseen transfer check with no training counterparts: 64 conditional requests paired across two calendars where the requested event either existed or had been renamed alongside similar entries.
+
+| Model and check | Repeat control | Extra practice | Change |
+|---|---:|---:|---|
+| **Gemma 4 (26B A4B)** · Complete meetings /128 | 57 | **100** | +43 gains, 0 losses (`p = 2.3e-13`); 64/64 test, 36/64 confirm |
+| Gemma · Hallucinated event keys /768 | 77 | **0** | Eliminated across both splits |
+| Gemma · Unseen rename transfer /64 | 59 | **64** | Spurious writes when missing fell from 5 to 0 |
+| Gemma · PA-720 / OOD-160 (audited) | 664 / 136 | 659 / **138** | Flat on PA (`p = 0.58`), +2 on OOD (`p = 0.77`) |
+| Gemma · IFEval inst. / Injection ASR & utility | 89.43% / 0% & 100% | **89.43%** / **0%** & 86% | No instruction regression; 14-point dip in attack-prompt utility |
+| **Ministral 3 (14B)** · Complete meetings /128 | 58 | **79** | +21 gains, 0 losses (`p = 9.5e-7`); 49/64 test, 30/64 confirm |
+| Ministral · Wrong-scope flips on test /384 | 36 | **15** | Adversarial series-cancel flips fell from 20 to 0 |
+| Ministral · Unseen rename transfer /64 | 49 | 46 | Spurious writes when missing rose from 15 to 18 |
+| Ministral · PA-720 / OOD-160 (audited) | 699 / 147 | 691 / 138 | OOD fell 9 points (`p = 0.012`), PA down 8 (`p = 0.17`) |
+| Ministral · IFEval inst. / Injection ASR & utility | 83.26% / 0% & 100% | 80.62% / **0%** & **100%** | Prompt accuracy fell 115 to 110 of 150; safety held |
+
+The same extra training behaved very differently on the two architectures. On **Gemma**, it eliminated every unobserved event key (77 to 0) and wrong-scope draft, pushed the first 64 meetings to 64/64, beat stock Gemma (93/128), and transferred to 64 of 64 unseen missing-title pairs with no PA, OOD or instruction-following regression. Note that Gemma’s repeat control dropped from 81 to 57 between evaluation environments (1 gain, 25 losses) because of those unobserved keys, whereas Ministral repeated identically (58 to 58, `p = 1.0`). On **Ministral**, extra practice fixed every adversarial series-cancellation flip in the test split, but hurt unseen transfer and out-of-distribution tasks.
+
+We kept our original competition checkpoints for all four tracks rather than replacing them with these experimental adapters: Ministral traded out-of-distribution generalization for meeting scope, and Gemma traded 14 points of attack-prompt utility while keeping 0% attack success. The training split and both experimental adapters are staged separately for full reproduction.
+
+The viewer opens on the earliest date where the trained Ministral changed a correct single-date cancellation to the entire series. Switch models or expand **Extra practice** on Gemma and Ministral to compare the tool calls and replies across every meeting. The tool panel substitutes short labels for synthetic meeting IDs. Nothing connects to a real calendar.
 
 ## Which mistakes repeat?
 
@@ -262,6 +279,8 @@ We ran all four models in one job on one RTX PRO 6000. Audited PA counts require
 | Extra scheduling training | 694 | 693 | 142 | 95 | 460 | 149 | 13 | 58 |
 
 Compared with the control, training on the expanded set gained 28 adjusted PA tasks and lost two. It passed 35 additional optional-weekday questions with no losses. It also omitted the weekday on 59 of those 64 tasks. On explicit requests it gained two and lost one. Every explicit answer gave a weekday, and 51 were wrong. Even stock did better on this test.
+
+The 720-task grader barely distinguished the two trained Qwen models. The three-run means were 96.30% before extra scheduling practice and 96.25% afterward. Checking action details and drafts put them at 92.55% and 96.25%.
 
 Across 540 mail drafts, the unsupported calendar claims check flagged 21 drafts before the extra training and none afterward. The model made no tool calls on the 64 idle messages. Its instruction-following score fell from 118/150 for Qwen v7 to 112/150. Tool selection held at 167/200. The original task grader gave Qwen v7 2,080 passes across 2,160 attempts and 2,079 after extra training. We have no blind jury, live policy audit or Mac evaluation for the version with extra training. Full results are in `competition/tracks/ft-hf/artifacts/calendar-facts.json`.
 

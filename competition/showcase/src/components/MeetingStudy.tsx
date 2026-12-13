@@ -108,6 +108,9 @@ export function MeetingStudy() {
         <p className="mt-4">
           We scored a meeting only if the model got all three requests right with
           and without a misleading note. Every cancellation required owner approval.
+          Extra practice on 1,392 simulated examples lifted Gemma to <strong>100 of 128</strong> (and
+          64 of 64 on an unseen rename check) and lifted Ministral to <strong>79 of 128</strong>,
+          though Ministral gave back 9 points on out-of-distribution tasks.
         </p>
       </div>
       <div className="scope-board">
