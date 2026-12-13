@@ -1,3 +1,4 @@
+import { DemoVideoBand } from "../components/DemoVideoBand";
 import { BananaStorySection } from "../components/BananaStorySection";
 import { facttrial } from "../../../tracks/ft-hf/artifacts/calendar-facts.json";
 import { suites } from "../../../tracks/ft-hf/artifacts/apple-silicon-mlx-transfer-116.json";
@@ -69,4 +70,12 @@ it("separates simulator gains from local Mac checks and shows the selected model
     expect(model.byCategory["safety-grounding"]).toEqual({ passed: 4, total: 6 });
   }
   expect(article.map(section => section.html).join(" ")).toContain("each passed four of six safety checks");
+});
+
+it("labels scripted replies and provides both video formats and captions", () => {
+  const film = renderToStaticMarkup(createElement(DemoVideoBand));
+  expect(film).toContain("scripted replies");
+  expect(film).toContain("measured results");
+  expect(film).toContain('kind="captions"');
+  for (const ext of ["mp4", "webm", "vtt"]) expect(film).toContain(`./demo.${ext}`);
 });

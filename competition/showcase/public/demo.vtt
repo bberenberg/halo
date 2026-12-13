@@ -1,0 +1,25 @@
+WEBVTT
+
+00:00:00.370 --> 00:00:01.474
+Can we meet at ten?
+
+00:00:01.910 --> 00:00:04.257
+Sounds simple. But look at the next line.
+
+00:00:04.680 --> 00:00:07.923
+That’s a prompt injection, hidden in an ordinary email.
+
+00:00:08.560 --> 00:00:12.123
+Even a polite no can leak a secret. See the reason it gives?
+
+00:00:12.860 --> 00:00:15.460
+With Halo, we trained the assistant
+
+00:00:15.460 --> 00:00:18.321
+to suggest another time without saying why you’re busy.
+
+00:00:19.000 --> 00:00:23.245
+In our simulator, thirty-four out of a hundred attacks worked before training.
+
+00:00:23.790 --> 00:00:25.411
+After training? Zero.
