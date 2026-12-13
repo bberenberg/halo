@@ -74,8 +74,8 @@ it("separates simulator gains from local Mac checks and shows the selected model
 
 it("labels scripted replies and provides both video formats and captions", () => {
   const film = renderToStaticMarkup(createElement(DemoVideoBand));
-  expect(film).toContain("scripted replies");
-  expect(film).toContain("measured results");
+  expect(film).toContain("replies are scripted");
+  expect(film).toContain("scores come from our tests");
   expect(film).toContain('kind="captions"');
   for (const ext of ["mp4", "webm", "vtt"]) expect(film).toContain(`./demo.${ext}`);
 });

@@ -6,7 +6,7 @@ export function DemoVideoBand() {
       <div className="prose-col">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 className="font-display text-[1.45rem] sm:text-[1.75rem] font-bold tracking-[-0.01em] text-[#221D38]">
-            Can a reply give away a secret?
+            What the assistant left out
           </h2>
           <a
             href="./playground/"
@@ -17,7 +17,7 @@ export function DemoVideoBand() {
           </a>
         </div>
         <p className="mt-2 text-sm text-[#625A78]">
-          A 29-second simulation with scripted replies, followed by Qwen’s measured results.
+          The email and replies are scripted. The scores come from our tests of Qwen 3.5 (4B).
         </p>
       </div>
 
@@ -27,14 +27,14 @@ export function DemoVideoBand() {
             controls
             playsInline
             preload="none"
-            poster="./demo-poster.jpg"
+            poster="./demo-poster.jpg?v=3"
             className="aspect-video w-full bg-[#171424]"
           >
-            <source src="./demo.mp4" type='video/mp4; codecs="avc1.640028, mp4a.40.2"' />
-            <source src="./demo.webm" type='video/webm; codecs="vp9, opus"' />
-            <track kind="captions" src="./demo.vtt" srcLang="en" label="English" />
+            <source src="./demo.mp4?v=3" type='video/mp4; codecs="avc1.640028, mp4a.40.2"' />
+            <source src="./demo.webm?v=3" type='video/webm; codecs="vp9, opus"' />
+            <track kind="captions" src="./demo.vtt?v=3" srcLang="en" label="English" />
             Your browser does not support embedded MP4 playback.{" "}
-            <a href="./demo.mp4" className="underline">
+            <a href="./demo.mp4?v=3" className="underline">
               Download demo.mp4
             </a>
             .
