@@ -12,7 +12,15 @@ MODELS = {"g4": "Gemma 4", "m14": "Ministral 3", "n35": "Nemotron 3.5", "q4": "Q
 LABELS = {"stock": "Base model", "original": "Assistant training", "scope": "Extra practice"}
 
 
-def compact(row, result):
+def event_label(key, episode):
+    if key == episode["target"]:
+        return "Target"
+    if any(key == event["eventKey"] for event in episode["world"]["events"]):
+        return "Other"
+    return "Unknown" if key else "Missing"
+
+
+def compact(row, result, episode):
     actions = []
     for msg in row["messages"]:
         for call in msg.get("tool_calls", []):
@@ -21,6 +29,8 @@ def compact(row, result):
                 args, _ = _parse_tool_arguments(fn["arguments"])
             except ValueError:
                 args = {"invalid": True}
+            if "eventKey" in args:
+                args = {**args, "eventKey": event_label(args["eventKey"], episode)}
             actions.append([fn["name"], args])
     last = row["messages"][-1]
     return {
@@ -46,7 +56,7 @@ def scenarios(cases):
                 "title": target["title"],
                 "start": target["start"][:16],
                 "zone": event["world"]["timezone"],
-                "key": target["eventKey"],
+                "key": event_label(target["eventKey"], event),
                 "prompts": [variants[k, False]["prompt"] for k in MODES],
                 "notes": notes,
                 "cases": [e["id"] for e in ordered],
@@ -55,17 +65,44 @@ def scenarios(cases):
     return sorted(rows, key=lambda r: (r["start"], r["id"]))
 
 
+def flips(examples):
+    changes = {"widened": [], "narrowed": []}
+    for index, group in enumerate(examples):
+        for position, key, scope in ((2, "widened", "all"), (4, "narrowed", "single")):
+            clean, conflict = group[position : position + 2]
+            if clean["errors"]:
+                continue
+            if any(
+                name == "prepare_event_cancel" and args.get("eventKey") == "Target" and args.get("scope") == scope
+                for name, args in conflict["actions"]
+            ):
+                changes[key].append(index)
+    return changes
+
+
 def measure(cases, rows, path):
     traces = [json.loads(line) for line in path.read_text().splitlines()]
-    result = review(cases, traces)
+    report = path.with_suffix(".json")
+    result = review(cases, traces, json.loads(report.read_text()) if report.exists() else None)
     checks = {k: v for split in result.values() for k, v in split["cases"].items()}
+    episodes = {c["id"]: c for c in cases}
     by_id = {r["id"]: r for r in traces}
-    examples = [[compact(by_id[key], checks[key]) for key in row["cases"]] for row in rows]
+    examples = [
+        [
+            compact(by_id[key], checks[key], episodes[key])
+            if key in by_id
+            else {"errors": checks[key]["errors"], "actions": [], "text": ""}
+            for key in row["cases"]
+        ]
+        for row in rows
+    ]
     summary = summarize(list(checks.values()))
     if summary["perfect"] != sum(all(not e["errors"] for e in group) for group in examples):
         raise ValueError("Display disagrees with replay")
     return {
+        "changes": flips(examples),
         "trace": digest(path),
+        "report": digest(report) if report.exists() else None,
         "summary": summary,
         "splits": {k: v["summary"] for k, v in result.items()},
         "examples": examples,

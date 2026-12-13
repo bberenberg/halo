@@ -48,7 +48,7 @@ def evaluate(model, profile, destination):
     episodes = benchmark()
     destination.mkdir(parents=True, exist_ok=False)
     path = destination / "meetings.jsonl"
-    evaluate_episodes(
+    report = evaluate_episodes(
         episodes,
         model_id=model,
         run_label="meetings",
@@ -59,7 +59,8 @@ def evaluate(model, profile, destination):
         request_overrides=build_chat_request_overrides(profile, False),
         wc_audit_count=0,
     )
-    result = review(episodes, [json.loads(line) for line in path.read_text().splitlines()])
+    path.with_suffix(".json").write_text(json.dumps(report))
+    result = review(episodes, [json.loads(line) for line in path.read_text().splitlines()], report)
     (destination / "review.json").write_text(json.dumps({"sha256": digest(path), "results": result}, sort_keys=True))
     return {k: v["summary"] for k, v in result.items()}
 

@@ -1,3 +1,4 @@
+import { MeetingStudy } from "./components/MeetingStudy";
 import { useEffect, useState } from "react";
 import type { EvalRun, ShowcaseData } from "./types/showcase";
 import { ModelDecision } from "./components/ModelDecision";
@@ -109,6 +110,7 @@ export function App() {
         <article>
           <PostIntro />
           <MatchedResults />
+          <MeetingStudy />
           <CalendarStudy />
           <ModelDecision />
 

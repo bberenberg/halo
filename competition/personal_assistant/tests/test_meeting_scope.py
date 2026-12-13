@@ -89,3 +89,36 @@ class MeetingReviewTests(unittest.TestCase):
             self.assertTrue(starts_at(text, instant))
         for text in ("2:00 AM", "14:45", "2", "at 2:00", "14:00 AM", "12 pm"):
             self.assertFalse(starts_at(text, instant))
+
+    def test_context_failure_needs_matching_server_record(self):
+        missing = self.cases[0]
+        traces = [trace(e) for e in self.cases[1:]]
+        detail = {"error": {"message": "maximum context length exceeded", "code": 400, "param": "input_tokens"}}
+        record = {"id": missing["id"], "failures": ["completion_error: HTTP 400: " + json.dumps(detail)]}
+        report = {
+            "target_episodes": 18,
+            "completed_episodes": 17,
+            "api_errors": 1,
+            "api_error_samples": [record],
+            "aborted_for_budget": False,
+        }
+        result = review(self.cases, traces, report)["test"]
+        self.assertEqual(result["summary"]["perfect"], 2)
+        self.assertEqual(result["summary"]["total"], 18)
+        failure = result["cases"][missing["id"]]
+        self.assertEqual(failure["errors"], ["context_limit"])
+        self.assertIsNone(failure["drafts"])
+        for wrong in ({"id": self.cases[1]["id"]}, {"failures": ["connection failed"]}):
+            with self.assertRaises(ValueError):
+                review(self.cases, traces, {**report, "api_error_samples": [{**record, **wrong}]})
+
+    def test_server_record_cannot_hide_extra_failures(self):
+        report = {
+            "target_episodes": len(self.cases),
+            "completed_episodes": len(self.cases),
+            "api_errors": 1,
+            "api_error_samples": [],
+            "aborted_for_budget": False,
+        }
+        with self.assertRaises(ValueError):
+            review(self.cases, [trace(c) for c in self.cases], report)

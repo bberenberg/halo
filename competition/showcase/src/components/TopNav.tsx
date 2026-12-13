@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 
 const NAV_LINKS = [
   { href: "#results", label: "Results" },
-  { href: "#calendar", label: "Calendar" },
+  { href: "#meetings", label: "Meetings" },
   { href: "#demo-video", label: "Demo" },
   { href: "#leaderboard", label: "Scoreboard" },
   { href: "#trajectories", label: "Transcripts" },

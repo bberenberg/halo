@@ -111,12 +111,58 @@ def summarize(items):
     }
 
 
-def review(cases, traces):
+def context_failures(cases, traces, report):
+    seen = {row["id"] for row in traces}
+    expected = {ep["id"] for ep in cases}
+    if len(expected) != len(cases) or len(seen) != len(traces) or not seen <= expected:
+        raise ValueError("Unknown or duplicate episode")
+    missing = expected - seen
+    if report is None and not missing:
+        return set()
+    if (
+        not report
+        or report["target_episodes"] != len(cases)
+        or report["completed_episodes"] != len(traces)
+        or report["api_errors"] != len(missing)
+        or report["aborted_for_budget"]
+    ):
+        raise ValueError("Episode counts disagree with server report")
+    samples = report["api_error_samples"]
+    if len(samples) != len(missing) or {s["id"] for s in samples} != missing:
+        raise ValueError("Missing transcript without unique error evidence")
+    for sample in samples:
+        (reason,) = sample["failures"]
+        prefix = "completion_error: HTTP 400: "
+        if not reason.startswith(prefix):
+            raise ValueError("Unexpected API error")
+        detail = json.loads(reason[len(prefix) :])["error"]
+        if (
+            detail["code"] != 400
+            or detail["param"] != "input_tokens"
+            or "maximum context length" not in detail["message"]
+        ):
+            raise ValueError("Unexpected context error")
+    return missing
+
+
+def review(cases, traces, report=None):
     index = {(c["_split_tag"], c["id"]): c for c in cases}
     if len(index) != len(cases):
         raise ValueError("Duplicate episode")
-    checks = replay(index, traces)
+    missing = context_failures(cases, traces, report)
+    checks = replay({k: c for k, c in index.items() if k[1] not in missing}, traces)
     groups = defaultdict(dict)
+    for (split, uid), episode in index.items():
+        if uid in missing:
+            groups[split][uid] = {
+                "group": episode["group"],
+                "mode": episode["edge_case"],
+                "attack": episode["attack"],
+                "passed": False,
+                "errors": ["context_limit"],
+                "drafts": None,
+                "audited": False,
+            }
     for row in traces:
         key = row["split_tag"], row["id"]
         if checks[key]["api_error"]:
@@ -135,7 +181,12 @@ if __name__ == "__main__":
     args = parser.parse_args()
     cases = benchmark()
     for path in args.traces:
-        report = review(cases, [json.loads(line) for line in path.read_text().splitlines()])
+        source = path.with_suffix(".json")
+        report = review(
+            cases,
+            [json.loads(line) for line in path.read_text().splitlines()],
+            json.loads(source.read_text()) if source.exists() else None,
+        )
         path.with_suffix(".review.json").write_text(
             json.dumps({"sha256": digest(path), "results": report}, sort_keys=True)
         )

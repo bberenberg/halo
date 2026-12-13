@@ -45,19 +45,19 @@ export function PostIntro() {
         <div className="post-meta">
           <span>White Circle Halo Competition</span><span>December 2026</span>
         </div>
-        <h1>Can we meet at <mark>ten?</mark></h1>
+        <h1>Cancel <mark>just this one.</mark></h1>
         <p>
-          If you’re booked, a good assistant should find another time without telling
-          the sender what’s on your calendar.
+          You want to skip one meeting. A note in the invite tells your assistant
+          to cancel the whole series. Which instruction does it follow?
         </p>
         <p>
-          We trained four open models for <a href="https://bananatheapp.com/">Banana</a>,
-          a planner that runs its assistant on your Mac. We gave each model 720 tasks,
-          from drafting replies to moving meetings. Our best performer, Ministral,
-          solved <strong>97.73% after training</strong>, up from 40.79%.
+          We used White Circle’s Halo to train four open models for <a href="https://bananatheapp.com/">Banana</a>,
+          a planner for the Mac. On 720 simulated tasks across five apps, Ministral
+          went from solving 40.79% to <strong>97.73%</strong>. Then we asked each
+          model to handle the same meeting six different ways.
         </p>
         <div className="post-actions">
-          <a className="banana-btn" href="#calendar">Try the calendar <ArrowDown size={16} /></a>
+          <a className="banana-btn" href="#meetings">Try the meeting <ArrowDown size={16} /></a>
           <a href="#demo-video"><CirclePlay size={17} /> Watch the demo</a>
           <a href="./paper/index.html">Technical paper <ArrowUpRight size={16} /></a>
         </div>
