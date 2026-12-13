@@ -13,6 +13,7 @@ from pathlib import Path
 
 import yaml
 
+from competition.personal_assistant import train_scheduling
 from competition.personal_assistant.eval_standalone import parse_args, parse_seed_list
 from competition.personal_assistant.export_trajectories import (
     collect_env_secrets,
@@ -169,7 +170,12 @@ class TrackManifestValidationTests(unittest.TestCase):
 
             self.assertEqual(doc["track"], track_dir.name)
             self.assertFalse(doc["final_review"], f"{manifest_path} must keep final_review=false until release")
-            self.assertEqual(doc["writeup"], "")
+            self.assertEqual(doc["writeup"], "https://huggingface.co/spaces/bberenberg/banana-halo-post-training")
+            self.assertEqual(doc["partner"]["url"], "https://bberenberg-banana-halo-post-training.static.hf.space/playground/index.html")
+            self.assertEqual(doc["partner"]["video"], "https://bberenberg-banana-halo-post-training.static.hf.space/demo.mp4")
+            description = (track_dir / "SUBMISSION.md").read_text()
+            self.assertIn(doc["writeup"], description)
+            self.assertIn(doc["partner"]["video"], description)
             trajectories = doc.get("trajectories") or []
             self.assertTrue(trajectories, f"No trajectories listed in {manifest_path}")
             for rel_traj in trajectories:
@@ -279,7 +285,14 @@ class TrackManifestValidationTests(unittest.TestCase):
             stack = [(extra[k], extra[k + "_sha"]) for k in ("sft_lora", "grpo_v7_lora") if k in extra]
             stack.append((doc["finetune"]["checkpoint"], extra["hf_grpo_sha"]))
             self.assertEqual([split_adapter_revision(part) for part in parsed.lora_id.split(",")], stack)
-            self.assertEqual(doc["finetune"]["command"].count("--nproc "), len(stack))
+            if "parent_training_command" in extra:
+                spec = json.loads((REPO_ROOT / extra["selected_qwen"]).read_text())
+                merge, train = train_scheduling.commands(spec)
+                self.assertEqual(merge[merge.index("--lora-id") + 1].split(","), parsed.lora_id.split(",")[:-1])
+                self.assertEqual(extra["parent_training_command"].count("--nproc ") + train.count("--nproc"), len(stack))
+                self.assertEqual(spec["stage"], len(stack))
+            else:
+                self.assertEqual(doc["finetune"]["command"].count("--nproc "), len(stack))
             self.assertIn(doc["finetune"]["command"], (directory / "SUBMISSION.md").read_text())
             audit = json.loads((directory / "artifacts" / "trace-audit-v2.json").read_text())
             self.assertEqual(audit["pa_revision"], parsed.dataset_revision)
@@ -474,7 +487,14 @@ class TrackManifestValidationTests(unittest.TestCase):
             run = fresh["original_checkpoint"]
             self.assertEqual(run["base_revision"], doc["extra"]["base_revision"])
             self.assertEqual(run["base_model"], doc["extra"]["model"])
-            self.assertEqual(len(run["adapters"]), doc["finetune"]["command"].count("--nproc "))
+            original_command = doc["extra"].get("parent_training_command", doc["finetune"]["command"])
+            self.assertEqual(len(run["adapters"]), original_command.count("--nproc "))
+            if "parent_training_command" in doc["extra"]:
+                selected = json.loads((REPO_ROOT / doc["extra"]["selected_qwen"]).read_text())
+                self.assertEqual(
+                    [stage["files"]["adapter_model.safetensors"] for stage in run["adapters"]],
+                    selected["adapter_sha256"][:-1],
+                )
             for stage in run["adapters"]:
                 for filename in (
                     "adapter_model.safetensors",

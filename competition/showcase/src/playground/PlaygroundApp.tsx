@@ -314,7 +314,7 @@ export function PlaygroundApp() {
             <a href="../" className="text-[#625A78] hover:text-[#221D38] underline decoration-[#DED4C2] underline-offset-4">
               Blog post
             </a>
-            <a href="../paper/" className="text-[#625A78] hover:text-[#221D38] underline decoration-[#DED4C2] underline-offset-4">
+            <a href="../paper/index.html" className="text-[#625A78] hover:text-[#221D38] underline decoration-[#DED4C2] underline-offset-4">
               Technical paper
             </a>
             {LIVE_ENABLED && <a

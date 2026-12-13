@@ -15,6 +15,14 @@ describe("Showcase and paper copy hygiene", () => {
     expect(entries.length).toBeGreaterThan(10);
   });
 
+  it("links to explicit nested HTML files on the static Space", () => {
+    const links = entries.flatMap(([, source]) =>
+      [...source.matchAll(/href:\s*"([^"]+)"|href="([^"]+)"/g)].map(match => match[1] ?? match[2])
+    ).filter(link => /^\.\.?\/(paper|playground)\//.test(link));
+    expect(links.length).toBeGreaterThan(0);
+    for (const link of links) expect(link.split("#")[0]).toMatch(/\/index\.html$/);
+  });
+
   it("contains zero em-dashes across UI, showcase, and paper files", () => {
     const offenders = entries
       .filter(([, content]) => content.includes("\u2014"))

@@ -8,7 +8,7 @@ const NAV_LINKS = [
   { href: "#leaderboard", label: "Scoreboard" },
   { href: "#trajectories", label: "Transcripts" },
   { href: "#reproduce", label: "Reproduce" },
-  { href: "./playground/", label: "Playground" },
+  { href: "./playground/index.html", label: "Playground" },
 ];
 
 export function TopNav() {
@@ -66,7 +66,7 @@ export function TopNav() {
 
         <div className="flex shrink-0 items-center gap-2">
           <a
-            href="./paper/"
+            href="./paper/index.html"
             className="banana-btn min-h-10 px-3 text-xs whitespace-nowrap"
           >
             Full writeup <ArrowUpRight className="h-4 w-4" aria-hidden="true" />

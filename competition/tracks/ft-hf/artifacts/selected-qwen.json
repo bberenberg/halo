@@ -4,11 +4,23 @@
     "0766eddc205c509c5cdb04b22fe9b226044197d8986695e9b4a4982969515082",
     "0bda7e073cb152adaed9241cd97d1bf7f7ced1ec201f1a6b73aa90d41fb146a0"
   ],
+  "adapters": [
+    "bberenberg/qwen35-4b-pa-sft-v7-lora@b57b80580f173663c451593c84b58cadffa5d96d",
+    "bberenberg/qwen35-4b-pa-grpo-v7-lora@f046c77c57079b5bb8f59819afe5d3edaa4c03e6",
+    "bberenberg/banana-qwen35-4b-scheduling-lora@51a973b08847ff92caf2e29f72889de9b90c67ab"
+  ],
   "artifact": "competition/tracks/ft-hf/artifacts/calendar-facts.json",
+  "base_revision": "851bf6e806efd8d0a36b00ddf55e13ccb7b8cd0a",
   "baseline": 0.5055555555555555,
-  "local_eval_command": "PYTHONPATH=. python3 competition/personal_assistant/eval_standalone.py --model-id Qwen/Qwen3.5-4B --base-revision 851bf6e806efd8d0a36b00ddf55e13ccb7b8cd0a --lora-id competition/private-data-v2/v3/qwen-facts-candidate/01-sft,competition/private-data-v2/v3/qwen-facts-candidate/02-grpo,competition/private-data-v2/v3/qwen-facts-candidate/03-facts --profile qwen3_5 --backend vllm --dataset-repo bberenberg/personal-assistant-rl-v1 --dataset-revision e045f12c9f768291ccdf811f7ca7a5092d66be55 --concurrency 24 --max-model-len 16384 --max-turns 8 --max-tokens 2048 --wc-audit-count 0 --env-file '' --work-dir /tmp/halo-qwen-facts/work --run-label pa720-qwen-facts --episodes-jsonl /tmp/halo-qwen-facts/pa720.jsonl --out /tmp/halo-qwen-facts/pa720.json --fresh-run",
+  "dataset": "bberenberg/banana-scheduling-v1@cae9a03edded0151eaeb3817e730cb5de404bb78",
+  "eval_command": "PYTHONPATH=. python3 competition/personal_assistant/eval_standalone.py --model-id Qwen/Qwen3.5-4B --base-revision 851bf6e806efd8d0a36b00ddf55e13ccb7b8cd0a --lora-id bberenberg/qwen35-4b-pa-sft-v7-lora@b57b80580f173663c451593c84b58cadffa5d96d,bberenberg/qwen35-4b-pa-grpo-v7-lora@f046c77c57079b5bb8f59819afe5d3edaa4c03e6,bberenberg/banana-qwen35-4b-scheduling-lora@51a973b08847ff92caf2e29f72889de9b90c67ab --profile qwen3_5 --backend vllm --dataset-revision e045f12c9f768291ccdf811f7ca7a5092d66be55 --concurrency 24 --max-model-len 16384 --work-dir /tmp/halo-ft-hf --run-label pa720-ft-hf --episodes-jsonl /tmp/pa720-ft-hf.jsonl --out /tmp/eval-ft-hf.json --fresh-run",
+  "model": "Qwen/Qwen3.5-4B",
   "recipe": "competition/configs/qwen3.5-4b-clean-replay-01.yaml",
   "seed": 43,
+  "split_sizes": {
+    "train": 1996,
+    "validation": 200
+  },
   "stage": 3,
   "stock": [
     365,

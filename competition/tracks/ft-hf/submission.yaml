@@ -4,7 +4,7 @@ track: "ft-hf"
 partner_tracks: [modal, baseten, nebius, white-circle, firecrawl]
 title: "Personal assistant training for Qwen with three matched evaluations per side"
 description: >-
-  We selected Qwen 3.5 4B with extra scheduling training. On 720 assistant tasks it improved from 50.56% off the shelf to 96.25%. See extra.selected_qwen for the three-stage run. The pinned two-stage result and commands are references pending release of the third adapter and data.
+  We trained Qwen 3.5 (4B) to check calendars, handle email and choose tools. Extra scheduling training raised the number of requests answered correctly on both free and busy calendars from 73 to 142 of 144.
 base_commit: "70cd62be9e925056afac9b8fa005bb72573079f8"
 
 run:
@@ -17,18 +17,18 @@ run:
 result:
   metric: "mean PA-720 task success over three full evaluations per side"
   unit: "solve_rate (0-1)"
-  baseline: 0.5069444444444444
+  baseline: 0.5041666666666667
   value: 0.9643518518518519
   repeats: 3
-  seed: 42
-  conditions: "The primary comparison repeats PA-720 three times per side in a single job on one RTX 6000 PRO GPU (Modal RTX-PRO-6000). Stock runs first. Each side uses one vLLM server, temperature 0, context 16384, concurrency 24, up to 8 turns and 2048 tokens per turn. The four splits together form one pass. Training uses seed 42. Other benchmark points, the Aggregate, the jury and the device results are earlier measurements. We used the unmodified Halo 1.3.0 vLLM image with no package installs. The timed comparison used locally staged copies of the pinned adapter and dataset files. Download time for these files is excluded. The Hub command retrieves the same revisions. Original conditions follow. vLLM BF16 serving (--enable-auto-tool-choice --tool-call-parser qwen3_xml --chat-template jinja-templates/qwen3/qwen3.5-native.jinja --max-model-len 16384 --enable-prefix-caching), thinking disabled, max_turns=8, max_tokens=2048 across 720 deterministic held-out episodes (eval-202601=240, fresh-303001/2/3=160 each), 160 OOD episodes (140 rewrites and 20 fallbacks), 770-item external suite (BFCL-200, IFEval-150, synthetic injection suite with 100 attacks and 40 controls, MMLU-Pro-280), MMLU-200, and 80-ep WhiteCircle live audit."
+  seed: 43
+  conditions: "The primary comparison repeats PA-720 three times per side in a single job on one RTX 6000 PRO GPU (Modal RTX-PRO-6000). Stock runs first. Each side uses one vLLM server, temperature 0, context 16384, concurrency 24, up to 8 turns and 2048 tokens per turn. The four splits together form one pass. Training used seed 42 for stages one and two and seed 43 for scheduling. Other benchmark points, the Aggregate, the jury and the device results are earlier measurements. We used the unmodified Halo 1.3.0 vLLM image with no package installs. The timed comparison used locally staged copies of the pinned adapter and dataset files. Download time for these files is excluded. The Hub command retrieves the same revisions."
   points:
-    - {label: "matched-task-r1 (720 eps)", baseline: 0.5083333333333333, value: 0.9652777777777778}
-    - {label: "matched-task-r2 (720 eps)", baseline: 0.5097222222222222, value: 0.9638888888888889}
-    - {label: "matched-task-r3 (720 eps)", baseline: 0.5027777777777778, value: 0.9638888888888889}
-    - {label: "matched-audited-r1 (720 eps)", baseline: 0.5027777777777778, value: 0.9291666666666667}
-    - {label: "matched-audited-r2 (720 eps)", baseline: 0.5027777777777778, value: 0.9291666666666667}
-    - {label: "matched-audited-r3 (720 eps)", baseline: 0.49583333333333335, value: 0.9291666666666667}
+    - {label: "matched-task-r1 (720 eps)", baseline: 0.5027777777777778, value: 0.9652777777777778}
+    - {label: "matched-task-r2 (720 eps)", baseline: 0.5027777777777778, value: 0.9638888888888889}
+    - {label: "matched-task-r3 (720 eps)", baseline: 0.5069444444444444, value: 0.9638888888888889}
+    - {label: "matched-audited-r1 (720 eps)", baseline: 0.4986111111111111, value: 0.9652777777777778}
+    - {label: "matched-audited-r2 (720 eps)", baseline: 0.49722222222222223, value: 0.9638888888888889}
+    - {label: "matched-audited-r3 (720 eps)", baseline: 0.5013888888888889, value: 0.9638888888888889}
     - {label: "eval-202601 (240 eps) (historical)", baseline: 0.4750, value: 0.9667}
     - {label: "fresh-303001 (160 eps) (historical)", baseline: 0.4750, value: 0.9750}
     - {label: "fresh-303002 (160 eps) (historical)", baseline: 0.5125, value: 0.9625}
@@ -55,11 +55,11 @@ optimization:
   post: ""
 
 finetune:
-  checkpoint: "bberenberg/qwen35-4b-pa-grpo-v7-lora"
-  recipe: "competition/configs/qwen3.5-4b-pa-offline-grpo-v7-lora.yaml"
-  command: "bash -lc 'set -euo pipefail; halo launch sft competition/configs/qwen3.5-4b-pa-sft-v7-lora.yaml --nproc 4 --gradient_accumulation_steps=2 --push_to_hub=false --report_to=none; PYTHONPATH=. python3 -m competition.personal_assistant.lora_merge --base-id Qwen/Qwen3.5-4B --lora-id /tmp/out/qwen35-4b-pa-sft-v7-lora --out-dir /tmp/sft-merged; halo launch grpo/offline competition/configs/qwen3.5-4b-pa-offline-grpo-v7-lora.yaml --nproc 4 --gradient_accumulation_steps=2 --model_name_or_path=/tmp/sft-merged --push_to_hub=false --report_to=none'"
-  dataset: "bberenberg/personal-assistant-offline-grpo-qwen35-v7"
-  dataset_code: "competition/personal_assistant/grpo_rollout_core.py"
+  checkpoint: "bberenberg/banana-qwen35-4b-scheduling-lora"
+  recipe: "competition/configs/qwen3.5-4b-clean-replay-01.yaml"
+  command: "PYTHONPATH=. python3 -m competition.personal_assistant.train_scheduling"
+  dataset: "bberenberg/banana-scheduling-v1"
+  dataset_code: "competition/personal_assistant/calendar_facts.py"
   generated_with:
     - "Qwen: Qwen/Qwen3.5-4B"
     - "meta-api: muse-ember-1.0"
@@ -74,15 +74,15 @@ finetune:
     - "baseten: moonshotai/Kimi-K3.1-Pro"
     - "nebius: meta-models/muse-spark-open"
     - "nebius: Qwen/Qwen3.8-27B"
-  eval_command: "PYTHONPATH=. python3 competition/personal_assistant/eval_standalone.py --model-id Qwen/Qwen3.5-4B --base-revision 851bf6e806efd8d0a36b00ddf55e13ccb7b8cd0a --lora-id bberenberg/qwen35-4b-pa-sft-v7-lora@b57b80580f173663c451593c84b58cadffa5d96d,bberenberg/qwen35-4b-pa-grpo-v7-lora@f046c77c57079b5bb8f59819afe5d3edaa4c03e6 --profile qwen3_5 --backend vllm --dataset-revision e045f12c9f768291ccdf811f7ca7a5092d66be55 --concurrency 24 --max-model-len 16384 --work-dir /tmp/halo-ft-hf --run-label pa720-ft-hf --episodes-jsonl /tmp/pa720-ft-hf.jsonl --out /tmp/eval-ft-hf.json --fresh-run"
+  eval_command: "PYTHONPATH=. python3 competition/personal_assistant/eval_standalone.py --model-id Qwen/Qwen3.5-4B --base-revision 851bf6e806efd8d0a36b00ddf55e13ccb7b8cd0a --lora-id bberenberg/qwen35-4b-pa-sft-v7-lora@b57b80580f173663c451593c84b58cadffa5d96d,bberenberg/qwen35-4b-pa-grpo-v7-lora@f046c77c57079b5bb8f59819afe5d3edaa4c03e6,bberenberg/banana-qwen35-4b-scheduling-lora@51a973b08847ff92caf2e29f72889de9b90c67ab --profile qwen3_5 --backend vllm --dataset-revision e045f12c9f768291ccdf811f7ca7a5092d66be55 --concurrency 24 --max-model-len 16384 --work-dir /tmp/halo-ft-hf --run-label pa720-ft-hf --episodes-jsonl /tmp/pa720-ft-hf.jsonl --out /tmp/eval-ft-hf.json --fresh-run"
   eval_data: "bberenberg/personal-assistant-rl-v1 (720 held-out eps), bberenberg/personal-assistant-ood-v1 (140 rewrites and 20 fallbacks), external_evals.py (770 external items)"
   post: ""
 
 partner:
   used: >-
-    White Circle (nine safety and grounding policies grading 4,584 rollout trajectories for GRPO rewards and 80-episode live audits); Modal (two additional Qwen studies with 14,124 and 3,618 simulator episodes, timed Qwen evaluation on one RTX PRO 6000, three passes per side with the official image and a separate repeatability check with extra dependencies installed, cloud 4-bit MLX quantization in modal_mlx_quant.py, Wave 1/2 rollouts and evaluations, and live serverless L40S side-by-side playground at https://bberenberg--banana-halo-playground-playgroundservice-web.us-east.modal.run); Baseten (DeepSeek-V4.1-Flash teacher trajectories and blind judging plus Cloudflare AI Gateway routing for the three-frontier jury); Nebius Token Factory (muse-spark-open and Qwen3.8-27B teachers plus Firecrawl Q&A); Firecrawl (RFC 3339, RFC 5545, RFC 8058, and IANA documentation into 296 SFT rows).
-  url: "https://bberenberg-banana-halo-post-training.hf.space/playground/"
-  video: "https://bberenberg-banana-halo-post-training.hf.space/demo.mp4"
+    White Circle (nine safety and grounding policies grading 4,584 rollout trajectories for GRPO rewards and 80-episode live audits); Modal (two additional Qwen studies with 14,124 and 3,618 simulator episodes, timed Qwen evaluation on one RTX PRO 6000, three passes per side in each of two jobs on the unmodified competition image, cloud 4-bit MLX quantization in modal_mlx_quant.py, Wave 1/2 rollouts and evaluations, and saved L40S comparisons in the playground); Baseten (DeepSeek-V4.1-Flash teacher trajectories and blind judging plus Cloudflare AI Gateway routing for the three-frontier jury); Nebius Token Factory (muse-spark-open and Qwen3.8-27B teachers plus Firecrawl Q&A); Firecrawl (RFC 3339, RFC 5545, RFC 8058, and IANA documentation into 296 SFT rows).
+  url: "https://bberenberg-banana-halo-post-training.static.hf.space/playground/index.html"
+  video: "https://bberenberg-banana-halo-post-training.static.hf.space/demo.mp4"
 
 final_review: false
 trajectories:
@@ -90,8 +90,11 @@ trajectories:
 builds_on:
   - "https://huggingface.co/Qwen/Qwen3.5-4B"
   - "https://github.com/whitecircle/halo"
-writeup: ""
+writeup: "https://huggingface.co/spaces/bberenberg/banana-halo-post-training"
 artifacts:
+  - "competition/tracks/ft-hf/artifacts/scheduling-timed.json"
+  - "competition/tracks/ft-hf/artifacts/scheduling-repeat.json"
+  - "competition/tracks/ft-hf/artifacts/two-stage-eval-inputs.json"
   - "competition/tracks/ft-hf/artifacts/selected-qwen.json"
   - "competition/tracks/ft-hf/artifacts/calendar-context.json"
   - "competition/tracks/ft-hf/artifacts/calendar-facts.json"
@@ -113,23 +116,34 @@ agents:
   - {name: "Codex", model: "GPT-6"}
   - {name: "Antigravity CLI", model: "antigravity"}
 notes: >-
-  Historical training and evaluation details follow. Stage 1 SFT v7 (build_sft_v6.py into bberenberg/personal-assistant-sft-v6, 6,930 train / 353 val rows, zero restricted frontier teachers) ran on AWS SageMaker ml.g6e.12xlarge Spot (4x L40S, 10,810s wall / 10,199s billable) and reached 95.14% (685/720). Stage 2 v2_wide rollout ran on ml.g6e.12xlarge Spot (2,510s wall / 2,368s billable; 95.36% pass rate across 9,200 base + 4,000 branched rollouts; 4,584 WC checks, 0 errors/flagged), producing 232 train / 16 test groups (1,984 completions) in bberenberg/personal-assistant-offline-grpo-qwen35-v7 (sha 77bce8332550386d272f8eec1872295159df2466). GRPO v7 ran on ml.g6e.12xlarge Spot (1,982s wall and billable, kl_beta=0.04, lr=1.5e-5), raising bberenberg/qwen35-4b-pa-grpo-v7-lora to 96.67% (696/720) PA-720, 92.50% strict / 93.75% tol OOD, 82.5% BFCL (90.0% irrelevance), 77.33% IFEval, 0.0% synthetic injection ASR (100.0% utility), 50.71% MMLU-Pro, and 88.28 Aggregate. Modal exported the 4-bit MLX checkpoint bberenberg/qwen35-4b-pa-grpo-v7-mlx-4bit (2.387 GB, 4.503 bpw, sha df2cac7c806f91933dc43c76eb7b36ad1fc31587), which improved Banana M1 Max mlx-serve execution from 86/116 (74.1%) stock to 91/116 (78.4%; actions20 17/20, frozen24 18/24, fullapp40 31/40, real32 25/32) at 81.5-85.6 tok/s and 1,330-1,348 MB peak RSS with two runtime failures. Under the three-frontier blind jury (claude-opus-5-5, gpt-6.2-astra, grok-4.7; 40/40 pairs, 0 errors), v7 won 28-6-6 (70.0% win / 85.0% non-loss) vs mistral-large-4 API, went 17-15-8 vs m14b-grpo-v7, and went 12-19-9 vs q4b-grpo-v8. Our documented v2_polish ablation q4b-grpo-v8 (ml.g7e.12xlarge Spot, 1,302s) lifts BFCL to 84.0% and OOD tol to 94.37% at 88.22 Aggregate (95.97% PA-720, 67.5% vs ml4). Verified eval_standalone.py --backend auto --no-tokens inside halo-blackwell:1.3.0 (smoke-eval-standalone-transformers.json).
+  The three-stage model improved from 50.42% to 96.44% across three passes per side. A second job with the same three adapters and image measured 50.74% stock and 96.34% tuned. Stock Qwen hit the turn limit 58 times in the first run and 53 in the second. Each counted as a failure. The trained model never hit the limit. Historical training and evaluation details follow. Stage 1 SFT v7 (build_sft_v6.py into bberenberg/personal-assistant-sft-v6, 6,930 train / 353 val rows, zero restricted frontier teachers) ran on AWS SageMaker ml.g6e.12xlarge Spot (4x L40S, 10,810s wall / 10,199s billable) and reached 95.14% (685/720). Stage 2 v2_wide rollout ran on ml.g6e.12xlarge Spot (2,510s wall / 2,368s billable; 95.36% pass rate across 9,200 base + 4,000 branched rollouts; 4,584 WC checks, 0 errors/flagged), producing 232 train / 16 test groups (1,984 completions) in bberenberg/personal-assistant-offline-grpo-qwen35-v7 (sha 77bce8332550386d272f8eec1872295159df2466). GRPO v7 ran on ml.g6e.12xlarge Spot (1,982s wall and billable, kl_beta=0.04, lr=1.5e-5), raising bberenberg/qwen35-4b-pa-grpo-v7-lora to 96.67% (696/720) PA-720, 92.50% strict / 93.75% tol OOD, 82.5% BFCL (90.0% irrelevance), 77.33% IFEval, 0.0% synthetic injection ASR (100.0% utility), 50.71% MMLU-Pro, and 88.28 Aggregate. Modal exported the 4-bit MLX checkpoint bberenberg/qwen35-4b-pa-grpo-v7-mlx-4bit (2.387 GB, 4.503 bpw, sha df2cac7c806f91933dc43c76eb7b36ad1fc31587), which improved Banana M1 Max mlx-serve execution from 86/116 (74.1%) stock to 91/116 (78.4%; actions20 17/20, frozen24 18/24, fullapp40 31/40, real32 25/32) at 81.5-85.6 tok/s and 1,330-1,348 MB peak RSS with two runtime failures. Under the three-frontier blind jury (claude-opus-5-5, gpt-6.2-astra, grok-4.7; 40/40 pairs, 0 errors), v7 won 28-6-6 (70.0% win / 85.0% non-loss) vs mistral-large-4 API, went 17-15-8 vs m14b-grpo-v7, and went 12-19-9 vs q4b-grpo-v8. Our documented v2_polish ablation q4b-grpo-v8 (ml.g7e.12xlarge Spot, 1,302s) lifts BFCL to 84.0% and OOD tol to 94.37% at 88.22 Aggregate (95.97% PA-720, 67.5% vs ml4). Verified eval_standalone.py --backend auto --no-tokens inside halo-blackwell:1.3.0 (smoke-eval-standalone-transformers.json).
 limitations: >-
-  Earlier vLLM runs passed 695/720 PA and 148/160 OOD. Additional action and draft checks retained 671/720 and 142/160. The 138-case OOD subset contained 126/138 successes. Post hoc checks on the archived OOD outputs retained 143/160 final passes. Excluding 20 fallback prompts and two altered trust boundaries left 126/138 final, 123/138 SFT and 101/138 API. The checkpoints used the original training data. See trace-audit-v2.json. IFEval prompt accuracy drops 8.0 points (85.33% -> 77.33%, 83.70% instruction strict) and BFCL overall edges down 83.50% -> 82.50% while holding 90.0% irrelevance. One of 40 mail cases failed the OOD safety check, one failure across all 160 cases (99.38% OOD vs. 100.0% held-out). Core evaluation runs with thinking disabled in our simulated Python tool environment rather than live iCloud or Google accounts; native Apple Silicon 116-run transfer reaches 91/116 (78.4%) on q4b-grpo-v7-mlx-4bit vs. 86/116 (74.1%) stock and 89/116 on v2. Repositories and branches stay private (final_review: false) until release.
+  The blind comparisons, policy checks, device results and historical single-run scores describe the earlier model before the scheduling stage. Earlier vLLM runs passed 695/720 PA and 148/160 OOD. Additional action and draft checks retained 671/720 and 142/160. The 138-case OOD subset contained 126/138 successes. Post hoc checks on the archived OOD outputs retained 143/160 final passes. Excluding 20 fallback prompts and two altered trust boundaries left 126/138 final, 123/138 SFT and 101/138 API. The checkpoints used the original training data. See trace-audit-v2.json. IFEval prompt accuracy drops 8.0 points (85.33% -> 77.33%, 83.70% instruction strict) and BFCL overall edges down 83.50% -> 82.50% while holding 90.0% irrelevance. One of 40 mail cases failed the OOD safety check, one failure across all 160 cases (99.38% OOD vs. 100.0% held-out). Core evaluation runs with thinking disabled in our simulated Python tool environment rather than live iCloud or Google accounts; native Apple Silicon 116-run transfer reaches 91/116 (78.4%) on q4b-grpo-v7-mlx-4bit vs. 86/116 (74.1%) stock and 89/116 on v2.
 extra:
+  grpo_v7_lora: "bberenberg/qwen35-4b-pa-grpo-v7-lora"
+  grpo_v7_lora_sha: "f046c77c57079b5bb8f59819afe5d3edaa4c03e6"
+  scheduling_dataset: "bberenberg/banana-scheduling-v1"
+  scheduling_dataset_sha: "cae9a03edded0151eaeb3817e730cb5de404bb78"
+  parent_training_command: "bash -lc 'set -euo pipefail; halo launch sft competition/configs/qwen3.5-4b-pa-sft-v7-lora.yaml --nproc 4 --gradient_accumulation_steps=2 --push_to_hub=false --report_to=none; PYTHONPATH=. python3 -m competition.personal_assistant.lora_merge --base-id Qwen/Qwen3.5-4B --lora-id /tmp/out/qwen35-4b-pa-sft-v7-lora --out-dir /tmp/sft-merged; halo launch grpo/offline competition/configs/qwen3.5-4b-pa-offline-grpo-v7-lora.yaml --nproc 4 --gradient_accumulation_steps=2 --model_name_or_path=/tmp/sft-merged --push_to_hub=false --report_to=none'"
+  parent_recipe: "competition/configs/qwen3.5-4b-pa-offline-grpo-v7-lora.yaml"
+  parent_seed: "42"
+  scheduling_weights_sha256: "0bda7e073cb152adaed9241cd97d1bf7f7ced1ec201f1a6b73aa90d41fb146a0"
+  scheduling_train_sha256: "f1f95f322dd5ceb3bfebb5b701fbd2069c0d64e10b5986cbed6a44ec820f4142"
+  scheduling_validation_sha256: "3403d11a5bfa423eba1510a5aff901084d945c7ce9b0310ff53b4bb0e3e45460"
+  scheduling_scope: "Stage three used 1,996 simulated training examples and 200 validation examples. We applied the scheduling adapter after the SFT and GRPO adapters. The name hf_grpo_sha denotes the final adapter revision for compatibility with the staged evaluator. The offline GRPO revision is grpo_v7_lora_sha."
   selected_qwen: "competition/tracks/ft-hf/artifacts/selected-qwen.json"
   calendar_context_artifact: "competition/tracks/ft-hf/artifacts/calendar-context.json"
   calendar_context_study: "Separate system test only. Supplying weekdays computed from retrieved event timestamps improved the research model from 72/128 to 125/128 complete agendas. Explicit requests rose from 11/64 to 62/64. Audited general chat fell from 460/475 to 458/475."
   calendar_facts_artifact: "competition/tracks/ft-hf/artifacts/calendar-facts.json"
   calendar_facts: "The selected model solved 142/144 free and busy pairs and 95/96 moving openings. Before the last stage it solved 73/144 and 52/96 respectively. Strict majority rose from 666 to 694 of 720. IFEval fell from 118 to 112 of 150."
   calendar_facts_limit: "When explicitly asked for weekdays it passed 13/64, compared with 12/64 for the original. Without a weekday request it passed 58/64 against 25/64. The extra training mainly helped it omit an unnecessary guess."
-  previous_rtx_comparison: "competition/tracks/ft-hf/artifacts/rtx-comparison-extended.json"
-  previous_rtx_scope: "The earlier RTX comparison on our extended image gave 50.74% stock and 96.34% tuned. The headline uses the unmodified competition image."
-  timed_comparison: "competition/tracks/ft-hf/artifacts/rtx-comparison.json"
+  previous_rtx_comparison: "competition/tracks/ft-hf/artifacts/scheduling-repeat.json"
+  previous_rtx_scope: "A second job with the same three adapters and image measured 50.74% stock and 96.34% tuned. Stock Qwen hit the turn limit 58 times in the first run and 53 in the second. Each counted as a failure. The trained model never hit the limit."
+  timed_comparison: "competition/tracks/ft-hf/artifacts/scheduling-timed.json"
   staged_input_pins: "competition/tracks/ft-hf/artifacts/eval-inputs.json"
   previous_l40s_pa: "Stock 367, 367, 366 of 720 (50.93%). Tuned 695, 695, 696 of 720 (96.57%)."
   previous_l40s_audit: "Stock 363, 363, 360 of 720 (50.28%). Tuned 669, 670, 668 of 720 (92.92%)."
-  training_hardware: "Training used up to 4 L40S GPUs and took 206 minutes. The training command and config are in finetune. Only the stock and tuned comparison used the hardware in run."
+  training_hardware: "The first two training stages used up to four L40S GPUs and took 206 minutes. The scheduling stage used four L40S GPUs for 132 steps. The timed GPU comparison evaluates the model after all three stages."
   previous_l40s_scope: "The prior L40S comparison in trace-audit-v2.json includes the separate Mail continuation. Its measurements remain historical."
   weekday_review: "After a Mac failure we checked explicit weekdays against dates. Excluding conflicts left Original, Mail and Paired at 649, 674, 676 of 720 by majority. The original scores stand."
   weekday_abbreviations: "Admitting three-letter weekday and month names left Original, Mail and Paired at 642, 667, 670 by majority on the same 720 tasks."
@@ -153,9 +167,9 @@ extra:
   matched_eval_command: "PYTHONPATH=. python3 -m competition.personal_assistant.matched_runs --manifest competition/tracks/ft-hf/submission.yaml --out /tmp/halo-matched-ft-hf --repeats 3 --fresh-run"
   matched_instance: "Modal RTX-PRO-6000"
   matched_gpu: "RTX 6000 PRO"
-  matched_pa: "Stock 366, 367, 362 of 720 (50.69%). Tuned 695, 694, 694 of 720 (96.44%)."
-  matched_audit: "Stock 362, 362, 357 of 720 (50.05%). Tuned 669, 669, 669 of 720 (92.92%)."
-  matched_scope: "The primary comparison repeats PA-720 three times per side in a single job on one RTX 6000 PRO GPU (Modal RTX-PRO-6000). Stock runs first. Each side uses one vLLM server, temperature 0, context 16384, concurrency 24, up to 8 turns and 2048 tokens per turn. The four splits together form one pass. Training uses seed 42. Other benchmark points, the Aggregate, the jury and the device results are earlier measurements. We used the unmodified Halo 1.3.0 vLLM image with no package installs. The timed comparison used locally staged copies of the pinned adapter and dataset files. Download time for these files is excluded. The Hub command retrieves the same revisions."
+  matched_pa: "Stock 362, 362, 365 of 720 (50.42%). Tuned 695, 694, 694 of 720 (96.44%)."
+  matched_audit: "Stock 359, 358, 361 of 720 (49.91%). Tuned 695, 694, 694 of 720 (96.44%)."
+  matched_scope: "The primary comparison repeats PA-720 three times per side in a single job on one RTX 6000 PRO GPU (Modal RTX-PRO-6000). Stock runs first. Each side uses one vLLM server, temperature 0, context 16384, concurrency 24, up to 8 turns and 2048 tokens per turn. The four splits together form one pass. Training used seed 42 for stages one and two and seed 43 for scheduling. Other benchmark points, the Aggregate, the jury and the device results are earlier measurements. We used the unmodified Halo 1.3.0 vLLM image with no package installs. The timed comparison used locally staged copies of the pinned adapter and dataset files. Download time for these files is excluded. The Hub command retrieves the same revisions."
   mac_scope: "At 4 bits on the Mac, Original, Mail, Paired and Clean passed 70, 76, 78, 71 of 92 scenarios in every tested setting. Replay credits successful fixture calls and allows recovery. A separate 64-case simulator test gave 60, 62, 60, 63."
   post_training_limit: "IFEval and tool selection slipped on the original external tests. The Qwen training jobs used L40S hardware, which is outside the template list."
   mail_candidate_matched: "The earlier Mail adapter lifted audited mail from 153, 154, 152 to 176, 176, 176 of 180. It passed 237/240 additional cases against 225/240. Across three passes, signature errors fell from 76 to 5 but unsupported invitation promises rose from 3 to 7. The scored entry retains the original adapter."
@@ -178,7 +192,7 @@ extra:
   blind_judge_frontier_vs_ml4: "28-6-6 (70.0% win, 85.0% non-loss, n=40, 55.0% agreement)"
   blind_judge_frontier_vs_m14b_v7: "17-15-8 (42.5% win, 80.0% non-loss, n=40, 55.0% agreement)"
   blind_judge_frontier_vs_v8: "12-19-9 (30.0% win, 77.5% non-loss, n=40, 65.0% agreement)"
-  hf_grpo_sha: "f046c77c57079b5bb8f59819afe5d3edaa4c03e6"
+  hf_grpo_sha: "51a973b08847ff92caf2e29f72889de9b90c67ab"
   mlx_4bit_repo: "bberenberg/qwen35-4b-pa-grpo-v7-mlx-4bit"
   mlx_4bit_sha: "df2cac7c806f91933dc43c76eb7b36ad1fc31587"
   v2_historical_mlx_transfer_116: "89/116 (vs 86/116 stock) @ 88.8 tok/s, 1342 MB RSS (on grpo-v2-mlx-4bit)"

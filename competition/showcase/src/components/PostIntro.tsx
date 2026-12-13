@@ -59,7 +59,7 @@ export function PostIntro() {
         <div className="post-actions">
           <a className="banana-btn" href="#calendar">Try the calendar <ArrowDown size={16} /></a>
           <a href="#demo-video"><CirclePlay size={17} /> Watch the demo</a>
-          <a href="./paper/">Technical paper <ArrowUpRight size={16} /></a>
+          <a href="./paper/index.html">Technical paper <ArrowUpRight size={16} /></a>
         </div>
       </div>
       <CalendarSketch />

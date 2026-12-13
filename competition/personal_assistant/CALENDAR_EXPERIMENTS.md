@@ -46,7 +46,7 @@ python3 -m competition.personal_assistant.weekday_holdout --protect "$RUN"/sft/{
 | Facts | 1,996 | Rephrase 51 verified answers from Intent, add 472 more examples from the verified training pool and shuffle |
 | Clean | 5,543 | Start at the base model with the verified assistant set, repaired labels and paired examples |
 
-Every continuation starts with the same two historical stages. The experiments are separate branches. Both versions of validation include 32 calendar pairs. Absolute losses across recipes have different interpretations. Clean also changes the prior stages, row counts, rank, learning rate and training time. Differences cannot be attributed to cleaning alone.
+Each continuation starts with the first two adapters. Exclude the final scheduling adapter when reconstructing its training inputs. The experiments are separate branches. Both versions of validation include 32 calendar pairs. Absolute losses across recipes have different interpretations. Clean also changes the prior stages, row counts, rank, learning rate and training time. Differences cannot be attributed to cleaning alone.
 
 ## Train one arm
 
@@ -65,7 +65,9 @@ track = os.environ["TRACK"]
 assert track in ("ft-hf", "ft-mistral")
 doc = yaml.safe_load((Path("competition/tracks") / track / "submission.yaml").read_text())
 args = parse_args(shlex.split(doc["finetune"]["eval_command"])[3:])
-print(args.model_id, args.base_revision, args.lora_id, args.profile)
+parents = args.lora_id.split(",")[:2]
+assert len(parents) == 2
+print(args.model_id, args.base_revision, ",".join(parents), args.profile)
 PY
 )
 export MODEL HALO_PA_BASE_REVISION STACK PROFILE

@@ -4,7 +4,7 @@
 
 - `ft-mistral` with `mistralai/Ministral-3-14B-Instruct-2512-BF16`
 - Team lead: `@bberenberg`
-- Planned public branch `ft-mistral` (private draft)
+- Public submission branch `ft-mistral`
 - Best-use tracks include modal, baseten, nebius, white-circle, firecrawl
 
 ## What changed and why
@@ -42,6 +42,8 @@ See `competition/tracks/ft-mistral/artifacts/calendar-study.json` for all varian
 ## Limits
 
 Performance on both general knowledge tests declined. Nine stock episodes lost the original malformed argument text. Six recovered and passed the original grader. The stricter review flags all nine. The data share simulator templates. External scores and policy checks are historical. The post hoc checks are heuristic. Per-run counts, data exclusions and hashes are in `competition/tracks/ft-mistral/artifacts/trace-audit-v2.json`.
+
+[Interactive writeup](https://huggingface.co/spaces/bberenberg/banana-halo-post-training) · [Walkthrough](https://bberenberg-banana-halo-post-training.static.hf.space/demo.mp4)
 
 ## Acknowledgment
 

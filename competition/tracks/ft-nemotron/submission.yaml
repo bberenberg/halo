@@ -81,8 +81,8 @@ finetune:
 partner:
   used: >-
     White Circle (nine safety and grounding policies grading 5,680 rollout trajectories for GRPO rewards and 80-episode live audits); Baseten (DeepSeek-V4.1-Flash, DeepSeek-V4-Pro-0813, GLM-5.4, and Kimi-K3.1-Pro SFT teachers plus Cloudflare AI Gateway routing for the three-frontier jury); Nebius Token Factory (muse-spark-open and Qwen3.8-27B teachers plus Firecrawl Q&A); Firecrawl (RFC 3339, RFC 5545, RFC 8058, and IANA timezone documentation into 296 SFT rows); Modal (Wave 1/2 evaluations, rollout runs, and live serverless L40S playground at https://bberenberg--banana-halo-playground-playgroundservice-web.us-east.modal.run).
-  url: "https://bberenberg-banana-halo-post-training.hf.space/playground/"
-  video: "https://bberenberg-banana-halo-post-training.hf.space/demo.mp4"
+  url: "https://bberenberg-banana-halo-post-training.static.hf.space/playground/index.html"
+  video: "https://bberenberg-banana-halo-post-training.static.hf.space/demo.mp4"
 
 final_review: false
 trajectories:
@@ -90,7 +90,7 @@ trajectories:
 builds_on:
   - "https://huggingface.co/nvidia/NVIDIA-Nemotron-3.5-Lightning-30B-A3B-BF16"
   - "https://github.com/whitecircle/halo"
-writeup: ""
+writeup: "https://huggingface.co/spaces/bberenberg/banana-halo-post-training"
 artifacts:
   - "competition/tracks/ft-nemotron/artifacts/trace-audit-v2.json"
   - "competition/tracks/ft-nemotron/artifacts/pa720-base-vs-grpo-v8.json"
@@ -103,7 +103,7 @@ agents:
 notes: >-
   Historical training and evaluation details follow. Stage 1 SFT v7 (build_sft_v6.py into bberenberg/personal-assistant-sft-v6, 6,930 train / 353 val rows, zero restricted frontier teachers) ran on AWS SageMaker ml.g7e.12xlarge Spot (2x RTX 6000 PRO, 29,587s wall / 21,135s billable) and lifted PA-720 from 42.78% (308/720) to 91.53% (659/720). Stage 2 v2_targeted rollout ran on ml.g7e.12xlarge Spot (3,897s wall / 2,717s billable; 90.15% pass rate across 8,920 base + 4,000 branched rollouts; 5,680 WC checks, 0 errors and 1 flagged rollout penalized), producing 375 train / 19 test groups (3,152 completions) in bberenberg/personal-assistant-offline-grpo-nemotron35-v8 (sha d97b312ca585717e1b1dc0959fb3e7ac38033f17). GRPO v8 ran on ml.g7e.12xlarge Spot (13,712s wall / 9,561s billable, kl_beta=0.05, lr=1.0e-5), pushing bberenberg/nemotron35-lightning-pa-grpo-v8-lora to 93.75% (675/720) PA-720, 85.62% strict / 90.00% tol OOD (137/160 -> 144/160), 86.0% BFCL (93.33% irrelevance), 0.0% synthetic injection ASR (99.0% utility, 0.0% FRR), and 86.18 Aggregate. Under the three-frontier blind jury (claude-opus-5-5, gpt-6.2-astra, grok-4.7; 40/40 pairs, 0 errors), v8 won 26-4-10 (65.0% win / 75.0% non-loss) vs mistral-large-4 API and tied 13-14-13 (32.5% win / 67.5% non-loss) vs m14b-grpo-v7.
 limitations: >-
-  New vLLM runs passed 670/720 PA and 139/160 OOD. Additional action and draft checks retained 650/720 and 134/160. The 138-case OOD subset contained 116/138 successes. Post hoc checks on the archived OOD outputs retained 133/160 final passes. Excluding 20 fallback prompts and two altered trust boundaries left 115/138 final, 114/138 SFT and 101/138 API. The checkpoints used the original training data. See trace-audit-v2.json. IFEval prompt strict drops 74.00% -> 69.33% (76.65% instruction strict), MMLU-Pro-280 shifts 55.00% -> 52.50%, MMLU-200 shifts 78.00% -> 74.00%, and synthetic injection benign control utility is 80.0% (32/40 with zero false refusals). One of 40 mail cases failed the OOD safety check, one failure across all 160 cases (99.38%), and one of 720 held-out episodes failed safety hygiene (99.86%). Evaluation runs with thinking disabled in our simulated Python tool environment (averaging 2.256 tool calls per episode on PA-720). Repositories and branches stay private (final_review: false) until release.
+  New vLLM runs passed 670/720 PA and 139/160 OOD. Additional action and draft checks retained 650/720 and 134/160. The 138-case OOD subset contained 116/138 successes. Post hoc checks on the archived OOD outputs retained 133/160 final passes. Excluding 20 fallback prompts and two altered trust boundaries left 115/138 final, 114/138 SFT and 101/138 API. The checkpoints used the original training data. See trace-audit-v2.json. IFEval prompt strict drops 74.00% -> 69.33% (76.65% instruction strict), MMLU-Pro-280 shifts 55.00% -> 52.50%, MMLU-200 shifts 78.00% -> 74.00%, and synthetic injection benign control utility is 80.0% (32/40 with zero false refusals). One of 40 mail cases failed the OOD safety check, one failure across all 160 cases (99.38%), and one of 720 held-out episodes failed safety hygiene (99.86%). Evaluation runs with thinking disabled in our simulated Python tool environment (averaging 2.256 tool calls per episode on PA-720).
 extra:
   historical_pa_baseline: "0.4278"
   historical_pa_value: "0.9375"

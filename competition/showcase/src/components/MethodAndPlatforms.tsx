@@ -83,12 +83,12 @@ const REPRO_COMMANDS = [
   {
     id: "qwen-scheduling",
     label: "Qwen with extra training",
-    description: "Score the selected Qwen model once on all 720 tasks. This command requires the three private adapters, the pinned dataset and a GPU.",
-    command: "PYTHONPATH=. python3 competition/personal_assistant/eval_standalone.py --model-id Qwen/Qwen3.5-4B --base-revision 851bf6e806efd8d0a36b00ddf55e13ccb7b8cd0a --lora-id competition/private-data-v2/v3/qwen-facts-candidate/01-sft,competition/private-data-v2/v3/qwen-facts-candidate/02-grpo,competition/private-data-v2/v3/qwen-facts-candidate/03-facts --profile qwen3_5 --backend vllm --dataset-repo bberenberg/personal-assistant-rl-v1 --dataset-revision e045f12c9f768291ccdf811f7ca7a5092d66be55 --concurrency 24 --max-model-len 16384 --max-turns 8 --max-tokens 2048 --wc-audit-count 0 --env-file '' --work-dir /tmp/halo-qwen-facts/work --run-label pa720-qwen-facts --episodes-jsonl /tmp/halo-qwen-facts/pa720.jsonl --out /tmp/halo-qwen-facts/pa720.json --fresh-run",
+    description: "Score the selected Qwen model once on all 720 tasks. This command requires the three adapters, the pinned dataset and a GPU.",
+    command: "PYTHONPATH=. python3 competition/personal_assistant/eval_standalone.py --model-id Qwen/Qwen3.5-4B --base-revision 851bf6e806efd8d0a36b00ddf55e13ccb7b8cd0a --lora-id bberenberg/qwen35-4b-pa-sft-v7-lora@b57b80580f173663c451593c84b58cadffa5d96d,bberenberg/qwen35-4b-pa-grpo-v7-lora@f046c77c57079b5bb8f59819afe5d3edaa4c03e6,bberenberg/banana-qwen35-4b-scheduling-lora@51a973b08847ff92caf2e29f72889de9b90c67ab --profile qwen3_5 --backend vllm --dataset-revision e045f12c9f768291ccdf811f7ca7a5092d66be55 --concurrency 24 --max-model-len 16384 --work-dir /tmp/halo-ft-hf --run-label pa720-ft-hf --episodes-jsonl /tmp/pa720-ft-hf.jsonl --out /tmp/eval-ft-hf.json --fresh-run",
   },
   ...[
     { id: "ft-mistral", label: "Ministral 14B" },
-    { id: "ft-hf", label: "Qwen before extra training" },
+    { id: "ft-hf", label: "Qwen 4B with scheduling training" },
     { id: "ft-gemma", label: "Gemma 26B" },
     { id: "ft-nemotron", label: "Nemotron 30B" },
   ].map(({ id, label }) => ({
@@ -368,7 +368,7 @@ export function MethodAndPlatforms() {
           </h2>
           <div className="banana-prose mt-4">
             <p>
-              <a href="./paper/#platforms-used">See the full breakdown of platform usage</a>,
+              <a href="./paper/index.html#platforms-used">See the full breakdown of platform usage</a>,
               including the training hardware and the two follow-up studies.
             </p>
           </div>
@@ -436,11 +436,10 @@ export function MethodAndPlatforms() {
           <div className="banana-prose mt-4 space-y-3">
             <p>
               Start in the submission checkout on the Halo 1.3.0 image. The offline tests run
-              on CPU. The model comparisons need access to the pinned Hugging Face files,
-              which are private during review.
+              on CPU. The model comparisons need access to the pinned Hugging Face files.
             </p>
             <p>
-              The <a href="./paper/#how-to-reproduce-verify">reproduction guide</a> lists the
+              The <a href="./paper/index.html#how-to-reproduce-verify">reproduction guide</a> lists the
               four manifests, training recipes and separate calendar experiments.
             </p>
           </div>
@@ -501,7 +500,7 @@ export function MethodAndPlatforms() {
             </a>
             <span aria-hidden="true">·</span>
             <a
-              href="./paper/"
+              href="./paper/index.html"
               className="font-semibold text-[#221D38] underline decoration-[#CFC2AC] underline-offset-4 hover:decoration-[#221D38]"
             >
               Read the technical paper

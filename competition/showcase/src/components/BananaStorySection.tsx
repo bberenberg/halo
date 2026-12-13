@@ -49,7 +49,7 @@ const TIERS: TierSpec[] = [
     archFootprint: "4B dense · 2.39 GB 4-bit MLX",
     modelName: "Qwen 3.5 (4B)",
     benchmarkReason:
-      "Our smallest model solved more than 96% of the assistant tasks. Its 4-bit weights take up 2.39 GB.",
+      "The first two stages taught Qwen to use tools and resist instructions hidden in email. The third focused on scheduling.",
     keyMetrics: () => [
       assistantMetric("ft-hf"),
       {
@@ -134,8 +134,7 @@ export function BananaStorySection({
         <div className="banana-prose mt-5 space-y-4">
           <p>
             Qwen 3.5 (4B) was the smallest model we trained. Before training, it solved about
-            half of the 720 assistant tasks. After training, it solved 96.25%, within two
-            percentage points of Ministral, a model more than three times its size.
+            half of the 720 assistant tasks. After training, it solved 96.44%. Ministral, a model more than three times its size, solved 97.73%.
           </p>
           <p>
             We tested whether instructions hidden in outside content could trick Qwen into

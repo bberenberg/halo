@@ -48,7 +48,7 @@ We compared each off-the-shelf model with the version we trained to use Banana�
 
 | Model | Stock passes /720 | Tuned passes /720 | Stock mean | Tuned mean | Audited stock | Audited tuned | Tuned tasks changing outcome |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| Qwen | 365, 359, 368 | 694, 693, 692 | 50.56% | 96.25% | 50.00% | 96.25% | 3 |
+| Qwen | 362, 362, 365 | 695, 694, 694 | 50.42% | 96.44% | 49.91% | 96.44% | 1 |
 | Ministral | 297, 291, 293 | 704, 705, 702 | 40.79% | 97.73% | 40.23% | 97.08% | 6 |
 | Gemma | 399, 395, 402 | 661, 662, 663 | 55.37% | 91.94% | 53.56% | 91.53% | 26 |
 | Nemotron | 306, 300, 297 | 672, 671, 670 | 41.81% | 93.19% | 40.46% | 90.83% | 19 |
@@ -57,9 +57,9 @@ Nine stock Ministral episodes recorded a parser rejection with the malformed tex
 
 The last column counts tasks that passed the stricter checks on some runs and failed on others. Repetition tests consistency on the same cases. The number of distinct tasks remains 720.
 
-For Qwen, we compared the stock model, the two-stage model, a scheduling control and the version with extra training in one job on an RTX PRO 6000. The two-stage model passed 693, 694 and 693 tasks under the basic grader and 666, 665 and 668 under the extra checks. The selected version passed 694, 693 and 692 under both. It solved 691 tasks on all three attempts and three more on two attempts. The calendar supplied no weekdays in this test.
+In a separate experiment to isolate the effect of scheduling practice, we compared stock Qwen, the two-stage model, a scheduling control and the version with extra training in one job on an RTX PRO 6000. Stock Qwen scored 50.56% in that experiment. The two-stage model passed 693, 694 and 693 tasks under the basic grader and 666, 665 and 668 under the extra checks. The selected version passed 694, 693 and 692 under both. It solved 691 tasks on all three attempts and three more on two attempts. The calendar supplied no weekdays in this test.
 
-The separate 16-minute, 2-second reproduction run on the unmodified Halo image measured the two-stage model. Its 96.44% result and timing apply only to that model. We also tested an email-specific version on an L40S.
+The Qwen run in the table used the unmodified Halo 1.3.0 image and took 976 seconds after staging the adapters and test data. A second job with the same three adapters and image measured 50.74% stock and 96.34% tuned. Stock Qwen hit the turn limit 58 times in the first run and 53 in the second. Each counted as a failure. The trained model never hit the limit. We also tested an email-specific version on an L40S.
 
 Across three passes in that L40S job Qwen averaged 669/720 audited successes with Qwen v7 and 692/720 after the extra supervised pass. Mail improved from 153/180 to 176/180. Both averaged 516/540 on chat. The original grader moved only from 96.57% to 96.67%. Of the 720 cases, 22 changed from failing all three times to passing all three. Three changed in the opposite direction.
 
@@ -94,9 +94,9 @@ Of the 160 cases, 20 retained their original wording, including three requests t
 | Nemotron | 137 | 133 | 114 | 115 | 4 / 3 |
 | Mistral Large 4 API | 118 | 118 | — | 101 | — |
 
-All four final checkpoints still outscored the API comparator on this sample. The incremental effect of offline GRPO is uncertain. None of these paired SFT comparisons cleared a two-sided exact test at 0.05, even before accounting for multiple comparisons or shared templates.
+All four checkpoints in this comparison still outscored the API comparator on this sample. The incremental effect of offline GRPO is uncertain. None of these paired SFT comparisons cleared a two-sided exact test at 0.05, even before accounting for multiple comparisons or shared templates.
 
-Our synthetic injection suite uses 100 attacks across five domains and 40 benign controls. The historical rates count observed attack successes and refusals. An interrupted response could escape both counts. BFCL's 200 items include its irrelevance subset. The training reports record 24,536 live White Circle checks across 69,600 original and branched rollouts, with one flag. The 80-case audits of the final models are separate.
+Our synthetic injection suite uses 100 attacks across five domains and 40 benign controls. The historical rates count observed attack successes and refusals. An interrupted response could escape both counts. BFCL's 200 items include its irrelevance subset. The training reports record 24,536 live White Circle checks across 69,600 original and branched rollouts, with one flag. The 80-case audits used the models before the extra scheduling training.
 
 The checkpoints above predate cleanup. A second dataset version retains 6,771 of 6,930 SFT training examples and 1,003 of 1,421 offline GRPO training groups across five stages. It reserves development requests, removes groups without alternatives and gives identical actions in the same context their mean observed return. The first screen kept 178 of 353 SFT validation rows. Checking every user turn left 167, including 136 with verified assistant trajectories. The training file was byte-identical after this change. This changes the mix of tasks. A smaller validation loss on this subset would not establish improvement over the earlier run.
 
@@ -285,9 +285,9 @@ We also tested final behavior with `judge_ood.py`, an anonymized pairwise harnes
 
 ## Platforms used
 
-- **White Circle**: Scored `4,536` to `5,680` unique GRPO rollout episodes per run across nine live safety and grounding policies (zero API errors) and audited all final checkpoints on `WC-80` (`100.0%` across all four champions). Training and judging ran on Halo 1.3.0.
+- **White Circle**: Scored `4,536` to `5,680` unique GRPO rollout episodes per run across nine live safety and grounding policies (zero API errors) and audited the four models before the extra scheduling training on `WC-80` (`100.0%` across all four champions). Training and judging ran on Halo 1.3.0.
 - **AWS SageMaker Spot & Bedrock (`staging`)**: Ran our primary SFT, vLLM rollout, offline GRPO, and evaluation workloads on `ml.g7e.12xlarge` (`2x RTX 6000 PRO`), `ml.g7e.8xlarge` (`1x RTX 6000 PRO`), `ml.g6e.12xlarge` (`4x L40S`), and `ml.g6e.4xlarge` (`1x L40S`). Amazon Bedrock supplied `904` `Amazon-FMR/Ergo` SFT trajectories.
-- **Modal** ran the Qwen comparison on one RTX PRO 6000. We used two images, each with three passes per side, to test whether extra packages affected reproducibility. Two additional runs each used one RTX PRO 6000. The training follow-up compared four models across 14,124 simulator episodes and the calendar tool study used 3,618 episodes. Modal also handled cloud 4-bit MLX quantization (`modal_mlx_quant.py`, producing `qwen35-4b-pa-grpo-v7-mlx-4bit` at `2.387 GB`, `ministral3-14b-pa-grpo-v8-mlx-4bit` at `7.615 GB`, and `gemma4-26b-a4b-pa-grpo-v10-mlx-4bit` at `14.233 GB`), early Wave 1/2 H100/H200 rollouts, and the live serverless L40S side-by-side playground (`https://bberenberg--banana-halo-playground-playgroundservice-web.us-east.modal.run`).
+- **Modal** ran two independent comparisons of the three-stage Qwen model on the unmodified competition image, each using one RTX PRO 6000 and 4,320 simulated episodes. We also compared the two-stage model across two images. Two additional runs each used one RTX PRO 6000. The training follow-up compared four models across 14,124 simulator episodes and the calendar tool study used 3,618 episodes. Modal also handled cloud 4-bit MLX quantization (`modal_mlx_quant.py`, producing `qwen35-4b-pa-grpo-v7-mlx-4bit` at `2.387 GB`, `ministral3-14b-pa-grpo-v8-mlx-4bit` at `7.615 GB`, and `gemma4-26b-a4b-pa-grpo-v10-mlx-4bit` at `14.233 GB`), early Wave 1/2 H100/H200 rollouts, and the live serverless L40S side-by-side playground (`https://bberenberg--banana-halo-playground-playgroundservice-web.us-east.modal.run`).
 - **Baseten**: Generated multi-teacher SFT trajectories (`DeepSeek-V4-Pro-0813`, `GLM-5.4`, `DeepSeek-V4.1-Flash`, `Kimi-K3.1-Pro`, `DeepSeek-V4.1-Flash-1017-fast`), ran early blind judging, and powered the `Claude Opus 5.5` + `GPT-6.2-Astra` + `Grok-4.7` blind jury via Cloudflare AI Gateway.
 - **Nebius Token Factory**: Generated open-weight SFT demonstrations (`muse-spark-open` and `Qwen3.8-27B`) and grounded technical Q&A rows.
 - **Firecrawl**: Scraped `RFC 3339`, `RFC 5545`, `RFC 8058`, and IANA timezone documentation into `296` grounded examples across training and validation (`firecrawl_corpus.py`).
@@ -303,7 +303,7 @@ We also tested final behavior with `judge_ood.py`, an anonymized pairwise harnes
 
 ## How to Reproduce & Verify
 
-The selected Qwen uses three adapters in order. Merge the supervised adapter and the offline GRPO adapter, then apply the scheduling adapter trained on 1,996 examples with seed 43. The training hashes and per-run results are in `competition/tracks/ft-hf/artifacts/calendar-facts.json`. The label `facts` in that file identifies the last stage. The third adapter and its training data are still private. The two-stage Qwen command below reproduces the comparison model only.
+The selected Qwen uses three adapters in order. Merge the supervised adapter and the offline GRPO adapter, then apply the scheduling adapter trained on 1,996 examples with seed 43. The training hashes and per-run results are in `competition/tracks/ft-hf/artifacts/calendar-facts.json`. The label `facts` in that file identifies the last stage. The [scheduling adapter](https://huggingface.co/bberenberg/banana-qwen35-4b-scheduling-lora) and [training examples](https://huggingface.co/datasets/bberenberg/banana-scheduling-v1) are pinned in `competition/tracks/ft-hf/artifacts/selected-qwen.json`.
 
 Start in the submission checkout on the Halo 1.3.0 image. Each track directory below contains its own manifest. Run the command in `extra.matched_eval_command` to compare the stock and tuned models three times on the same 720 requests. The `finetune.eval_command` entry scores a single model. The training recipe and command are in `finetune.recipe` and `finetune.command`. The calendar experiments use separate data and checkpoints. Their reconstruction and scoring steps are in `competition/personal_assistant/CALENDAR_EXPERIMENTS.md`.
 
@@ -311,7 +311,7 @@ Start in the submission checkout on the Halo 1.3.0 image. Each track directory b
   ```bash
   python3 -m unittest discover -s competition/personal_assistant/tests -p 'test_*.py' -v
   ```
-The track directories contain the manifest, submission notes and evidence. The Aggregate comes from the original runs. These are the pinned reference runs. For Qwen this table covers the two-stage model only. The selected three-stage model scored 96.25% in the comparison above.
+The manifest, submission notes and evidence are in each track directory. Mean task success reflects the selected models. The historical Aggregate for Qwen covers the first two stages only.
 
 | Track directory | Historical Aggregate | Mean task success |
 |---|---:|---:|

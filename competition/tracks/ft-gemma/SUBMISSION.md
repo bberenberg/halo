@@ -4,7 +4,7 @@
 
 - `ft-gemma` with `google/gemma-4-26B-A4B-it`
 - Team lead: `@bberenberg`
-- Planned public branch `ft-gemma` (private draft)
+- Public submission branch `ft-gemma`
 - Best-use tracks include modal, baseten, nebius, white-circle, firecrawl
 
 ## What changed and why
@@ -36,6 +36,8 @@ PYTHONPATH=. python3 -m competition.personal_assistant.matched_runs --manifest c
 ## Limits
 
 The separate OOD test needed a longer context. One mail safety check failed and there was no matched stock Mac run. The data share simulator templates. External scores and policy checks are historical. The post hoc checks are heuristic. Per-run counts, data exclusions and hashes are in `competition/tracks/ft-gemma/artifacts/trace-audit-v2.json`.
+
+[Interactive writeup](https://huggingface.co/spaces/bberenberg/banana-halo-post-training) · [Walkthrough](https://bberenberg-banana-halo-post-training.static.hf.space/demo.mp4)
 
 ## Acknowledgment
 

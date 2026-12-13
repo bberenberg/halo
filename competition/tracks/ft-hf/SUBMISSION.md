@@ -4,7 +4,7 @@
 
 - `ft-hf` with `Qwen/Qwen3.5-4B`
 - Team lead: `@bberenberg`
-- Planned public branch `ft-hf` (private draft)
+- Public submission branch `ft-hf`
 - Best-use tracks include modal, baseten, nebius, white-circle, firecrawl
 
 ## What changed
@@ -13,27 +13,19 @@ We trained Qwen to use five apps through supervised examples and offline GRPO. W
 
 ## Results
 
-One RTX PRO 6000 ran the same 720 simulated tasks three times per model. Off-the-shelf Qwen solved 365, 359 and 368 tasks (50.56%). Our selected version solved 694, 693 and 692 (96.25%).
+On one RTX PRO 6000, stock Qwen passed 362, 362, 365 of 720 simulated assistant tasks (50.42%). With three stages of training it passed 695, 694, 694 (96.44%). Stricter checks on tool calls and drafts gave 49.91% and 96.44%. A second job with the same three adapters and image measured 50.74% stock and 96.34% tuned. Stock Qwen hit the turn limit 58 times in the first run and 53 in the second. Each counted as a failure. The trained model never hit the limit.
 
-The basic grader gave the two-stage version 96.30%. Checking actions and drafts put it at 92.55%. The selected version scored 96.25% under both methods. Unsupported calendar promises fell from 21 to zero in 540 drafts.
-
-We asked each scheduling question twice, once with the hour free and once busy. Both replies had to pass. Extra training raised success from 73 to 142 of 144 pairs. Instruction following fell from 118 to 112 of 150. The model still gave 51 wrong weekdays on 64 explicit requests.
+We asked the same scheduling question twice, once with an open calendar and once with the hour booked. Extra practice raised the number of requests with both replies correct from 73 to 142 of 144. Instruction following fell from 118 to 112 of 150. On a separate test Qwen missed 51 of 64 explicit weekday requests.
 
 ## Reproduction
 
-The selected run used seed 43 for stage three. See `artifacts/calendar-facts.json` for results and `extra.selected_qwen` for the ordered hashes and local evaluation command. The third adapter and training data are private. The manifest’s timed result and the commands below cover the two-stage reference ending in `bberenberg/qwen35-4b-pa-grpo-v7-lora`.
+The manifest pins the supervised and offline GRPO adapters followed by `bberenberg/banana-qwen35-4b-scheduling-lora`. The final stage used `bberenberg/banana-scheduling-v1`, seed 43 and four L40S GPUs. Run `PYTHONPATH=. python3 -m competition.personal_assistant.train_scheduling` on a fresh training image. See `extra.parent_training_command` for the earlier stages.
 
-```bash
-bash -lc 'set -euo pipefail; halo launch sft competition/configs/qwen3.5-4b-pa-sft-v7-lora.yaml --nproc 4 --gradient_accumulation_steps=2 --push_to_hub=false --report_to=none; PYTHONPATH=. python3 -m competition.personal_assistant.lora_merge --base-id Qwen/Qwen3.5-4B --lora-id /tmp/out/qwen35-4b-pa-sft-v7-lora --out-dir /tmp/sft-merged; halo launch grpo/offline competition/configs/qwen3.5-4b-pa-offline-grpo-v7-lora.yaml --nproc 4 --gradient_accumulation_steps=2 --model_name_or_path=/tmp/sft-merged --push_to_hub=false --report_to=none'
-```
-
-Compare the two-stage reference with stock Qwen on the Halo 1.3.0 image.
+To compare stock Qwen and the three-stage model on the Halo 1.3.0 vLLM image, run the following from the submission root. It took 976 seconds with pinned adapters and test data already staged. Downloading those files adds time.
 
 ```bash
 PYTHONPATH=. python3 -m competition.personal_assistant.matched_runs --manifest competition/tracks/ft-hf/submission.yaml --out /tmp/halo-matched-ft-hf --repeats 3 --fresh-run
 ```
-
-See `artifacts/calendar-study.json` for earlier variants.
 
 ## What it builds on
 
@@ -42,6 +34,8 @@ See `artifacts/calendar-study.json` for earlier variants.
 ## Limits
 
 The tasks share simulator templates. Blind judging, live policy checks and Mac tests cover the two-stage version only.
+
+[Interactive writeup](https://huggingface.co/spaces/bberenberg/banana-halo-post-training) · [Walkthrough](https://bberenberg-banana-halo-post-training.static.hf.space/demo.mp4)
 
 ## Acknowledgment
 

@@ -9,7 +9,7 @@ export function DemoVideoBand() {
             What the assistant left out
           </h2>
           <a
-            href="./playground/"
+            href="./playground/index.html"
             className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#221D38] underline decoration-[#CFC2AC] underline-offset-4 hover:decoration-[#221D38]"
           >
             <Play className="h-3.5 w-3.5" aria-hidden="true" />

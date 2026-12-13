@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import gemma from "../../../tracks/ft-gemma/artifacts/trace-audit-v2.json";
 import { facttrial } from "../../../tracks/ft-hf/artifacts/calendar-facts.json";
+import selected from "../../../tracks/ft-hf/artifacts/selected-qwen.json";
+import timed from "../../../tracks/ft-hf/artifacts/scheduling-timed.json";
 import qwen from "../../../tracks/ft-hf/artifacts/rtx-comparison.json";
 import ministral from "../../../tracks/ft-mistral/artifacts/trace-audit-v2.json";
 import nemotron from "../../../tracks/ft-nemotron/artifacts/trace-audit-v2.json";
@@ -8,7 +10,7 @@ import { matchedResults, meanSuccess, tasksPerPass } from "./matchedResults";
 
 const artifacts = {
   "ft-gemma": gemma.matched_pa,
-  "ft-hf": qwen.comparison,
+  "ft-hf": timed.comparison,
   "ft-mistral": ministral.matched_pa,
   "ft-nemotron": nemotron.matched_pa,
 };
@@ -20,16 +22,6 @@ describe("Matched comparison", () => {
 
   it.each(matchedResults)("reproduces all 12 counts for $track", (row) => {
     const experiment = artifacts[row.track];
-    if (row.track === "ft-hf") {
-      expect(facttrial.repeats).toBe(3);
-      for (const name of ["stock", "final"] as const) {
-        const counts = facttrial.sides[name === "stock" ? "stock" : "facts"].pa720;
-        expect(row.original[name]).toEqual(counts.historical_grader);
-        expect(row.audited[name]).toEqual(counts.audited);
-        expect(Object.values(counts.pass_frequency).reduce((a, b) => a + b, 0)).toBe(tasksPerPass);
-      }
-      return;
-    }
     expect(experiment.repeats).toBe(3);
     expect(experiment.case_order).toEqual(qwen.comparison.case_order);
     expect(experiment.case_order).toHaveLength(tasksPerPass);
@@ -39,6 +31,17 @@ describe("Matched comparison", () => {
       expect(runs.every((run) => run.total === tasksPerPass)).toBe(true);
       expect(row.original[side]).toEqual(runs.map((run) => run.historical_pass));
       expect(row.audited[side]).toEqual(runs.map((run) => run.audited_pass));
+    }
+  });
+
+  it("preserves the scheduling study separately from the timed rerun", () => {
+    expect(timed.comparison.staged_inputs.adapters).toEqual(selected.adapters);
+    expect(facttrial.repeats).toBe(3);
+    for (const name of ["stock", "final"] as const) {
+      const counts = facttrial.sides[name === "stock" ? "stock" : "facts"].pa720;
+      expect(counts.historical_grader).toEqual(name === "stock" ? selected.stock : selected.tuned);
+      expect(counts.audited).toEqual(name === "stock" ? selected.stock_strict : selected.tuned_strict);
+      expect(Object.values(counts.pass_frequency).reduce((a, b) => a + b, 0)).toBe(tasksPerPass);
     }
   });
 

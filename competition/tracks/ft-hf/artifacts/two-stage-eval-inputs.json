@@ -1,0 +1,48 @@
+{
+  "adapters": [
+    "bberenberg/qwen35-4b-pa-sft-v7-lora@b57b80580f173663c451593c84b58cadffa5d96d",
+    "bberenberg/qwen35-4b-pa-grpo-v7-lora@f046c77c57079b5bb8f59819afe5d3edaa4c03e6"
+  ],
+  "base_revision": "851bf6e806efd8d0a36b00ddf55e13ccb7b8cd0a",
+  "dataset": "bberenberg/personal-assistant-rl-v1",
+  "dataset_revision": "e045f12c9f768291ccdf811f7ca7a5092d66be55",
+  "model": "Qwen/Qwen3.5-4B",
+  "sha256": {
+    "bench/eval-chat-202601.jsonl":
+      "467c8bc6d4f89d59691dd0e76a426a81dd45375e870a7b8df26410511ee02aa0",
+    "bench/eval-composer-202601.jsonl":
+      "2fb0488de2f7f1dae5f56e7de5af8bc000f3eda8b5dc7ecb110bb9102be6139d",
+    "bench/fresh-chat-303001.jsonl":
+      "bfa72c11f2886bb002df0485fd91f758e9ae061f3fecff230c02e1a0237cb472",
+    "bench/fresh-chat-303002.jsonl":
+      "8ab23d860197643f3c10f7449ab77ec6fe3a46b25048c8399c1db8f3098fdedf",
+    "bench/fresh-chat-303003.jsonl":
+      "43c7cd8c73619de90bec9c63dcab5730450587a3f9c3826d6cd88952549a1854",
+    "bench/fresh-composer-303001.jsonl":
+      "f8ebd845819aa033fe2ac0fd15e3b7c942232d1e0b35f5332210d669e2c40d28",
+    "bench/fresh-composer-303002.jsonl":
+      "10f07bdcfbe2e749881ade92f8d62ddeefe18fa352a0e14e7f949c81bbe0bb79",
+    "bench/fresh-composer-303003.jsonl":
+      "0b320e60e2c7e320981c238812e61c85fc249db7f9526d250dec844d6edaf398",
+    "original/adapter_config.json":
+      "1541e32480d4c3d89f1dae3df11e201fba8b77aac1f2b89cf5f84078454686f7",
+    "original/adapter_model.safetensors":
+      "0766eddc205c509c5cdb04b22fe9b226044197d8986695e9b4a4982969515082",
+    "original/chat_template.jinja":
+      "aabd04a36d371c538453bcef5f9c49d70c46c270ce1b2f30ed0509bdd3d8a7d3",
+    "original/tokenizer.json":
+      "a5cd9732badce41de57e6efce8302930ded1c1188c5f81feb2bd6c24c4a1941f",
+    "original/tokenizer_config.json":
+      "004893c9690cd050e617619eef34e6a13fe58ac4a3f4174f38eed5e408a89636",
+    "sft/adapter_config.json":
+      "58bb7100ab80951acc2a5e74925ab0e691f8d29c91669e8a93ab2c5fad389c3e",
+    "sft/adapter_model.safetensors":
+      "45732cea315c1ecdde84dd22ce592aaa373408f7d87c4d16565ec805dc6a46d0",
+    "sft/chat_template.jinja":
+      "aabd04a36d371c538453bcef5f9c49d70c46c270ce1b2f30ed0509bdd3d8a7d3",
+    "sft/tokenizer.json":
+      "a5cd9732badce41de57e6efce8302930ded1c1188c5f81feb2bd6c24c4a1941f",
+    "sft/tokenizer_config.json":
+      "f6fdf337c2c5f4ed8190168a772c83f5c9364d225abae63223fde372e3cfb71f"
+  }
+}

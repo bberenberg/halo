@@ -87,7 +87,7 @@ export function ModelDecision() {
           the extra training and {facts.external.ifeval_150} afterward. We chose the version with extra training because
           its suggestions matched the calendar more often and its drafts made fewer promises it couldn’t keep.
         </p>
-        <a href="./paper/#when-should-the-assistant-name-the-weekday">Read the training study</a>
+        <a href="./paper/index.html#when-should-the-assistant-name-the-weekday">Read the training study</a>
       </div>
     </section>
   );
