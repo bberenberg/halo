@@ -169,7 +169,8 @@ class TrackManifestValidationTests(unittest.TestCase):
                 self.assertEqual(set(doc[section].keys()), keys, f"{section} keys mismatch in {manifest_path}")
 
             self.assertEqual(doc["track"], track_dir.name)
-            self.assertFalse(doc["final_review"], f"{manifest_path} must keep final_review=false until release")
+            self.assertTrue(doc["final_review"], f"{manifest_path} must set final_review=true for final release")
+            self.assertEqual(doc["finetune"]["post"], "https://x.com/BorisBerenberg/status/2132265005810631076")
             self.assertEqual(doc["writeup"], "https://huggingface.co/spaces/bberenberg/banana-halo-post-training")
             self.assertEqual(doc["partner"]["url"], "https://bberenberg-banana-halo-post-training.static.hf.space/playground/index.html")
             self.assertEqual(doc["partner"]["video"], "https://bberenberg-banana-halo-post-training.static.hf.space/demo.mp4")

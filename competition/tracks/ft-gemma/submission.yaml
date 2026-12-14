@@ -76,7 +76,7 @@ finetune:
     - "nebius: Qwen/Qwen3.8-27B"
   eval_command: "PYTHONPATH=. python3 competition/personal_assistant/eval_standalone.py --model-id google/gemma-4-26B-A4B-it --base-revision 4d7ae4984b7db7de8f8457170b3f1a419ee76d52 --lora-id bberenberg/gemma4-26b-a4b-pa-sft-v7-lora@8ee183f76e0e12ecf777f6300428db84f2f6f00f,bberenberg/gemma4-26b-a4b-pa-grpo-v7-lora@010914319605c7f6df5d86a9aa13c160c9ccee7b,bberenberg/gemma4-26b-a4b-pa-grpo-v10-lora@2d6d78bc57470df783372ae583f4c047b7bfc237 --profile gemma4 --backend vllm --dataset-revision e045f12c9f768291ccdf811f7ca7a5092d66be55 --concurrency 24 --max-model-len 16384 --work-dir /tmp/halo-ft-gemma --run-label pa720-ft-gemma --episodes-jsonl /tmp/pa720-ft-gemma.jsonl --out /tmp/eval-ft-gemma.json --fresh-run"
   eval_data: "bberenberg/personal-assistant-rl-v1 (720 held-out eps), bberenberg/personal-assistant-ood-v1 (140 rewrites and 20 fallbacks), external_evals.py (770 external items)"
-  post: ""
+  post: "https://x.com/BorisBerenberg/status/2132265005810631076"
 
 partner:
   used: >-
@@ -84,7 +84,7 @@ partner:
   url: "https://bberenberg-banana-halo-post-training.static.hf.space/playground/index.html"
   video: "https://bberenberg-banana-halo-post-training.static.hf.space/demo.mp4"
 
-final_review: false
+final_review: true
 trajectories:
   - "competition/trajectories.tar.gz"
 builds_on:

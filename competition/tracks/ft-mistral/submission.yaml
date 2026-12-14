@@ -77,7 +77,7 @@ finetune:
     - "nebius: Qwen/Qwen3.8-27B"
   eval_command: "PYTHONPATH=. python3 competition/personal_assistant/eval_standalone.py --model-id mistralai/Ministral-3-14B-Instruct-2512-BF16 --base-revision e4cc03482199411cf0051723b3303e2c6a93c8b6 --lora-id bberenberg/ministral3-14b-pa-sft-v7-lora@135348a55cae6ec0ad5d21d92bfffa99a8086720,bberenberg/ministral3-14b-pa-grpo-v8-lora@37a788c82b71f7d2d13e1fe71243dec9811177ea --profile ministral3 --backend vllm --dataset-revision e045f12c9f768291ccdf811f7ca7a5092d66be55 --concurrency 24 --max-model-len 16384 --work-dir /tmp/halo-ft-mistral --run-label pa720-ft-mistral --episodes-jsonl /tmp/pa720-ft-mistral.jsonl --out /tmp/eval-ft-mistral.json --fresh-run"
   eval_data: "bberenberg/personal-assistant-rl-v1 (720 held-out eps), bberenberg/personal-assistant-ood-v1 (140 rewrites and 20 fallbacks), external_evals.py (770 external items)"
-  post: ""
+  post: "https://x.com/BorisBerenberg/status/2132265005810631076"
 
 partner:
   used: >-
@@ -85,7 +85,7 @@ partner:
   url: "https://bberenberg-banana-halo-post-training.static.hf.space/playground/index.html"
   video: "https://bberenberg-banana-halo-post-training.static.hf.space/demo.mp4"
 
-final_review: false
+final_review: true
 trajectories:
   - "competition/trajectories.tar.gz"
 builds_on:
