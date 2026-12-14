@@ -1,45 +1,44 @@
-# Submission
-
-<!-- One page at most. This file says in words what submission.yaml says in fields, so keep the two in step:
-update this file in the same commit as the manifest, and state no number here that the manifest does not hold. -->
+# Nemotron personal assistant
 
 ## Track
 
-- Track: ft-hf
-- Model: Qwen/Qwen3.5-4B
-- Category (optimization tracks): <!-- data-processing | tokenization | sft-step-time | async-rl | weight-sync | other -->
-- Reference row (optimization tracks): <!-- the row ID, the same value as extra.reference_row in submission.yaml -->
-- Best-use tracks: modal, white-circle
-- Team lead: @bberenberg
-- Branch of the public fork that holds the final code: work
+- `ft-nemotron` with `nvidia/NVIDIA-Nemotron-3.5-Lightning-30B-A3B-BF16`
+- Team lead: `@bberenberg`
+- Public submission branch `ft-nemotron`
+- Best-use tracks include modal, baseten, nebius, white-circle, firecrawl
 
 ## What changed and why
 
-<!-- Three to six sentences: what you changed, where in Halo, and why it is better. -->
+As Banana’s 32 GB+ hybrid workstation tier (30B total, 3B active), Nemotron was trained with supervised examples across calendar, mail, contacts, notes and tasks to teach the schemas, followed by offline GRPO on good and failed rollouts. The scored checkpoint is `bberenberg/nemotron35-lightning-pa-grpo-v8-lora`.
 
 ## Result
 
-<!-- The headline number without and with your change, the unit, and the conditions that fix it: GPU type and
-count, model, sequence length, batch size, seed, repeats. Then one line per measured point, slowdowns included. -->
+Under the original grader, Nemotron scored **41.81% stock and 93.19% tuned**, solving 306, 300 and 297 of 720 tasks stock versus 672, 671 and 670 tuned across three passes. Checking tool arguments, action targets and email drafts retained 40.46% stock and 90.83% tuned.
+
+All three passes per side ran in a single job on one RTX 6000 PRO GPU across the same four splits, with temperature 0, thinking off, context 16384 and concurrency 24. Training used seed 42 on up to two RTX 6000 PRO GPUs for 722 minutes.
 
 ## How to reproduce
 
 ```bash
-# the one command from run.command in submission.yaml
+bash -lc 'set -euo pipefail; halo launch sft competition/configs/nemotron-3.5-lightning-pa-sft-v7-lora.yaml --nproc 2 --push_to_hub=false --report_to=none; PYTHONPATH=. python3 -m competition.personal_assistant.lora_merge --base-id nvidia/NVIDIA-Nemotron-3.5-Lightning-30B-A3B-BF16 --lora-id /tmp/out/nemotron35-lightning-pa-sft-v7-lora --out-dir /tmp/sft-merged; halo launch grpo/offline competition/configs/nemotron-3.5-lightning-pa-offline-grpo-v8-lora.yaml --nproc 2 --model_name_or_path=/tmp/sft-merged --push_to_hub=false --report_to=none'
 ```
 
-<!-- GPUs it needs, the GPU type you measured on, and how many minutes it takes. -->
+Score the pinned checkpoints with the command below. Both commands require access to the model and data repositories.
+
+```bash
+PYTHONPATH=. python3 -m competition.personal_assistant.matched_runs --manifest competition/tracks/ft-nemotron/submission.yaml --out /tmp/halo-matched-ft-nemotron --repeats 3 --fresh-run
+```
 
 ## What it builds on
 
-<!-- Anyone else's published work you reused, with links, or "nothing". The same entries as builds_on. -->
+<https://huggingface.co/nvidia/NVIDIA-Nemotron-3.5-Lightning-30B-A3B-BF16> and <https://github.com/whitecircle/halo>
 
 ## Limits
 
-<!-- Where it does not help, what it costs, what you did not test. -->
+Formatting, general knowledge and utility on benign controls remain weak. The data share simulator templates. External scores and policy checks are historical. The post hoc checks are heuristic. Per-run counts, data exclusions and hashes are in `competition/tracks/ft-nemotron/artifacts/trace-audit-v2.json`.
+
+[Interactive writeup](https://huggingface.co/spaces/bberenberg/banana-halo-post-training) · [Walkthrough](https://bberenberg-banana-halo-post-training.static.hf.space/demo.mp4)
 
 ## Acknowledgment
-
-<!-- Filled once per participant, after reading the Competition Terms and the README of this branch. -->
 
 - Rules read and accepted by: @bberenberg, 2026-12-02
